@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cortes Automáticos</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ai.css"><link rel="stylesheet" href="/review.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/ai-api.css"><link rel="stylesheet" href="/comfort.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/clip-editor.css">
+  <link rel="stylesheet" href="/app-polish.css">
+</head>
+<body id="app-shell">
+  <a class="skip-to-content" href="#workspace">Ir para o conteúdo</a>
+  <aside class="workspace-nav">
+    <div class="workspace-brand"><span class="workspace-logo" aria-hidden="true">✂</span><span>Cortes Automáticos</span></div>
+    <nav class="workspace-nav-items" aria-label="Áreas do aplicativo">
+      <button type="button" data-page="create" title="Novo projeto" aria-current="page"><span class="nav-glyph" aria-hidden="true">＋</span><span>Criar cortes</span></button>
+      <button type="button" data-page="review" title="Cortes do projeto"><span class="nav-glyph" aria-hidden="true">▶</span><span>Cortes</span><span id="review-indicator" class="nav-indicator" hidden aria-label="Projeto disponível"></span></button>
+      <button type="button" data-page="projects" title="Projetos salvos"><span class="nav-glyph" aria-hidden="true">▤</span><span>Projetos salvos</span></button>
+      <button type="button" data-page="dashboard" title="Desempenho"><span class="nav-glyph" aria-hidden="true">▥</span><span>Desempenho</span></button>
+      <button type="button" data-page="settings" title="Configurações"><span class="nav-glyph" aria-hidden="true">⚙</span><span>Configurações</span></button>
+    </nav>
+    <button id="rail-open-folder" type="button" class="secondary workspace-folder">Abrir pasta dos cortes <span aria-hidden="true">↗</span></button>
+  </aside>
+  <main id="workspace" class="workspace-main" tabindex="-1">
+    <div class="workspace-body">
+      <div id="error" class="error hidden" role="alert"></div>
+      <div id="project-grid" class="workspace-deck">
+        <section class="workspace-view dashboard-view" data-page-panel="dashboard" aria-labelledby="dashboard-title" hidden>
+          <header class="view-header dashboard-header">
+            <div><h1 id="dashboard-title" tabindex="-1">Desempenho</h1><p>Acompanhe os recursos usados pelo app e o tempo gasto em cada projeto.</p></div>
+            <button type="button" class="primary" data-go-page="create">Criar cortes</button>
+          </header>
+          <div class="dashboard-metrics" aria-label="Uso atual do aplicativo">
+            <article class="metric-card metric-cpu">
+              <div><h2>CPU</h2><span class="metric-tag">Processador</span></div>
+              <strong id="dashboard-cpu">—</strong>
+              <small>Uso do processador pelo app</small>
+              <div class="metric-meter" aria-hidden="true"><span id="dashboard-cpu-meter"></span></div>
+            </article>
+            <article class="metric-card metric-gpu">
+              <div><h2>GPU</h2><span class="metric-tag">Placa de vídeo</span></div>
+              <strong id="dashboard-gpu">—</strong>
+              <small id="dashboard-gpu-detail">Aguardando leitura do Windows</small>
+              <div class="metric-meter" aria-hidden="true"><span id="dashboard-gpu-meter"></span></div>
+            </article>
+            <article class="metric-card metric-ram">
+              <div><h2>RAM</h2><span class="metric-tag">Memória</span></div>
+              <strong id="dashboard-ram">—</strong>
+              <small id="dashboard-ram-detail">Aguardando leitura do aplicativo</small>
+              <div class="metric-meter" aria-hidden="true"><span id="dashboard-ram-meter"></span></div>
+            </article>
+          </div>
+          <div class="dashboard-options">
+            <label for="dashboard-show-ollama"><input id="dashboard-show-ollama" type="checkbox"> Mostrar uso do Ollama durante a análise</label>
+          </div>
+          <section id="dashboard-ollama-panel" class="card dashboard-ollama-panel" aria-labelledby="dashboard-ollama-title" hidden>
+            <header class="dashboard-card-heading">
+              <div><h2 id="dashboard-ollama-title">Ollama</h2><p id="dashboard-ollama-status" role="status">Inicie uma análise com a IA local para ver as leituras.</p></div>
+            </header>
+            <div class="dashboard-ollama-metrics" aria-label="Uso do serviço local do Ollama">
+              <div><span>CPU</span><strong id="dashboard-ollama-cpu">—</strong></div>
+              <div><span>GPU</span><strong id="dashboard-ollama-gpu">—</strong></div>
+              <div><span>RAM privada</span><strong id="dashboard-ollama-ram">—</strong></div>
+            </div>
+          </section>
+          <div class="dashboard-columns">
+            <div class="dashboard-data">
+              <section class="card dashboard-chart-card" aria-labelledby="dashboard-chart-title">
+                <header class="dashboard-card-heading">
+                  <div><h2 id="dashboard-chart-title">Uso do aplicativo em tempo real</h2><p>Últimos 60 segundos</p></div>
+                  <div class="dashboard-chart-filters">
+                    <select id="dashboard-chart-source" aria-label="Origem das leituras do gráfico" hidden>
+                      <option value="app">Aplicativo</option><option value="ollama">Ollama</option>
+                    </select>
+                    <select id="dashboard-resource" aria-label="Recursos exibidos no gráfico">
+                      <option value="all">Todos os recursos</option><option value="cpu">CPU</option>
+                      <option value="gpu">GPU</option><option value="ram">RAM</option>
+                    </select>
+                  </div>
+                </header>
+                <canvas id="dashboard-chart" width="680" height="255" role="img" aria-label="Histórico de CPU, GPU e memória do aplicativo nos últimos 60 segundos"></canvas>
+                <div class="dashboard-legend" aria-hidden="true"><span class="legend-cpu">CPU</span><span class="legend-gpu">GPU</span><span class="legend-ram">RAM</span></div>
+                <p id="dashboard-live-status" role="status"></p>
+              </section>
+              <section class="card dashboard-timing-card" aria-labelledby="dashboard-timing-title">
+                <header class="dashboard-card-heading">
+                  <div><h2 id="dashboard-timing-title">Tempo por etapa</h2><p id="dashboard-timing-details"></p></div>
+                  <select id="dashboard-project" aria-label="Projeto selecionado no gráfico de etapas" hidden></select>
+                </header>
+                <p id="dashboard-timing-empty">Os tempos aparecem depois que um projeto é processado.</p>
+                <ol id="dashboard-timing-bars" class="dashboard-timing-bars"></ol>
+              </section>
+            </div>
+            <div class="dashboard-data">
+              <section class="card dashboard-caption-total" aria-labelledby="dashboard-caption-title">
+                <h2 id="dashboard-caption-title">Correções de legenda aprendidas</h2>
+                <strong id="dashboard-subtitle-corrections">—</strong>
+                <small>Todos os perfis</small>
+              </section>
+              <aside class="card dashboard-activity" aria-labelledby="dashboard-activity-title">
+                <header class="dashboard-card-heading">
+                  <h2 id="dashboard-activity-title">Atividade recente</h2>
+                </header>
+                <p id="dashboard-activity-empty">Seus projetos vão aparecer aqui.</p>
+                <ul id="dashboard-activity-list"></ul>
+                <button type="button" class="secondary" data-go-page="projects">Ver projetos salvos</button>
+              </aside>
+            </div>
+          </div>
+        </section>
+        <section class="workspace-view" data-page-panel="create" aria-labelledby="create-title">
+          <form id="create-form" class="create-layout" novalidate>
+            <section class="card source-card" aria-labelledby="create-title">
+              <header class="create-heading">
+                <h1 id="create-title" tabindex="-1">Novo vídeo</h1>
+                <p>Cole o link de uma live encerrada ou escolha um vídeo do PC.</p>
+              </header>
+              <label for="video-url">Link do vídeo</label>
+              <div class="input-wrap"><input id="video-url" type="url" placeholder="YouTube ou Twitch" autocomplete="off"><button id="paste" class="paste" type="button">Colar</button></div>
+              <div class="video-source-picker">
+                <button id="choose-video-file" class="secondary" type="button">Escolher arquivo</button>
+                <span id="local-video-name" aria-live="polite"></span>
+                <button id="clear-video-file" class="text-button hidden" type="button">Voltar ao link</button>
+              </div>
+              <div class="create-footer">
+                <button id="generate" class="primary" type="submit">Gerar cortes</button>
+              </div>
+              <details id="youtube-session" class="simple-details">
+            <summary>Login do YouTube</summary>
+            <div class="enhancement-options">
+              <div class="youtube-session-actions">
+                <button id="youtube-browser" class="ai-action" type="button">Entrar no YouTube</button>
+                <button id="youtube-import" class="text-button" type="button">Importar cookies</button>
+                <button id="youtube-forget" class="text-button hidden" type="button">Esquecer arquivo</button>
+              </div>
+              <label for="use-youtube-session"><input id="use-youtube-session" type="checkbox" disabled><span><b>Usar sessão do YouTube</b></span></label>
+              <p id="youtube-session-status" role="status">O app abre uma janela separada de um navegador que já está no PC.</p>
+              <p id="youtube-export-help" class="hidden">
+<a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">Como exportar</a>
+              </p>
+            </div>
+          </details>
+              <details id="create-options" class="simple-details">
+                <summary>Opções de corte</summary>
+                <div class="create-basic-options format-card">
+            <div class="settings"><div><label for="clip-duration">Duração de cada corte</label><div class="select-wrap"><select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · variável</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select><span>⌄</span></div></div><div><label for="clip-count">Máximo de cortes</label><div class="select-wrap"><select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option selected>5</option><option>8</option><option>10</option><option value="max">Máximo</option></select><span>⌄</span></div></div></div>
+            <p id="max-cuts-hint" class="hint hidden">A IA sugere todos os cortes que se sustentam sozinhos. A faixa Mais reproduzidos do YouTube ajuda na escolha quando disponível.</p>
+            <p id="context-duration-hint" class="hint hidden">A duração variável ajuda a manter o contexto.</p>
+                </div>
+                <div class="create-extra">
+              <label for="download-resolution">Qualidade do vídeo baixado</label>
+              <select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select>
+              <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar automaticamente depois de gerar</span></label>
+              <label class="subtitle-option"><input id="burn-on-export" type="checkbox" checked><span>Gravar as legendas no vídeo</span></label>
+              <label class="subtitle-option"><input id="create-trash-original" data-trash-original type="checkbox" disabled><span>Mover o vídeo baixado para a Lixeira após a revisão</span></label>
+                </div>
+              </details>
+            </section>
+          <details id="video-queue" class="card review-subtitles">
+            <summary>Fila de vídeos</summary>
+            <div class="subtitle-editor">
+              <label for="queue-links">Links de vídeos ou replays, um por linha</label>
+              <textarea id="queue-links" rows="3"></textarea>
+              <div class="bounds-actions">
+                <button id="queue-add-links" type="button" class="secondary">Adicionar links</button>
+                <button id="queue-add-files" type="button" class="secondary">Adicionar arquivos</button>
+                <button id="queue-start" type="button" class="primary">Iniciar fila</button>
+                <button id="queue-pause" type="button" class="secondary">Pausar após o vídeo atual</button>
+              </div>
+              <small>A fila usa as opções de corte acima e prepara um vídeo por vez.</small>
+              <p id="queue-status" role="status"></p>
+              <ul id="queue-list" class="workflow-list"></ul>
+            </div>
+          </details>
+          </form>
+        </section>
+        <section class="workspace-view" data-page-panel="review" aria-labelledby="review-title" hidden>
+          <header class="view-header"><div><h1 id="review-title" tabindex="-1">Revisão</h1></div></header>
+          <div id="review-empty" class="card workspace-empty">
+            <h2>Nenhum projeto aberto</h2><p>Comece um projeto ou abra uma revisão salva para ver seus cortes aqui.</p>
+            <div class="workspace-actions"><button type="button" class="primary" data-go-page="create">Criar projeto</button><button type="button" class="secondary" data-go-page="projects">Ver projetos salvos</button></div>
+          </div>
+<section id="status-card" class="card status-card hidden" aria-label="Processamento e cortes">
+          <div class="card-title"><h2 id="status-title" tabindex="-1">Processamento</h2></div>
+          <div id="idle" hidden></div>
+          <div id="progress-panel" class="progress-panel hidden"><div class="progress-track"><div id="progress-bar"></div></div><div class="progress-meta"><span id="progress-message">Preparando…</span><b id="progress-percent">0%</b></div><div id="phase-list" class="phase-list"><div data-phase="download"><span class="phase-icon">1</span><div><b id="source-phase-title">Baixando vídeo</b><small id="source-phase-detail">Salvando o arquivo localmente</small></div></div><div data-phase="transcribe"><span class="phase-icon">2</span><div><b>Transcrevendo</b><small>Reconhecendo as falas</small></div></div><div data-phase="ranking"><span class="phase-icon">3</span><div><b>Encontrando momentos</b><small>Selecionando trechos da live</small></div></div><div data-phase="export"><span class="phase-icon">4</span><div><b>Exportando cortes</b><small>Renderizando vídeo e legendas</small></div></div></div><div class="bounds-actions progress-actions"><button id="pause-processing" class="secondary" type="button" hidden>Pausar processamento</button><button id="cancel" class="secondary" type="button">Cancelar processamento</button></div></div>
+          <section id="draft-review" class="results hidden" aria-labelledby="draft-title" data-mode="quick">
+            <header class="editor-top">
+              <div class="editor-project"><h2 id="draft-title" tabindex="-1"></h2></div>
+              <p id="draft-message" role="status"></p>
+              <div class="editor-actions">
+                <button id="draft-show-list" class="secondary" type="button" data-draft-editor-only>Voltar aos cortes</button>
+                <button id="draft-save" class="secondary" type="button" data-draft-editor-only>Salvar revisão</button>
+                <button id="draft-export" class="primary" type="button">Exportar cortes</button>
+              </div>
+            </header>
+            <div class="editor-workbench">
+              <aside class="editor-library" aria-label="Cortes sugeridos">
+                <header class="editor-panel-heading"><h3>Cortes sugeridos</h3><span id="editor-cut-count"></span></header>
+                <div class="editor-library-body">
+                  <div id="draft-cuts" class="draft-cuts"></div>
+                  <button id="draft-add-cut" class="secondary" type="button"><span aria-hidden="true">＋</span> Gerar outro corte</button>
+                  <section id="clip-editor-reason" class="clip-editor-reason" data-draft-editor-only hidden>
+  <h3>Por que a IA sugeriu este trecho?</h3>
+  <p id="clip-reason-text"></p><small id="clip-reason-scores"></small>
+</section>
+                </div>
+              </aside>
+              <section class="editor-monitor" aria-label="Prévia do corte">
+                <header class="editor-panel-heading">
+                  <h3 data-draft-editor-only>Prévia</h3>
+                  <h3 id="draft-preview-title" data-draft-quick-only></h3>
+                  <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Editar corte</button>
+                  <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
+                  <select id="draft-preview-mode" data-draft-editor-only><option value="clip">Corte selecionado</option><option value="full">Vídeo completo</option></select>
+                </header>
+                <div id="clip-player" class="clip-player">
+                <video id="draft-video" controls playsinline preload="metadata" aria-label="Prévia do vídeo original"></video>
+                <div class="clip-native-caption-frame" aria-hidden="true">
+                  <span id="clip-caption-on-video" class="clip-caption-on-frame" hidden></span>
+                </div>
+                <div id="clip-stage" class="clip-stage" hidden>
+                  <div id="clip-canvas-area" class="clip-canvas-area">
+                    <canvas id="clip-canvas" width="360" height="640" aria-label="Prévia do corte editado"></canvas>
+                    <button type="button" id="clip-overlay-handle" class="clip-layer-box" title="Arrastar o elemento selecionado" aria-label="Arrastar o elemento selecionado" hidden>✥</button>
+                    <button id="clip-gameplay-box" type="button" class="clip-layer-box" data-layer="gameplay" aria-label="Arrastar gameplay"><span>Gameplay</span><i class="clip-size-handle" aria-hidden="true"></i></button>
+                    <button id="clip-webcam-box" type="button" class="clip-layer-box" data-layer="webcam" aria-label="Arrastar webcam"><span>Webcam</span><i class="clip-size-handle" aria-hidden="true"></i></button>
+                    <button id="clip-title-box" type="button" class="clip-layer-box" data-layer="title" aria-label="Arrastar título">Mover título</button>
+                    <button id="clip-caption-box" type="button" class="clip-layer-box" data-layer="captions" aria-label="Arrastar posição das legendas">Mover legendas</button>
+                    <span id="clip-caption-on-frame" class="clip-caption-on-frame" hidden></span>
+                  </div>
+                </div>
+              </div>
+                <div id="clip-transport" class="clip-timeline-controls" hidden>
+              <button id="clip-toggle-play" type="button" class="secondary">Reproduzir</button>
+              <button id="clip-toggle-audio" type="button" class="secondary" aria-pressed="false">Silenciar</button>
+              <input id="draft-preview-seek" type="range" min="0" max="1" value="0" step="0.05" aria-label="Posição no corte" data-draft-quick-only>
+              <output id="draft-preview-elapsed" data-draft-quick-only>00:00 / 00:00</output>
+              <output id="clip-preview-clock" data-draft-editor-only>00:00</output>
+            </div>
+                <fieldset id="clip-caption-options" class="clip-caption-options" data-draft-editor-only>
+                  <legend class="editor-visually-hidden">Legendas do corte</legend>
+                  <label class="clip-toggle"><input type="checkbox" id="clip-preview-captions" checked> Ver legenda na prévia</label>
+                  <label class="clip-toggle"><input type="checkbox" id="draft-caption-burn"> Gravar legenda no MP4</label>
+                </fieldset>
+              </section>
+              <aside class="editor-properties" aria-label="Propriedades do corte" data-draft-editor-only>
+                <header class="editor-panel-heading"><h3>Propriedades</h3></header>
+                <label class="editor-output-format" for="clip-output-format">Formato de exportação
+                  <select id="clip-output-format">
+                    <option value="horizontal">Horizontal (16:9)</option>
+                    <option value="vertical">Vertical (9:16)</option>
+                  </select>
+                </label>
+                <div class="editor-tabs" role="tablist" aria-label="Ajustes">
+                  <button id="editor-tab-layout" type="button" role="tab" aria-controls="editor-layout-panel" aria-selected="true" data-editor-tab="layout">Camadas</button>
+                  <button id="editor-tab-timing" type="button" role="tab" aria-controls="editor-timing-panel" aria-selected="false" tabindex="-1" data-editor-tab="timing">Tempos</button>
+                  <button id="editor-tab-captions" type="button" role="tab" aria-controls="editor-captions-panel" aria-selected="false" tabindex="-1" data-editor-tab="captions">Legendas</button>
+                  <button id="editor-tab-effects" type="button" role="tab" aria-controls="editor-effects-panel" aria-selected="false" tabindex="-1" data-editor-tab="effects">Efeitos</button>
+                  <button id="editor-tab-audio" type="button" role="tab" aria-controls="editor-audio-panel" aria-selected="false" tabindex="-1" data-editor-tab="audio">Áudio</button>
+                  <button id="editor-tab-overlay" type="button" role="tab" aria-controls="editor-overlay-panel" aria-selected="false" tabindex="-1" data-editor-tab="overlay">Elementos</button>
+                </div>
+                <div class="editor-properties-body">
+                  <section id="editor-layout-panel" role="tabpanel" aria-labelledby="editor-tab-layout" data-editor-panel="layout">
+                    <p id="editor-horizontal-hint" class="view-hint" hidden>Escolha Vertical para editar o enquadramento e as camadas.</p>
+                    <aside id="clip-inspector" class="clip-inspector" aria-label="Camadas do corte" hidden>
+                      <div class="face-tools" aria-label="Acompanhamento de rosto">
+                        <button id="clip-follow-selected" type="button" class="secondary">Acompanhar rosto selecionado</button>
+                        <button id="clip-follow-speaker" type="button" class="secondary">Seguir quem está falando</button>
+                        <button id="clip-follow-stop" type="button" class="secondary" hidden>Parar acompanhamento</button>
+                        <small id="clip-follow-status" role="status"></small>
+                      </div>
+                <fieldset id="clip-composition">
+                  <legend class="editor-visually-hidden">Camadas</legend>
+                  <label>Formato do quadro
+                    <select id="clip-layout">
+                      <option value="original">Enquadramento do projeto</option>
+                      <option value="gameplay">Gameplay em tela cheia</option>
+                      <option value="split">Webcam acima + gameplay</option>
+                      <option value="pip">Webcam sobre a gameplay</option>
+                      <option value="custom">Personalizado</option>
+                    </select>
+                  </label>
+                  <div id="clip-layer-controls" hidden>
+                    <label class="clip-toggle"><input id="clip-show-gameplay" type="checkbox"> Gameplay</label>
+                    <label class="clip-toggle"><input id="clip-show-webcam" type="checkbox"> Webcam</label>
+                    <label>Camada para ajustar
+                      <select id="clip-active-layer">
+                        <option value="gameplay">Gameplay</option><option value="webcam">Webcam</option>
+                        <option value="title">Título</option><option value="captions">Legendas</option>
+                      </select>
+                    </label>
+                    <button id="clip-edit-source" type="button" class="secondary" aria-pressed="false">Marcar área no original</button>
+                    <button id="clip-copy-layout" type="button" class="secondary">Aplicar aos outros cortes</button>
+                    <p id="clip-layout-hint" class="view-hint">Arraste a moldura para mover e use o canto para redimensionar.</p>
+                    <div id="clip-geometry" class="clip-geometry">
+                      <label id="clip-x-label">X <input id="clip-layer-x" type="range" min="0" max="100" step="1" aria-label="Posição horizontal da camada"></label>
+                      <label>Y <input id="clip-layer-y" type="range" min="0" max="100" step="1" aria-label="Posição vertical da camada"></label>
+                      <label id="clip-width-label">Largura <input id="clip-layer-w" type="range" min="8" max="100" step="1"></label>
+                      <label id="clip-height-label">Altura <input id="clip-layer-h" type="range" min="8" max="100" step="1"></label>
+                    </div>
+                    <label>Título na tela <input id="clip-title-text" type="text" maxlength="72" placeholder="Opcional"></label>
+                    <label>Cor de fundo
+                      <select id="clip-background"><option value="black">Escuro</option><option value="navy">Azul</option><option value="white">Claro</option></select>
+                    </label>
+                  </div>
+                  <details id="clip-webcam-automatic" class="simple-details"><summary>Detecção opcional</summary>
+                    <button id="clip-find-webcam" type="button" class="secondary">Sugerir área da webcam</button>
+                    <p id="clip-finder-status" class="view-hint" role="status"></p>
+                  </details>
+                </fieldset>
+              </aside>
+                  </section>
+                  <section id="editor-timing-panel" role="tabpanel" aria-labelledby="editor-tab-timing" data-editor-panel="timing" hidden>
+                    <details class="simple-details clip-trim" open><summary>Início e fim do corte</summary>
+            <div class="draft-time">
+              <label>Começo <input id="draft-start" type="text" inputmode="text" placeholder="00:00"></label>
+              <label>Fim <input id="draft-end" type="text" inputmode="text" placeholder="00:00"></label>
+            </div>
+            <div class="draft-time">
+              <label>Arrastar início <input id="draft-start-range" type="range" min="0" step="0.1"></label>
+              <label>Arrastar fim <input id="draft-end-range" type="range" min="0" step="0.1"></label>
+            </div>
+            <div class="bounds-actions">
+              <button id="draft-extend-start" class="secondary" type="button">Começar 5 s antes</button>
+              <button id="draft-extend-end" class="secondary" type="button">Terminar 5 s depois</button>
+            </div>
+            <p id="draft-duration" class="view-hint" aria-live="polite"></p>
+            <div class="bounds-actions">
+              <button id="draft-play" class="secondary" type="button">Assistir trecho</button>
+              <button id="draft-wave" class="secondary" type="button">Ver onda de áudio</button>
+              <button id="draft-join-next" class="secondary" type="button" title="Os cortes precisam ser contíguos e ter os mesmos ajustes" disabled>Juntar com o corte seguinte</button>
+            </div>
+            <canvas id="draft-waveform" width="720" height="64" class="hidden" aria-label="Forma de onda perto do início do trecho"></canvas>
+            </details>
+                  </section>
+                  <section id="editor-captions-panel" role="tabpanel" aria-labelledby="editor-tab-captions" data-editor-panel="captions" hidden>
+                    <details id="draft-caption-panel" class="review-subtitles">
+              <summary>Corrigir legendas antes de exportar</summary>
+              <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
+                <p id="draft-caption-status" role="status"></p>
+                <label for="draft-caption-style">Estilo da legenda</label>
+                <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="box">Branca com fundo escuro</option></select>
+                <div id="draft-caption-list"></div>
+                <small>Clique no tempo para ouvir a frase. Use a opção abaixo da prévia para escolher se a legenda será gravada no vídeo.</small>
+                <label class="draft-caption-burn"><input type="checkbox" id="draft-caption-auto-learn"> Aprender com as correções ao exportar</label>
+                <div class="bounds-actions">
+                  <button type="button" id="draft-caption-learn" class="secondary" disabled>Ensinar correções à IA</button>
+                </div>
+                <small id="draft-caption-learning-status" role="status">A IA aprende trocas de palavras para futuras legendas do mesmo perfil.</small>
+                <details class="review-subtitles" id="draft-caption-compare-panel">
+                  <summary>Comparar com outro modelo</summary>
+                  <div class="subtitle-editor">
+                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Alinhar tempos com WhisperX</button></div>
+                    <label for="draft-compare-model">Modelo para refazer o corte</label>
+                    <select id="draft-compare-model">
+                      <option value="small">Whisper Small</option><option value="medium">Whisper Medium</option>
+                      <option value="turbo">Whisper Large-v3 Turbo</option><option value="parakeet">Parakeet v3</option>
+                      <option value="groq-large-v3">Groq · Whisper Large-v3</option>
+                      <option value="deepgram-nova-3">Deepgram · Nova-3</option>
+                    </select>
+                    <small>As opções online enviam o áudio deste corte à API escolhida.</small>
+                    <div class="bounds-actions">
+                      <button id="draft-compare-captions" type="button" class="secondary">Gerar comparação</button>
+                      <button id="draft-cancel-captions" type="button" class="secondary" hidden>Cancelar</button>
+                      <button id="draft-apply-captions" type="button" class="ai-action" disabled>Usar a nova legenda</button>
+                    </div>
+                    <p id="draft-compare-captions-status" role="status"></p>
+                    <div id="draft-caption-comparison" class="caption-comparison" hidden>
+                      <label>Legenda atual<textarea id="draft-compare-current" readonly rows="8"></textarea></label>
+                      <label>Legenda nova<textarea id="draft-compare-new" readonly rows="8"></textarea></label>
+                    </div>
+                  </div>
+                </details>
+              </fieldset>
+            </details>
+                  </section>
+                  <section id="editor-effects-panel" role="tabpanel" aria-labelledby="editor-tab-effects" data-editor-panel="effects" hidden>
+
+                    <fieldset id="clip-effects-form" class="editor-fx-fields">
+                      <legend class="editor-visually-hidden">Efeitos de vídeo e exportação</legend>
+                      <label>Aparência<select data-effect="look"><option value="original">Original</option><option value="mono">Preto e branco</option><option value="warm">Quente</option><option value="cool">Frio</option><option value="vivid">Cores vivas</option></select></label>
+                      <label>Brilho <output>0</output><input data-effect="brightness" type="range" min="-40" max="40" step="1" value="0"></label>
+                      <label>Contraste <output>100</output><input data-effect="contrast" type="range" min="50" max="180" step="1" value="100"></label>
+                      <label>Saturação <output>100</output><input data-effect="saturation" type="range" min="0" max="200" step="1" value="100"></label>
+                      <label>Zoom <output>100</output><input data-effect="zoom" type="range" min="100" max="200" step="1" value="100"></label>
+                      <label>Girar quadro<select data-effect="rotate"><option value="0">0°</option><option value="90">90° à direita</option><option value="180">180°</option><option value="270">90° à esquerda</option></select></label>
+                      <div class="editor-fx-grid"><label class="editor-check"><input type="checkbox" data-effect="flipX"> Espelhar na horizontal</label><label class="editor-check"><input type="checkbox" data-effect="flipY"> Espelhar na vertical</label></div>
+                      <div class="editor-fx-grid"><label>Entrada do vídeo (s)<input data-effect="videoIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do vídeo (s)<input data-effect="videoOut" type="number" min="0" max="5" step="0.1"></label></div>
+                      <label class="editor-check"><input type="checkbox" data-effect="stabilize"> Estabilizar na exportação</label>
+                      <label>Velocidade<select data-effect="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1× · Original</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
+                      <div class="editor-fx-grid">
+                        <label>Resolução<select data-effect="resolution"><option value="original">Padrão do app</option><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></label>
+                        <label>Quadros por segundo<select data-effect="fps"><option value="original">Padrão do app</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+                      </div>
+                      <div class="editor-fx-grid"><button id="clip-effects-copy" type="button" class="secondary">Aplicar aos cortes marcados</button><button id="clip-effects-reset" type="button" class="secondary">Restaurar efeitos e áudio</button></div>
+                    </fieldset>
+                  </section><section id="editor-audio-panel" role="tabpanel" aria-labelledby="editor-tab-audio" data-editor-panel="audio" hidden>
+
+                    <fieldset id="clip-audio-form" class="editor-fx-fields">
+                      <legend class="editor-visually-hidden">Ajustes de áudio</legend>
+                      <label>Volume (%) <output>100</output><input data-effect="volume" type="range" min="0" max="200" step="1" value="100"></label>
+                      <label class="editor-check"><input type="checkbox" data-effect="mute"> Remover som do corte</label>
+                      <div class="editor-fx-grid"><label>Entrada do som (s)<input data-effect="audioIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do som (s)<input data-effect="audioOut" type="number" min="0" max="5" step="0.1"></label></div>
+                      <label class="editor-check"><input type="checkbox" data-effect="denoise"> Reduzir ruído constante</label>
+                      <label class="editor-check"><input type="checkbox" data-effect="voice"> Realçar voz</label>
+                      <label class="editor-check"><input type="checkbox" data-effect="normalizeAudio"> Nivelar variações de volume</label>
+                      <small>A limpeza de áudio e volumes acima de 100% são aplicados na exportação.</small>
+                    </fieldset>
+                  </section><section id="editor-overlay-panel" role="tabpanel" aria-labelledby="editor-tab-overlay" data-editor-panel="overlay" hidden>
+
+                    <fieldset id="clip-overlay-form" class="editor-fx-fields">
+                      <legend class="editor-visually-hidden">Elementos do corte</legend>
+                      <div class="editor-fx-grid">
+                        <label id="clip-title-preset-label">Estilo do título
+                          <select id="clip-title-preset">
+                            <option value="hook">Gancho de abertura</option><option value="lower">Nome na tela</option>
+                            <option value="card">Chamada em destaque</option><option value="context">Faixa de contexto</option>
+                            <option value="plain">Texto simples</option>
+                          </select>
+                        </label>
+                        <button type="button" class="secondary" id="clip-add-text">Adicionar título</button>
+                        <button type="button" class="secondary" id="clip-add-box">Adicionar forma</button>
+                        <label class="editor-image-input">Adicionar imagem<input type="file" id="clip-add-image" accept="image/*"></label>
+                      </div>
+                      <small role="status" id="clip-overlay-status"></small>
+                      <label id="clip-overlay-list-row">Elemento<select id="clip-overlay-list"></select></label>
+                      <div id="clip-overlay-fields" class="editor-fx-fields" hidden>
+                        <label id="clip-overlay-text-row">Texto<input data-overlay="text" maxlength="120"></label>
+                        <button id="clip-overlay-suggested-title" type="button" class="secondary" hidden>Usar o título sugerido do corte</button>
+                        <label id="clip-overlay-style-row">Estilo
+                          <select data-overlay="style">
+                            <option value="plain">Texto simples</option><option value="hook">Gancho de abertura</option>
+                            <option value="lower">Nome na tela</option><option value="card">Chamada em destaque</option>
+                            <option value="context">Faixa de contexto</option>
+                          </select>
+                        </label>
+                        <div class="editor-fx-grid">
+                          <label>Início no original (s)<input data-overlay="start" type="number" min="0" step="any"></label>
+                          <label>Fim no original (s)<input data-overlay="end" type="number" min="0" step="any"></label>
+                          <button id="clip-overlay-mark-start" type="button" class="secondary">Iniciar no cursor</button>
+                          <button id="clip-overlay-mark-end" type="button" class="secondary">Terminar no cursor</button>
+                        </div>
+                        <div class="editor-fx-grid">
+                          <label>Posição horizontal (%)<input data-overlay="x" type="number" min="0" max="100" step="1"></label>
+                          <label>Posição vertical (%)<input data-overlay="y" type="number" min="0" max="100" step="1"></label>
+                          <label>Tamanho (%)<input data-overlay="size" type="number" min="1" max="100" step=".5"></label>
+                          <label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label>
+                        </div>
+                        <label id="clip-overlay-color-row">Cor <input data-overlay="color" type="color"></label>
+                        <label class="editor-check"><input data-overlay="animate" type="checkbox"> Animar posição</label>
+                        <div class="editor-fx-grid" id="clip-overlay-end-position" hidden>
+                          <label>Posição horizontal final (%)<input data-overlay="toX" type="number" min="0" max="100" step="1"></label>
+                          <label>Posição vertical final (%)<input data-overlay="toY" type="number" min="0" max="100" step="1"></label>
+                        </div>
+                        <div class="editor-fx-grid"><button id="clip-overlay-up" type="button" class="secondary">Trazer à frente</button><button id="clip-overlay-down" type="button" class="secondary">Enviar para trás</button></div>
+                        <button id="clip-overlay-delete" type="button" class="secondary">Remover elemento</button>
+                      </div>
+                    </fieldset>
+                  </section>
+                </div>
+              </aside>
+              <section id="clip-timeline" class="clip-timeline" aria-label="Linha do tempo" data-draft-editor-only hidden>
+                <header class="editor-panel-heading timeline-heading"><h3>Linha do tempo</h3>
+                  <div class="timeline-tools">
+                    <label for="timeline-zoom" class="editor-visually-hidden">Zoom da linha do tempo</label>
+                    <select id="timeline-zoom"><option value="context">15 s de contexto</option><option value="clip">Só o corte</option><option value="minute">1 min de contexto</option><option value="full">Vídeo inteiro</option></select>
+                    <button id="editor-show-trim" type="button" class="secondary">Tempos exatos</button>
+                    <button id="draft-add-manual" type="button" class="secondary">Novo trecho</button>
+                    <button id="draft-split" type="button" class="secondary" title="Dividir no cursor (S)" disabled>Dividir</button>
+                    <button id="draft-mark-in" type="button" class="secondary" title="Começar o corte no cursor (I)" disabled>Marcar início</button>
+                    <button id="draft-mark-out" type="button" class="secondary" title="Terminar o corte no cursor (O)" disabled>Marcar fim</button>
+                    <button id="draft-duplicate" type="button" class="secondary" disabled>Duplicar</button>
+                  </div>
+                </header>
+                <div class="clip-timeline-body">
+                  <div class="clip-ruler"><div aria-hidden="true" id="clip-ruler-labels"></div>
+                    <input id="clip-playhead" class="clip-playhead" aria-label="Posição no corte" type="range" min="0" max="1" step=".01" value="0">
+                  </div>
+                  <div class="timeline-trim-row">
+                    <span>Recorte</span>
+                    <div id="timeline-trim-rail" class="timeline-trim-rail">
+                      <div id="timeline-selection"></div>
+                      <button id="timeline-start" type="button" role="slider" aria-label="Início do corte" title="Arrastar início"><span></span></button>
+                      <button id="timeline-end" type="button" role="slider" aria-label="Fim do corte" title="Arrastar fim"><span></span></button>
+                    </div>
+                  </div>
+                  <div id="clip-tracks" class="clip-tracks" aria-label="Trilhas">
+                  <div class="clip-track-row"><button type="button" data-track="gameplay">Gameplay</button><div class="clip-track-lane" data-lane="gameplay" aria-hidden="true"></div></div>
+                  <div class="clip-track-row"><button type="button" data-track="webcam">Webcam</button><div class="clip-track-lane" data-lane="webcam" aria-hidden="true"></div></div>
+                  <div class="clip-track-row"><button type="button" data-track="title">Título</button><div class="clip-track-lane" data-lane="title" aria-hidden="true"></div></div>
+                  <div class="clip-track-row"><button type="button" data-track="overlay">Elementos</button><div class="clip-track-lane" data-lane="overlay" aria-hidden="true"></div></div>
+                  <div class="clip-track-row"><button type="button" data-track="captions">Legendas</button><div class="clip-track-lane" data-lane="captions" aria-hidden="true"></div></div>
+                    <div class="clip-timeline-cursor" aria-hidden="true"></div>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <details class="review-subtitles editor-tools" data-draft-editor-only><summary>Transcrição, checagem e aprendizado</summary>
+              <div class="editor-tools-body">
+                <details class="review-subtitles"><summary>Transcrição do trecho</summary><p id="draft-speech"></p></details>
+                <p id="draft-learning-note" class="hidden">Para registrar, marque os cortes aprovados, indique o motivo dos descartes e ajuste os tempos que quiser ensinar.</p>
+                <div class="bounds-actions">
+                  <button id="draft-audit-captions" class="secondary" type="button">Checar legendas selecionadas</button>
+                  <button id="draft-learn" class="secondary hidden" type="button">Registrar escolhas para a IA</button>
+                </div>
+                <section id="caption-audit-results" class="subtitle-editor" hidden aria-label="Checagem de legendas">
+  <p id="caption-audit-status" role="status"></p>
+  <ul id="caption-audit-list" class="workflow-list"></ul>
+</section>
+<details id="draft-comparison-controls" class="review-subtitles hidden">
+<summary>Comparar com e sem aprendizado</summary>
+              <button id="draft-compare" class="secondary" type="button">Gerar comparação</button>
+              <div id="draft-comparison-groups" class="hidden">
+                <label for="draft-comparison-view">Grupo que você está revisando</label>
+                <select id="draft-comparison-view">
+                  <option value="original">Sugestões originais</option>
+                  <option value="off">Sem aprendizado</option>
+                  <option value="on">Com aprendizado</option>
+                </select>
+                <p id="draft-comparison-scores"></p>
+                <button id="draft-rate" class="secondary" type="button">Registrar avaliação deste grupo</button>
+              </div>
+            </details>
+              </div>
+            </details>
+          </section>
+          <div id="results" class="results hidden">
+            <div class="result-toolbar">
+              <p id="result-summary" class="result-summary"></p>
+              <div class="review-actions">
+                <button id="open-folder" class="secondary" type="button">Abrir pasta dos cortes</button>
+                <button id="new-project" class="primary" type="button">Novo vídeo</button>
+              </div>
+            </div>
+            <div class="review-studio">
+              <div class="review-columns"><div class="review-preview"><div class="preview-shell"><div class="preview-top"><span>Prévia do corte</span><span id="preview-time">00:00</span></div><video id="clip-preview" controls playsinline preload="metadata"></video><div class="preview-caption" id="preview-caption">Selecione um corte para assistir</div></div></div><div class="review-queue"><div class="review-heading"><h3>Seus cortes</h3><span id="review-count" class="review-count">0 cortes</span></div>
+              <div id="clip-list" class="clip-list"></div></div></div>
+              <details id="exported-cut-tools" class="review-subtitles exported-cut-tools">
+                <summary>Mais opções do corte</summary>
+                <div class="exported-cut-tool-list">
+                <details id="review-bounds" class="review-subtitles">
+                <summary>Ajustar começo e fim</summary>
+                <div class="bounds-editor">
+                  <label class="review-playback-mode" for="review-preview-mode">Reproduzir
+                    <select id="review-preview-mode"><option value="clip">Corte selecionado</option><option value="full">Vídeo completo</option></select>
+                  </label>
+                  <video id="review-original-preview" controls playsinline preload="metadata" aria-label="Prévia do vídeo original"></video>
+                  <div class="bounds-time-grid">
+                    <div><label for="review-start">Começo no original</label><div><input id="review-start" type="text" placeholder="00:00" inputmode="text"><button type="button" id="mark-review-start" class="text-button">Usar posição</button></div></div>
+                    <div><label for="review-end">Fim no original</label><div><input id="review-end" type="text" placeholder="00:00" inputmode="text"><button type="button" id="mark-review-end" class="text-button">Usar posição</button></div></div>
+                  </div>
+                  <div class="bounds-actions">
+                    <button type="button" id="review-extend-start" class="secondary">Começar 5 s antes</button>
+                    <button type="button" id="review-extend-end" class="secondary">Terminar 5 s depois</button>
+                  </div>
+                  <div class="bounds-actions">
+                    <button type="button" id="play-review-bounds" class="secondary">Assistir trecho</button>
+                    <button type="button" id="save-review-bounds" class="ai-action">Exportar ajuste</button>
+                    <button type="button" id="cancel-review-bounds" class="secondary hidden">Cancelar ajuste</button>
+                  </div>
+                  <small>Digite min:seg ou use a posição da prévia. O ajuste cria um novo MP4 e um SRT, com a fala contínua entre os tempos escolhidos.</small>
+                  <p id="review-bounds-status" role="status"></p>
+                </div>
+              </details>
+              <details id="review-subtitles" class="review-subtitles">
+                <summary>Revisar legendas</summary>
+                <div class="subtitle-editor">
+                  <div class="subtitle-editor-options">
+                    <label for="caption-model">Modelo em português</label>
+                    <div class="subtitle-model-row">
+                      <select id="caption-model"><option value="small">Whisper Small</option><option value="medium">Whisper Medium · mais pesado</option><option value="turbo">Whisper Large-v3 Turbo · opcional</option><option value="parakeet">Parakeet v3 · CPU</option><option value="groq-large-v3">Whisper Large-v3 · API Groq</option><option value="deepgram-nova-3">Nova-3 · API Deepgram</option></select>
+                      <button type="button" id="retranscribe-cut" class="ai-action">Refazer legenda do corte</button>
+                    </div>
+                    <small>Os modelos locais rodam no PC. Groq e Deepgram enviam o áudio do corte ao serviço escolhido.</small>
+                  </div>
+                  <details id="cue-editor" class="review-subtitles">
+                    <summary>Editar por frase</summary>
+                    <p id="cue-editor-note" role="status"></p>
+                    <div id="cue-editor-list"></div>
+                  </details>
+                  <label for="clip-srt-editor">Editar legenda SRT</label>
+                  <textarea id="clip-srt-editor" rows="8" maxlength="250000" spellcheck="false" placeholder="Refaça a legenda ou edite o SRT existente."></textarea>
+                  <small>Edite as frases e salve o SRT ou grave uma cópia legendada. Use Ensinar correções à IA para lembrar trocas de palavras em contextos parecidos neste perfil.</small>
+                  <div class="subtitle-editor-actions">
+                    <button type="button" id="save-clip-srt" class="secondary">Salvar SRT</button>
+                    <button type="button" id="learn-clip-srt" class="secondary">Ensinar correções à IA</button>
+                    <button type="button" id="burn-clip-srt" class="ai-action">Gravar no MP4</button>
+                    <button type="button" id="cancel-clip-srt" class="secondary hidden">Cancelar</button>
+                  </div>
+                  <progress id="clip-srt-progress" max="100" aria-label="Progresso das legendas" hidden></progress>
+                  <p id="clip-srt-status" role="status"></p>
+                </div>
+              </details>
+              <details id="clip-publish" class="clip-publish review-subtitles">
+                <summary>Publicar corte</summary>
+                <div class="clip-publish-heading">
+                  <button type="button" id="generate-publish-text" class="ai-action" aria-controls="publish-text">Gerar texto com IA local</button>
+                </div>
+                <details id="publish-text" class="publish-text">
+                  <summary>Título e descrição</summary>
+                  <div class="publish-text-fields">
+                    <div class="publish-text-field">
+                      <div class="publish-text-label"><label for="publish-title">Título</label><button type="button" id="copy-publish-title" class="text-button">Copiar título</button></div>
+                      <input id="publish-title" type="text" maxlength="100">
+                    </div>
+                    <div class="publish-text-field">
+                      <div class="publish-text-label"><label for="publish-description">Descrição</label><button type="button" id="copy-publish-description" class="text-button">Copiar descrição</button></div>
+                      <textarea id="publish-description" rows="3" maxlength="1000" placeholder="Escreva uma descrição ou gere com a IA local."></textarea>
+                    </div>
+                    <p id="publish-text-status" role="status"></p>
+                  </div>
+                </details>
+                <div class="clip-publish-platforms">
+                  <button type="button" class="ai-action" data-publish-platform="youtube">YouTube Shorts</button>
+                  <button type="button" class="ai-action" data-publish-platform="instagram">Instagram Reels</button>
+                  <button type="button" class="ai-action" data-publish-platform="tiktok">TikTok</button>
+                </div>
+                <p id="clip-publish-status" role="status">Escolha a rede. O envio e a publicação são concluídos no navegador.</p>
+              </details>
+              <details class="ai-chat review-subtitles"><summary>Conversar com a IA</summary><p id="chat-disclosure">Sugestões de título, gancho, legenda e ajustes para o corte selecionado.</p><div id="ai-chat-log" class="ai-chat-log" aria-live="polite"><div class="chat-empty">Selecione um corte e faça uma pergunta.</div></div><div class="chat-compose"><textarea id="ai-chat-input" rows="2" maxlength="1200" placeholder="Ex.: sugira um título mais chamativo…"></textarea><button id="ai-chat-send" class="ai-action">Enviar</button></div></details>
+                <button type="button" id="trash-unsaved-clips" class="secondary delete-clips">Apagar cortes não salvos</button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <details id="job-diagnostics" class="review-subtitles hidden"><summary>Tempos e diagnóstico</summary><p id="job-diagnostic-text"></p></details>
+          <details class="review-subtitles" id="project-report">
+            <summary>Relatório de diagnóstico</summary>
+            <div class="subtitle-editor">
+              <div class="bounds-actions">
+                <button id="copy-project-report" class="secondary" type="button">Copiar relatório</button>
+                <button id="save-project-report" class="secondary" type="button">Baixar TXT</button>
+              </div>
+              <p id="project-report-status" role="status"></p>
+            </div>
+          </details>
+        </section>
+        </section>
+        <section class="workspace-view" data-page-panel="projects" aria-labelledby="projects-title" hidden>
+          <header class="view-header"><div><h1 id="projects-title" tabindex="-1">Projetos salvos</h1><p>Continue uma análise ou abra cortes já exportados.</p></div></header>
+          <div id="projects-empty" class="card workspace-empty"><h2>Seus projetos vão aparecer aqui</h2><button type="button" class="primary" data-go-page="create">Criar projeto</button></div>
+          <details id="stored-projects" class="review-subtitles hidden" open>
+            <summary>Histórico de processamentos</summary>
+            <div id="stored-project-list" class="stored-project-list"></div>
+            <div id="stored-project-pages" class="stored-project-pages" hidden>
+              <button id="stored-project-newer" type="button" class="secondary">Mais recentes</button>
+              <button id="stored-project-older" type="button" class="secondary">Mais antigos</button>
+            </div>
+          </details>
+        </section>
+        <section class="workspace-view" id="app-settings" data-page-panel="settings" aria-labelledby="settings-title" hidden>
+          <header class="view-header"><div><h1 id="settings-title" tabindex="-1">Configurações</h1><p>Ajuste como o app analisa, guarda e exporta seus vídeos.</p></div></header>
+          <nav class="settings-nav" aria-label="Categorias de configurações">
+            <button type="button" data-settings-section="analysis" aria-current="true">IA e desempenho</button>
+            <button type="button" data-settings-section="video">Vídeo e legendas</button>
+            <button type="button" data-settings-section="learning">Aprendizado</button>
+            <button type="button" data-settings-section="storage">Pastas e ferramentas</button>
+          </nav>
+          <div class="settings-layout">
+            <section class="card settings-page" data-settings-panel="analysis"><h2>IA e desempenho</h2><div class="ai-setup">
+            <div class="ai-heading"><div><b>Seleção inteligente</b><span>Escolha onde a transcrição será analisada.</span></div><span id="ai-badge" class="ai-badge">Verificando</span></div>
+            <div class="provider-select"><label for="ai-provider">Provedor de IA</label><div class="select-wrap"><select id="ai-provider"><option value="ollama">IA local · Ollama</option><option value="api">API compatível com OpenAI</option></select><span>⌄</span></div></div>
+            <div id="local-ai-settings"><div class="ai-controls"><div class="select-wrap"><select id="ai-model" aria-label="Modelo de IA"><option value="qwen3.5:4b">Qwen 3.5 · 4B (3,3–4 GB) · Recomendado</option><option value="qwen4:35b-a3b-q4_K_M">Qwen 4 · 35B (≈37 GB) · PC potente</option></select><span>⌄</span></div><button id="ai-action" class="ai-action">Preparar IA local</button></div><div class="ai-model-note" role="note">Qwen 3.5 4B é a opção padrão. O Qwen 4 ocupa mais espaço e exige mais memória. O app baixa o modelo escolhido na primeira análise.</div>
+              <div id="ai-detail" class="ai-detail">Ao gerar os cortes, o app instala Ollama se faltar, baixa o modelo escolhido uma vez e faz a análise no computador.</div>
+              <div id="ai-download-progress" class="ai-download-progress hidden"><div><span id="ai-download-message">Baixando modelo…</span><b id="ai-download-percent">0%</b></div><div class="progress-track"><div id="ai-download-bar"></div></div></div>
+            </div>
+            <div id="api-ai-settings" class="api-ai-settings hidden">
+              <label for="api-endpoint">Endereço da API</label><input id="api-endpoint" type="url" value="https://api.openai.com/v1" autocomplete="url" placeholder="https://api.openai.com/v1">
+              <label for="api-model">Modelo</label><input id="api-model" type="text" autocomplete="off" placeholder="Ex.: gpt-4o-mini">
+              <label for="api-key">Chave da API</label><input id="api-key" type="password" autocomplete="new-password" placeholder="Cole sua chave; ela será criptografada no Windows">
+              <div class="api-actions"><button id="save-api" class="ai-action">Salvar configuração</button><button id="clear-api" class="api-clear">Remover chave</button></div>
+              <div id="api-key-state" class="ai-detail">Use um endpoint OpenAI Chat Completions e um modelo com modo JSON. A chave fica criptografada; só a transcrição é enviada, o vídeo fica local e pode haver cobrança do provedor.</div>
+            </div>
+            <details class="ai-performance">
+              <summary>Processamento e aceleração</summary>
+              <div class="ai-performance-grid">
+                <label>Perfil de processamento
+                  <select id="performance-profile"><option value="balanced">Equilibrado</option><option value="fast">Acelerado · CPU e GPU disponíveis</option></select>
+                </label>
+                <label>Threads da CPU<input id="cpu-threads" type="number" min="0" max="128" value="0"></label>
+                <label>GPU da análise no Ollama<select id="gpu-mode"><option value="auto">Automático</option><option value="cpu">Somente CPU</option><option value="manual">Definir camadas</option></select></label>
+                <label id="gpu-layers-row" class="hidden">Camadas na GPU<input id="gpu-layers" type="number" min="1" max="256" value="20"></label>
+                <label>Contexto de memória<select id="context-tokens"><option value="2048">2.048 · menor memória</option><option value="4096">4.096</option><option value="8192" selected>8.192 · recomendado</option><option value="16384">16.384</option><option value="32768">32.768 · maior memória</option></select></label>
+                <label><span><input id="adaptive-context" type="checkbox" checked> Ajustar contexto ao trecho</span><small>O valor acima vira o limite para a análise.</small></label>
+                <label><span><input id="two-pass-ranking" type="checkbox"> Triagem com Qwen 3.5 4B</span><small>Opcional. Usa o 4B para encontrar candidatos e o modelo escolhido para avaliá-los. Precisa dos dois instalados.</small></label>
+                <button type="button" id="save-ai-performance" class="ai-action">Salvar processamento</button>
+              </div>
+              <p>O perfil Acelerado usa a GPU disponível para transcrever e exportar. O WhisperX tenta CUDA, ROCm ou Intel XPU se o PyTorch instalado oferecer suporte. Quando necessário, o app usa a CPU. Use 0 threads para escolha automática.</p>
+            </details>
+          </div><div class="retention-note"><span>↗</span><div><b>Usa a faixa “Mais reproduzidos” do YouTube</b><small>Quando disponível no vídeo público, os picos ajudam a priorizar os cortes. Sem essa faixa, a IA continua analisando normalmente.</small></div></div></section>
+            <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2><details class="video-enhancements" open><summary>Qualidade e enquadramento</summary>
+              <div class="subtitle-editor-options">
+                <label for="transcription-model">Modelo para novos vídeos</label>
+                <select id="transcription-model">
+                  <option value="auto">Automático · Whisper Small</option>
+                  <option value="small">Whisper Small · português</option>
+                  <option value="medium">Whisper Medium · português</option>
+                  <option value="turbo">Whisper Large-v3 Turbo · português</option>
+                  <option value="parakeet">Parakeet v3 · CPU</option>
+                  <option value="groq-large-v3">Whisper Large-v3 · API Groq</option>
+                  <option value="deepgram-nova-3">Nova-3 · API Deepgram</option>
+                </select>
+                <small>Os modelos locais são baixados no primeiro uso. As opções online enviam o áudio ao provedor selecionado.</small>
+                <details id="groq-captions-settings" class="storage-settings">
+                  <summary>Configurar chave da Groq para legendas</summary>
+                  <label for="groq-captions-key">Chave da API de transcrição</label>
+                  <div class="token-row">
+                    <input id="groq-captions-key" type="password" autocomplete="new-password" maxlength="500">
+                    <button type="button" id="save-groq-captions-key" class="api-clear">Salvar chave</button>
+                    <button type="button" id="clear-groq-captions-key" class="api-clear">Remover</button>
+                  </div>
+                  <small id="groq-captions-status" role="status"></small>
+                  <p class="ai-detail"><a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave na Groq</a></p>
+                </details>
+                <details id="deepgram-captions-settings" class="storage-settings">
+                  <summary>Configurar chave da Deepgram para legendas</summary>
+                  <label for="deepgram-captions-key">Chave da API de transcrição</label>
+                  <div class="token-row">
+                    <input id="deepgram-captions-key" type="password" autocomplete="new-password" maxlength="500">
+                    <button id="save-deepgram-captions-key" type="button" class="api-clear">Salvar chave</button>
+                    <button id="clear-deepgram-captions-key" type="button" class="api-clear">Remover</button>
+                  </div>
+                  <small id="deepgram-captions-status" role="status"></small>
+                  <p class="ai-detail"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Abrir Deepgram</a></p>
+                </details>
+              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label><input id="word-captions" type="checkbox"><span><b>Legendas palavra a palavra</b><small>Cria linhas curtas de legenda; pode levar mais tempo na transcrição.</small></span></label><label><input id="precise-captions" type="checkbox"><span><b>Tempos precisos de cada palavra · avançado</b><small>Em modo local, usa o WhisperX e requer os componentes avançados. Nos modelos online, usa os tempos fornecidos pela API.</small></span></label><label>Quando alinhar com WhisperX <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
+          <div class="clipsai-setup">
+            <button type="button" id="enable-whisper-vulkan" class="ai-action">Ativar GPU Vulkan</button>
+            <small>O app testa a GPU e salva a preferência automaticamente. Se o Vulkan falhar durante uma transcrição, o app usa a CPU.</small>
+            <small id="whisper-vulkan-status" role="status"></small>
+            <details class="storage-settings" id="whisper-vulkan-manual">
+              <summary>Configuração manual do Vulkan</summary>
+              <label class="auto-python-option"><input id="whisper-vulkan" type="checkbox"><span>Usar GPU Vulkan no Whisper</span></label>
+              <div class="python-picker"><input id="whisper-vulkan-dir" aria-label="Pasta do Whisper Vulkan" readonly><button type="button" id="pick-whisper-vulkan">Escolher pasta</button></div>
+            </details>
+          </div>
+          <label class="frame-control"><span><b>Posição do enquadramento vertical</b><small>Escolha qual lado priorizar ao converter para 9:16.</small></span><select id="framing"><option value="center">Centro</option><option value="left">Esquerda</option><option value="right">Direita</option></select></label></div><label class="heavy-option"><input id="speaker-reframe" type="checkbox"><span><b>Reenquadrar automaticamente quem está falando</b><small>Disponível para cortes verticais sem camadas personalizadas.</small></span></label><div class="enhancement-options"><label class="frame-control"><span><b>Método de reenquadramento</b><small>TalkNet usa áudio e imagem na CPU e dispensa token.</small></span><select id="speaker-engine"><option value="talknet">TalkNet local</option><option value="clipsai">ClipsAI com Hugging Face</option></select></label></div><div class="clipsai-setup"><label for="advanced-ai-dir">Pasta para instalar Python e dependências</label><div class="python-picker"><input id="advanced-ai-dir" readonly><button type="button" id="pick-advanced-ai-dir">Escolher pasta</button></div><label class="auto-python-option"><input id="auto-python" type="checkbox" checked><span><b>Baixar e instalar Python automaticamente</b><small>Usa o Python 3.12 já instalado ou o instala automaticamente se faltar. Os pacotes ficam na pasta escolhida e o PATH do Windows não é alterado. Desmarque para selecionar outra instalação.</small></span></label><div id="manual-python"><label for="python-path">Python 3.10+ já instalado</label><div class="python-picker"><input id="python-path" readonly placeholder="Escolha python.exe"><button type="button" id="pick-python">Selecionar</button></div></div><div class="token-row"><input id="clipsai-token" type="password" autocomplete="new-password" placeholder="Token Hugging Face (salvo criptografado)"><button type="button" id="save-clipsai-token" class="api-clear">Salvar token</button><button type="button" id="clear-clipsai-token" class="api-clear">Remover</button></div><p class="ai-detail"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Abrir Hugging Face</a></p><button type="button" id="install-clipsai" class="ai-action">Instalar ClipsAI e WhisperX</button> <button type="button" id="install-talknet" class="ai-action">Instalar TalkNet</button><small id="talknet-status" role="status"></small><div id="dependency-progress" hidden>
+  <div class="dependency-meta"><strong id="dependency-step"></strong><span id="dependency-time"></span></div>
+  <progress id="dependency-bar" max="4" aria-labelledby="dependency-step" aria-describedby="clipsai-status"></progress>
+</div><small id="clipsai-status" role="status">Instala ClipsAI, WhisperX e PyTorch em um ambiente Python isolado; pode baixar vários GB. Você precisa aceitar o acesso ao modelo Pyannote na Hugging Face.</small></div><p>O reenquadramento por falante fica desligado por padrão. Centro/esquerda/direita não precisa de downloads adicionais.</p></details></section>
+            <section class="card settings-page" data-settings-panel="learning" hidden><h2>Aprendizado</h2><div class="enhancement-options"><label><input id="learn-from-cuts" type="checkbox"><span><b>Aprender com meus cortes</b><small>Usa cortes aprovados, descartados e ajustados como exemplos nas próximas análises do Ollama. Os exemplos ficam neste computador.</small></span></label>
+          <div class="memory-profile"><label for="memory-profile">Perfil da memória para novos projetos</label>
+            <input id="memory-profile" type="text" maxlength="60" list="memory-profiles" placeholder="Geral" value="Geral" autocomplete="off">
+            <datalist id="memory-profiles"></datalist>
+            <small>Use um nome por canal ou tipo de conteúdo, como Gameplay ou Podcast.</small>
+          </div>
+          <div id="feedback-totals" class="feedback-totals" role="status">Carregando a memória de cortes…</div>
+          <label><input id="semantic-memory" type="checkbox"><span><b>Buscar exemplos pelo significado</b>
+            <small>Usa Qwen3-Embedding no Ollama para encontrar revisões parecidas. Requer um modelo local adicional.</small></span></label>
+          <details id="rank-training-panel" class="review-subtitles">
+            <summary>Treinar classificação de cortes</summary>
+            <p>Aprende a ordenar sugestões a partir dos cortes aprovados, ajustados e descartados neste perfil.</p>
+            <label><input id="use-trained-ranker" type="checkbox" checked> Usar a classificação treinada</label>
+            <label for="rank-training-mode">Processamento do treino</label>
+            <select id="rank-training-mode">
+              <option value="auto">Automático · tentar GPU e usar CPU se necessário</option>
+              <option value="cpu">Somente CPU</option>
+            </select>
+            <button id="train-ranker" class="secondary" type="button">Treinar agora</button>
+            <small id="rank-training-status" role="status"></small>
+          </details>
+          <div class="semantic-memory-setup">
+            <button type="button" class="secondary" id="prepare-semantic-memory">Baixar modelo de busca semântica</button>
+            <small id="semantic-memory-status" role="status"></small>
+          </div>
+          <label><input id="diverse-clips" type="checkbox"><span><b>Variar assuntos entre os cortes</b><small>Compara texto no PC. Usa comparação semântica se o modelo nomic-embed-text já estiver instalado no Ollama.</small></span></label></div></section>
+            <section class="card settings-page" data-settings-panel="storage" hidden><h2>Pastas e ferramentas</h2><details class="storage-settings" open><summary>Pastas de instalação e armazenamento</summary><div class="storage-fields"><div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>Usada quando o app precisar instalar o Ollama. Uma instalação existente não será movida.</small></div><div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>Os modelos novos serão baixados aqui. Para aplicar, feche e abra o Ollama; modelos já baixados não serão movidos.</small></div><div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div><button type="button" id="save-storage" class="ai-action">Salvar locais</button></div></details><label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label><div class="requirements"><div><b>Ferramentas de vídeo</b><span id="tools-state">Verificando instalação…</span></div><button id="setup-help" type="button" title="Como instalar">?</button></div></section>
+          </div>
+          <div id="settings-shared-actions" class="settings-footer" hidden><button type="button" id="save-video-enhancements" class="ai-action">Salvar opções</button></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="/rank-training.js"></script>
+  <script src="/workspace-layout.js"></script>
+  <script src="/editor-layout.js"></script>
+  <script src="/app.js"></script>
+  <script src="/project-review.js"></script>
+  <script src="/clip-effects.js"></script>
+  <script src="/clip-editor.js"></script>
+  <script src="/workflow-ui.js"></script>
+  <script src="/dashboard.js"></script>
+</body>
+</html>

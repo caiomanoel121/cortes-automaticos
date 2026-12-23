@@ -1,0 +1,115 @@
+{
+  "name": "cortes-automaticos",
+  "version": "0.4.14",
+  "private": true,
+  "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
+  "main": "electron-main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/caiomanoel121/cortes-automaticos.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "test": "node --test project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "br.cortesautomaticos.app",
+    "productName": "Cortes Automaticos",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron-main.js",
+      "preload.js",
+      "server.js",
+      "project-store.js",
+      "project-review.js",
+      "editor-layout.js",
+      "clip-editor.js",
+      "clip-effects.js",
+      "clip-render-effects.js",
+      "clip-editor.css",
+      "app-polish.css",
+      "video-analysis.js",
+      "subtitle-tools.js",
+      "workflow-support.js",
+      "project-queue.js",
+      "groq-captions.js",
+      "deepgram-captions.js",
+      "workflow-ui.js",
+      "subtitle-memory.js",
+      "youtube-browser.js",
+      "index.html",
+      "app.js",
+      "style.css",
+      "ai.css",
+      "review.css",
+      "studio.css",
+      "ai-api.css",
+      "comfort.css",
+      "package.json",
+      "video-process.js",
+      "cut-feedback.js",
+      "review-preferences.js",
+      "feedback-embedding.js",
+      "rank-training.js",
+      "trainable-ranker.js",
+      "workspace.css",
+      "workspace-layout.js",
+      "dashboard.js",
+      "dashboard.css",
+      "performance-monitor.js",
+      "performance-plan.js"
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "caiomanoel121",
+      "repo": "cortes-automaticos",
+      "releaseType": "release"
+    },
+    "extraResources": [
+      {
+        "from": "tools",
+        "to": "tools",
+        "filter": [
+          "*.py"
+        ]
+      },
+      {
+        "from": "setup.ps1",
+        "to": "setup.ps1"
+      },
+      {
+        "from": "setup-whisper-vulkan.ps1",
+        "to": "setup-whisper-vulkan.ps1"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "CortesAutomaticos-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    }
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
+  }
+}

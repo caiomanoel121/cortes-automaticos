@@ -1,0 +1,907 @@
+const draftReview = $('#draft-review');
+const draftVideo = $('#draft-video');
+const draftPreviewMode = $('#draft-preview-mode');
+let draftProject;
+let draftIndex = 0;
+let draftSubmitting = false;
+let draftEnd = null;
+let draftFrame = null;
+let speechRequest = 0;
+let draftCaptionRequest = 0;
+let previewCues = [];
+const draftCaptionPanel = $('#draft-caption-panel');
+const draftCaptionFields = $('#draft-caption-fields');
+const draftCaptionBurn = $('#draft-caption-burn');
+const draftCaptionLearn = $('#draft-caption-learn');
+const draftCaptionAutoLearn = $('#draft-caption-auto-learn');
+let pendingSubtitleLearningPreference;
+let draftCaptionLearning = false;
+const draftTaughtEdits = new WeakMap();
+const pendingCaptionDrafts = new Map();
+let captionSaveTimer, captionSaving;
+
+function queueCaptionDraft(clip) {
+  pendingCaptionDrafts.set(draftProject.id + ':' + clip.id,{
+    id:draftProject.id,clipId:clip.id,captionEdits:clip.captionEdits || [],captionTimes:clip.captionTimes,
+    captionStyle:clip.captionStyle,burnCaptions:clip.burnCaptions
+  });
+  clearTimeout(captionSaveTimer);
+  captionSaveTimer = setTimeout(() => flushCaptionDrafts().catch(error => {
+    $('#draft-caption-status').textContent = 'Rascunho pendente. ' + error.message;
+  }),400);
+}
+
+async function flushCaptionDrafts() {
+  clearTimeout(captionSaveTimer);
+  if (captionSaving) return captionSaving;
+  captionSaving = (async () => {
+    while (pendingCaptionDrafts.size) {
+      const [key,change] = pendingCaptionDrafts.entries().next().value;
+      await api('/api/projects/caption-draft',change);
+      if (pendingCaptionDrafts.get(key) === change) pendingCaptionDrafts.delete(key);
+    }
+  })().finally(() => { captionSaving = null; });
+  return captionSaving;
+}
+
+window.addEventListener('beforeunload', event => {
+  if (!pendingCaptionDrafts.size && !captionSaving) return;
+  event.returnValue = false;
+  flushCaptionDrafts().then(() => toast('Rascunho de legenda salvo.')).catch(error => toast(error.message));
+});
+
+function startProjectPolling() {
+  stopPolling();
+  jobPollActive = true;
+  pollJobStatus();
+}
+
+let storedProjectsPage = 1;
+let storedProjectsRequest = 0;
+
+$('#stored-project-newer').onclick = () => refreshStoredProjects(storedProjectsPage - 1);
+$('#stored-project-older').onclick = () => refreshStoredProjects(storedProjectsPage + 1);
+window.addEventListener('cortes:page-change',event => {
+  if (event.detail.page === 'projects') refreshStoredProjects();
+});
+
+async function refreshStoredProjects(page = storedProjectsPage) {
+  storedProjectsPage = page;
+  const request = ++storedProjectsRequest;
+  try {
+    const {projects,page:currentPage,hasOlder} = await api('/api/projects/list?page=' + page);
+    if (request !== storedProjectsRequest) return;
+    storedProjectsPage = currentPage;
+    const list = $('#stored-project-list');
+    list.replaceChildren();
+    const hasOtherPage = currentPage > 1 || hasOlder;
+    const hasProjects = Boolean(projects.length || hasOtherPage);
+    $('#stored-projects').classList.toggle('hidden',!hasProjects);
+    $('#stored-project-pages').hidden = !hasOtherPage;
+    $('#stored-project-newer').disabled = currentPage <= 1;
+    $('#stored-project-older').disabled = !hasOlder;
+    window.cortesLayout.setProjectsAvailable(hasProjects);
+    for (const project of projects) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = {done:'Ver cortes',review:'Continuar revisão',paused:'Continuar processamento',resume:'Retomar processamento'}[project.state] + ' · ' + project.title;
+      const date = document.createElement('small');
+      date.textContent = new Date(project.updatedAt).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+      button.append(date);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'text-button';
+      remove.textContent = 'Apagar';
+      remove.setAttribute('aria-label','Apagar processamento de ' + project.title);
+      remove.onclick = async () => {
+        if (!window.confirm('Apagar o processamento de “' + project.title + '”?\n\nO histórico, a transcrição e os rascunhos serão excluídos. O vídeo original, os cortes exportados e os arquivos de legenda ficam nas suas pastas.')) return;
+        button.disabled = remove.disabled = true;
+        try {
+          const {closed} = await api('/api/projects/delete',{id:project.id});
+          for (const [key,change] of pendingCaptionDrafts) {
+            if (change.id === project.id) pendingCaptionDrafts.delete(key);
+          }
+          if (closed) {
+            draftProject = null;
+            draftEnd = null;
+            previewCues = [];
+            draftVideo.pause();
+            draftVideo.removeAttribute('src');
+            draftVideo.load();
+            $('#draft-review').classList.add('hidden');
+            releaseSourcePreview();
+            showIdle();
+            renderDiagnostics(null,false);
+            errorBox.classList.add('hidden');
+          }
+          await refreshStoredProjects();
+          if (!$('#projects-title').closest('[hidden]')) $('#projects-title').focus({preventScroll:true});
+          toast('Processamento apagado.');
+        } catch(error) { toast(error.message); }
+        finally { button.disabled = remove.disabled = false; }
+      };
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          releaseSourcePreview();
+          draftVideo.pause();
+          await flushCaptionDrafts();
+          await api('/api/projects/open',{id:project.id});
+          window.cortesLayout.showPage('review',{focus:true});
+          startProjectPolling();
+        } catch(error) { toast(error.message); }
+        finally { button.disabled = false; }
+      };
+      const row = document.createElement('div');
+      row.className = 'stored-project-row';
+      row.append(button,remove);
+      list.append(row);
+    }
+  } catch(error) {
+    if (request === storedProjectsRequest) toast(error.message);
+  }
+}
+
+function showDraftReview(project) {
+  stopPolling();
+  releaseSourcePreview();
+  reviewResult = null;
+  const sameProject = draftProject?.id === project.id;
+  const previousId = sameProject ? draftProject.clips[draftIndex]?.id : null;
+  const hadComparison = sameProject && draftProject.comparison;
+  draftProject = project;
+  if (!pendingSubtitleLearningPreference) draftCaptionAutoLearn.checked = project.learnFromSubtitleExports === true;
+  if (!sameProject) {
+    draftReview.dataset.mode = 'quick';
+    draftCaptionPanel.open = false;
+    draftPreviewMode.value = 'clip';
+    $('#draft-play').textContent = 'Assistir trecho';
+  }
+  const addedClip = project.clips.findIndex(clip => clip.id === project.addedClipId);
+  const sameClip = addedClip >= 0 ? addedClip : project.clips.findIndex(clip => clip.id === previousId);
+  draftIndex = sameClip >= 0 ? sameClip : Math.max(0,project.clips.findIndex(clip => !clip.exported));
+  for (const id of ['#progress-panel','#results']) $(id).classList.add('hidden');
+  draftReview.classList.remove('hidden');
+  errorBox.classList.add('hidden');
+  setProjectStatusVisible(true);
+  generate.disabled = chooseVideoFile.disabled = clearVideoFile.disabled = false;
+  generate.style.opacity = '1';
+  updateYoutubeSessionControls();
+  statusTitle.textContent = 'Revisar antes de exportar';
+  setDraftLearning(project.learning);
+  if (!hadComparison) $('#draft-comparison-controls').open = Boolean(project.comparison);
+  const src = '/api/review/original?id=' + encodeURIComponent(project.id);
+  if (draftVideo.getAttribute('src') !== src) draftVideo.src = src;
+  $('#draft-message').textContent = project.notice || '';
+  loadDraftClip();
+  if (!sameProject && !draftReview.closest('[data-page-panel]').hidden) $('#draft-title').focus({preventScroll:true});
+  if (addedClip >= 0) $('#draft-cuts [aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+  refreshStoredProjects();
+  refreshFeedbackTotals();
+}
+
+function renderDraftComparison() {
+  const comparison = draftProject.comparison;
+  const canCompare = draftProject.canCompare && draftProject.learning;
+  $('#draft-comparison-controls').classList.toggle('hidden',!comparison && !canCompare);
+  $('#draft-compare').classList.toggle('hidden',!canCompare || Boolean(comparison));
+  $('#draft-comparison-groups').classList.toggle('hidden',!comparison);
+  if (!comparison) return;
+  const view = $('#draft-comparison-view');
+  view.value = comparison.active;
+  view.disabled = !draftProject.canCompare;
+  $('#draft-rate').disabled = !draftProject.canCompare || comparison.active === 'original';
+  const scores = [['off','Sem aprendizado'],['on','Com aprendizado']].map(([key,label]) => {
+    const rating = comparison.ratings[key];
+    return label + (rating ? ' · ' + rating.approved + ' aprovados, ' + rating.discarded +
+      ' descartados, ' + rating.adjusted + ' ajustados' : ' · Avaliação pendente');
+  });
+  $('#draft-comparison-scores').textContent = scores.join('\n');
+}
+
+function showDraftMode(mode) {
+  if (!draftProject || draftSubmitting || draftReview.dataset.mode === mode || !readDraftBounds()) return;
+  draftVideo.pause();
+  draftReview.dataset.mode = mode;
+  if (mode === 'quick') {
+    draftPreviewMode.value = 'clip';
+    draftPreviewMode.onchange();
+  } else {
+    window.cortesEditor?.updateMode();
+    updateDraftCaptionPreview();
+    refreshDraftSpeech();
+  }
+  $(mode === 'quick' ? '#draft-edit' : '#draft-show-list').focus({preventScroll:true});
+}
+
+$('#draft-edit').onclick = () => showDraftMode('edit');
+$('#draft-show-list').onclick = () => showDraftMode('quick');
+
+function updateDraftSelection() {
+  window.cortesEditor?.updateCount(draftProject);
+  $('#draft-export').disabled = draftSubmitting || !draftProject.clips.some(clip => clip.selected && !clip.exported);
+}
+
+function renderDraftCuts() {
+  const list = $('#draft-cuts');
+  window.cortesEditor?.resetGallery();
+  list.replaceChildren();
+  for (const [index,clip] of draftProject.clips.entries()) {
+    const row = document.createElement('div');
+    const include = document.createElement('input');
+    include.type = 'checkbox';
+    include.checked = clip.selected;
+    include.disabled = clip.exported;
+    include.setAttribute('aria-label','Exportar corte ' + (index+1));
+    include.onchange = () => {
+      clip.selected = include.checked;
+      reason.hidden = include.checked || !draftProject.learning;
+      updateDraftSelection();
+    };
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary clip-card-open';
+    button.setAttribute('aria-pressed',String(index === draftIndex));
+    button.textContent = (clip.exported ? 'Exportado · ' : '') + (clip.title || 'Corte ' + (index+1));
+    button.onclick = () => {
+      if (draftSubmitting || index === draftIndex || !readDraftBounds()) return;
+      list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-pressed','true');
+      draftIndex = index;
+      loadDraftClip();
+    };
+    button.ondblclick = () => {
+      if (index === draftIndex) showDraftMode('edit');
+    };
+    const reason = document.createElement('select');
+    reason.setAttribute('aria-label','Motivo do descarte para o corte ' + (index+1));
+    reason.className = 'draft-discard-reason';
+    reason.hidden = clip.selected || clip.exported || !draftProject.learning;
+    for (const [value,label] of [['','Motivo do descarte (opcional)'],...Object.entries(draftProject.discardReasons)]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      reason.append(option);
+    }
+    reason.value = clip.discardReason || '';
+    reason.onchange = () => { clip.discardReason = reason.value || undefined; };
+    row.className = 'clip-card';
+    const thumb = document.createElement('canvas');
+    const horizontal = window.cortesComposition.clipFormat(clip,draftProject.horizontal) === 'horizontal';
+    thumb.width = horizontal ? 192 : 108;
+    thumb.height = horizontal ? 108 : 192;
+    thumb.setAttribute('aria-hidden','true');
+    const title = document.createElement('strong');
+    title.textContent = button.textContent;
+    button.title = title.textContent;
+    button.setAttribute('aria-label','Ver prévia de ' + title.textContent);
+    const time = document.createElement('small');
+    time.dataset.clipTime = index;
+    time.textContent = draftCardDetail(clip);
+    const card = document.createElement('span');
+    card.className = 'clip-card-content';
+    const picture = document.createElement('span');
+    picture.className = 'clip-card-picture';
+    picture.append(thumb);
+    card.append(picture,title,time);
+    button.replaceChildren(card);
+    window.cortesEditor?.thumbnail(thumb,draftProject,clip,index === draftIndex);
+    const includeRow = document.createElement('label');
+    includeRow.className = 'clip-include';
+    includeRow.append(include,'Incluir');
+    row.append(button,includeRow,reason);
+    list.append(row);
+  }
+  updateDraftSelection();
+}
+
+function loadDraftClip() {
+  const clip = draftProject.clips[draftIndex];
+  draftEnd = null;
+  draftVideo.pause();
+  $('#draft-preview-title').textContent = clip.title || 'Corte ' + (draftIndex+1);
+  if (draftVideo.readyState) draftVideo.currentTime = clip.start;
+  $('#draft-waveform').classList.add('hidden');
+  for (const field of ['start','end']) {
+    const input = $('#draft-' + field);
+    const slider = $('#draft-' + field + '-range');
+    input.value = formatBound(clip[field]);
+    slider.max = String(draftProject.duration);
+    slider.value = String(clip[field]);
+    input.disabled = slider.disabled = clip.exported;
+  }
+  renderDraftDuration(clip);
+  window.cortesEditor?.load(draftProject,clip);
+  $('#draft-align-captions').disabled = clip.exported || !draftProject.whisperAlignment;
+  if (draftReview.dataset.mode === 'edit') refreshDraftSpeech();
+  refreshDraftCaptions();
+}
+
+function draftCardDetail(clip) {
+  const format = window.cortesComposition.clipFormat(clip,draftProject.horizontal);
+  return formatBound((clip.end-clip.start)/(clip.effects?.speed || 1)) + ' · ' + (format === 'horizontal' ? '16:9' : '9:16');
+}
+
+function renderDraftDuration(clip) {
+  const duration = formatBound((clip.end-clip.start)/(clip.effects?.speed || 1));
+  $('#draft-duration').textContent = 'Duração do corte · ' + duration;
+  const time = $('#draft-cuts [data-clip-time="' + draftIndex + '"]');
+  if (time) time.textContent = draftCardDetail(clip);
+  window.cortesEditor?.updateTimeline();
+  $('#draft-extend-start').disabled = clip.exported || clip.start <= 0;
+  $('#draft-extend-end').disabled = clip.exported || clip.end >= draftProject.duration;
+}
+
+function readDraftBounds() {
+  const clip = draftProject.clips[draftIndex];
+  if (clip.exported) return true;
+  const [start,end] = ['start','end'].map(field => {
+    const value = $('#draft-' + field).value;
+    return value === formatBound(clip[field]) ? clip[field] : parseBound(value);
+  });
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end-start < 1 || end > draftProject.duration + 0.001) {
+    $('#draft-message').textContent = 'Use tempos dentro do vídeo e deixe pelo menos um segundo entre início e fim.';
+    return false;
+  }
+  const changed = clip.start !== start || clip.end !== end;
+  Object.assign(clip,{start,end});
+  if (changed) {
+    draftVideo.pause();
+    draftEnd = null;
+    renderDraftDuration(clip);
+    refreshDraftCaptions();
+  }
+  $('#draft-message').textContent = '';
+  return true;
+}
+
+function setDraftBoundsFromTimeline(start,end) {
+  for (const [key,value] of [['start',start],['end',end]]) {
+    $('#draft-' + key).value = formatBound(value);
+    $('#draft-' + key + '-range').value = String(value);
+  }
+  if (readDraftBounds()) refreshDraftSpeech();
+}
+
+async function refreshDraftSpeech() {
+  const request = ++speechRequest;
+  const clip = draftProject.clips[draftIndex];
+  const status = $('#draft-speech');
+  status.textContent = 'Carregando…';
+  try {
+    const data = await api('/api/projects/speech',{id:draftProject.id,from:clip.start,to:clip.end});
+    if (request === speechRequest) status.textContent = data.text || 'Nenhuma fala reconhecida neste trecho.';
+  } catch(error) { if (request === speechRequest) status.textContent = error.message; }
+}
+
+function updateDraftCaptionPreview() {
+  const at = draftVideo.currentTime;
+  const clip = draftProject?.clips[draftIndex];
+  const text = previewCues.filter(cue => cue.start <= at && at < cue.end)
+    .map(cue => clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original)
+    .filter(Boolean).join('\n');
+  window.cortesEditor?.previewCaption(text);
+}
+
+function pendingDraftCaptionEdits(clip) {
+  const taught = draftTaughtEdits.get(clip);
+  const originals = new Map(previewCues.map(cue => [cue.id,cue.original]));
+  return (clip?.captionEdits || []).filter(([id,text]) =>
+    originals.has(id) && text && text !== originals.get(id) && taught?.get(id) !== text);
+}
+
+function updateDraftCaptionLearning() {
+  const clip = draftProject?.clips[draftIndex];
+  draftCaptionLearn.disabled = draftCaptionLearning || !pendingDraftCaptionEdits(clip).length;
+}
+
+async function refreshDraftCaptions() {
+  const request = ++draftCaptionRequest;
+  document.dispatchEvent(new Event('draft-captions-changed'));
+  const project = draftProject;
+  const clip = project?.clips[draftIndex];
+  const list = $('#draft-caption-list');
+  const status = $('#draft-caption-status');
+  previewCues = [];
+  updateDraftCaptionPreview();
+  list.replaceChildren();
+  draftCaptionBurn.checked = clip?.burnCaptions ?? project?.burnSubtitles ?? false;
+  draftCaptionBurn.disabled = true;
+  $('#draft-caption-style').disabled = !clip || clip.exported;
+  $('#draft-caption-style').value = clip?.captionStyle || 'clean';
+  $('#draft-caption-learning-status').textContent = 'A IA aprende trocas de palavras para futuras legendas do mesmo perfil.';
+  updateDraftCaptionLearning();
+  if (!clip) return;
+  if (clip.exported) {
+    status.textContent = 'Este corte já foi exportado. Ele pode ser corrigido na tela de resultados.';
+    return;
+  }
+  status.textContent = 'Carregando legendas…';
+  try {
+    const {cues} = await api('/api/projects/captions',{id:project.id,clipId:clip.id,from:clip.start,to:clip.end});
+    if (request !== draftCaptionRequest || draftProject !== project) return;
+    if (cues.length) clip.captionEdits ??= [];
+    const edits = new Map(clip.captionEdits || []);
+    status.textContent = cues.length ? '' : 'Nenhuma fala reconhecida neste trecho.';
+    draftCaptionBurn.disabled = !cues.length;
+    previewCues = cues;
+    updateDraftCaptionLearning();
+    updateDraftCaptionPreview();
+    if (!draftCaptionPanel.open) return;
+    const rows = document.createDocumentFragment();
+    for (const [index,cue] of cues.entries()) {
+      const row = document.createElement('div');
+      const seek = document.createElement('button');
+      seek.type = 'button';
+      seek.className = 'secondary';
+      seek.textContent = formatBound(cue.start-clip.start);
+      seek.title = 'Ouvir esta frase';
+      seek.onclick = () => {
+        draftEnd = cue.end;
+        draftVideo.currentTime = cue.start;
+        updateDraftCaptionPreview();
+        draftVideo.play().catch(error => { status.textContent = error.message; });
+      };
+      const field = document.createElement('textarea');
+      field.rows = 2;
+      field.maxLength = 2000;
+      field.value = edits.get(cue.id) ?? cue.original;
+      field.setAttribute('aria-label','Texto da legenda ' + (index+1));
+      field.oninput = () => {
+        const text = field.value.replace(/\n[ \t]*\n+/g,'\n').trim();
+        if (text === cue.original) edits.delete(cue.id);
+        else edits.set(cue.id,text);
+        clip.captionEdits = [...edits];
+        if (clip.burnCaptions === undefined && edits.size) {
+          clip.burnCaptions = true;
+          draftCaptionBurn.checked = true;
+        }
+        queueCaptionDraft(clip);
+        updateDraftCaptionPreview();
+        updateDraftCaptionLearning();
+      };
+      const editCue = document.createElement('button');
+      editCue.type = 'button';
+      editCue.className = 'secondary cue-details-toggle';
+      editCue.textContent = 'Tempos e palavras';
+      editCue.setAttribute('aria-expanded','false');
+      editCue.onclick = () => {
+        const wasOpen = editCue.getAttribute('aria-expanded') === 'true';
+        const open = list.querySelector('.cue-advanced');
+        if (open) {
+          open.previousElementSibling.setAttribute('aria-expanded','false');
+          open.remove();
+        }
+        if (!wasOpen) {
+          editCue.setAttribute('aria-expanded','true');
+          row.append(draftCueControls(project,clip,cue,field,seek,status));
+        }
+      };
+      row.append(seek,field,editCue);
+      rows.append(row);
+    }
+    list.append(rows);
+    updateDraftCaptionPreview();
+  } catch (error) {
+    if (request === draftCaptionRequest) status.textContent = error.message;
+  }
+}
+
+function draftCueControls(project,clip,cue,field,seek,status) {
+  const detail = document.createElement('div');
+  detail.className = 'cue-advanced';
+  const timing = document.createElement('div');
+  timing.className = 'cue-time-grid';
+  const inputs = ['Início','Fim'].map((label,index) => {
+    const name = document.createElement('label');
+    name.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = formatBound((index ? cue.end : cue.start)-clip.start);
+    input.setAttribute('aria-label',label + ' da frase no corte');
+    name.append(input);
+    timing.append(name);
+    return input;
+  });
+  function saveTimes() {
+    if (draftProject !== project || draftProject.clips[draftIndex] !== clip) return;
+    const [start,end] = inputs.map(input => parseBound(input.value) + clip.start);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < clip.start || end > clip.end+.001 || end-start < .06) {
+      status.textContent = 'Use tempos dentro do corte e deixe pelo menos 0,06 s para a frase.';
+      for (const input of inputs) input.setAttribute('aria-invalid','true');
+      return;
+    }
+    for (const input of inputs) input.removeAttribute('aria-invalid');
+    const saved = (clip.captionTimes || []).filter(([id]) => id !== cue.id);
+    clip.captionTimes = [...saved,[cue.id,start,end]];
+    cue.start = start;
+    cue.end = end;
+    seek.textContent = formatBound(start-clip.start);
+    previewCues = previewCues.slice().sort((a,b) => a.start-b.start || a.id-b.id);
+    status.textContent = '';
+    queueCaptionDraft(clip);
+    updateDraftCaptionPreview();
+  }
+  for (const input of inputs) input.onchange = saveTimes;
+  const words = document.createElement('div');
+  words.className = 'cue-words';
+  words.setAttribute('aria-label','Palavras desta frase');
+  function showWords() {
+    const pieces = field.value.split(/(\s+)/);
+    words.replaceChildren(...pieces.flatMap((piece,index) => {
+      if (!piece.trim()) return [];
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 80;
+      input.value = piece;
+      input.size = Math.min(14,Math.max(4,piece.length+1));
+      input.setAttribute('aria-label','Editar ' + piece);
+      input.oninput = () => {
+        pieces[index] = input.value;
+        field.value = pieces.join('');
+        field.dispatchEvent(new Event('input'));
+      };
+      return [input];
+    }));
+  }
+  field.onchange = showWords;
+  showWords();
+  detail.append(timing,words);
+  return detail;
+}
+
+$('#draft-caption-style').onchange = event => {
+  const clip = draftProject?.clips[draftIndex];
+  if (!clip || clip.exported) return;
+  clip.captionStyle = event.target.value;
+  if (clip.burnCaptions === undefined) {
+    clip.burnCaptions = true;
+    draftCaptionBurn.checked = true;
+  }
+  queueCaptionDraft(clip);
+  updateDraftCaptionPreview();
+};
+
+draftCaptionPanel.ontoggle = () => {
+  if (draftCaptionPanel.open && !readDraftBounds()) draftCaptionPanel.open = false;
+  else refreshDraftCaptions();
+};
+draftCaptionBurn.onchange = () => {
+  const clip = draftProject.clips[draftIndex];
+  clip.burnCaptions = draftCaptionBurn.checked;
+  queueCaptionDraft(clip);
+};
+
+draftCaptionAutoLearn.onchange = async () => {
+  draftCaptionAutoLearn.disabled = true;
+  const pending = window.cortesSecure.saveSubtitleLearning(draftCaptionAutoLearn.checked);
+  pendingSubtitleLearningPreference = pending;
+  try {
+    const enabled = await pending;
+    if (draftProject) draftProject.learnFromSubtitleExports = enabled;
+    draftCaptionAutoLearn.checked = enabled;
+  } catch (error) {
+    draftCaptionAutoLearn.checked = draftProject?.learnFromSubtitleExports === true;
+    toast(error.message);
+  } finally {
+    pendingSubtitleLearningPreference = null;
+    draftCaptionAutoLearn.disabled = false;
+  }
+};
+
+draftCaptionLearn.onclick = async () => {
+  if (draftCaptionLearning || !readDraftBounds()) return;
+  const project = draftProject, clip = project.clips[draftIndex];
+  const edits = pendingDraftCaptionEdits(clip);
+  if (!edits.length) return;
+  const request = draftCaptionRequest;
+  const status = $('#draft-caption-learning-status');
+  draftCaptionLearning = true;
+  updateDraftCaptionLearning();
+  status.textContent = 'Guardando correções…';
+  try {
+    const result = await api('/api/projects/learn-captions',{
+      id:project.id,clipId:clip.id,from:clip.start,to:clip.end,captionEdits:edits
+    });
+    const remembered = draftTaughtEdits.get(clip) || new Map();
+    for (const [id,text] of edits) remembered.set(id,text);
+    draftTaughtEdits.set(clip,remembered);
+    if (request === draftCaptionRequest) {
+      const label = result.learned === 1 ? '1 correção aprendida.' : result.learned + ' correções aprendidas.';
+      status.textContent = label + ' Total no perfil: ' + result.total + '.';
+    }
+  } catch (error) {
+    if (request === draftCaptionRequest) status.textContent = error.message;
+  } finally {
+    draftCaptionLearning = false;
+    updateDraftCaptionLearning();
+  }
+};
+
+for (const field of ['start','end']) {
+  const input = $('#draft-' + field);
+  const slider = $('#draft-' + field + '-range');
+  slider.oninput = () => {
+    input.value = slider.value;
+    draftVideo.pause();
+    draftEnd = null;
+    if (draftVideo.readyState) draftVideo.currentTime = Number(slider.value);
+  };
+  slider.onchange = () => { if (readDraftBounds()) refreshDraftSpeech(); };
+  input.onchange = () => {
+    if (!readDraftBounds()) return;
+    slider.value = String(draftProject.clips[draftIndex][field]);
+    refreshDraftSpeech();
+  };
+}
+
+function extendDraftClip(field, seconds) {
+  if (!readDraftBounds()) return;
+  const clip = draftProject.clips[draftIndex];
+  if (clip.exported) return;
+  clip[field] = Math.max(0,Math.min(draftProject.duration,clip[field]+seconds));
+  loadDraftClip();
+}
+
+$('#draft-extend-start').onclick = () => extendDraftClip('start',-5);
+$('#draft-extend-end').onclick = () => extendDraftClip('end',5);
+$('#draft-play').onclick = () => {
+  const whole = draftPreviewMode.value === 'full';
+  if (!whole && !readDraftBounds()) return;
+  const clip = draftProject.clips[draftIndex];
+  draftEnd = whole ? null : clip.end;
+  draftVideo.currentTime = whole ? 0 : clip.start;
+  draftVideo.play().catch(error => { $('#draft-message').textContent = error.message; });
+};
+function pauseDraftAtEnd() {
+  if (draftVideo.paused || draftEnd === null || draftVideo.currentTime < draftEnd) return;
+  const end = draftEnd;
+  draftEnd = null;
+  draftVideo.pause();
+  draftVideo.currentTime = end;
+}
+
+function watchDraftFrame() {
+  draftFrame = null;
+  pauseDraftAtEnd();
+  scheduleDraftFrame();
+}
+
+function scheduleDraftFrame() {
+  if (draftFrame === null && !draftVideo.paused && draftEnd !== null && draftVideo.requestVideoFrameCallback) {
+    draftFrame = draftVideo.requestVideoFrameCallback(watchDraftFrame);
+  }
+}
+
+function limitDraftToClip() {
+  const clip = draftProject?.clips[draftIndex];
+  if (!clip || draftPreviewMode.value !== 'clip' || draftEnd !== null) return;
+  if (draftVideo.currentTime < clip.start || draftVideo.currentTime >= clip.end-0.025) {
+    draftVideo.currentTime = clip.start;
+  }
+  if (!draftVideo.paused) draftEnd = clip.end;
+}
+
+draftPreviewMode.onchange = () => {
+  $('#draft-play').textContent = draftPreviewMode.value === 'full' ? 'Assistir vídeo completo' : 'Assistir trecho';
+  draftEnd = null;
+  limitDraftToClip();
+  scheduleDraftFrame();
+  window.cortesEditor?.updateMode();
+  updateDraftCaptionPreview();
+};
+draftVideo.onloadedmetadata = () => {
+  const clip = draftProject?.clips[draftIndex];
+  if (clip && draftPreviewMode.value === 'clip' && draftEnd === null) draftVideo.currentTime = clip.start;
+};
+draftVideo.onplay = () => {
+  limitDraftToClip();
+  scheduleDraftFrame();
+};
+draftVideo.onpause = () => {
+  if (draftFrame !== null) draftVideo.cancelVideoFrameCallback(draftFrame);
+  draftFrame = null;
+};
+draftVideo.ontimeupdate = () => {
+  pauseDraftAtEnd();
+  updateDraftCaptionPreview();
+};
+
+$('#draft-wave').onclick = async () => {
+  if (!readDraftBounds()) return;
+  const button = $('#draft-wave');
+  const clip = draftProject.clips[draftIndex];
+  const from = Math.max(0,clip.start-5);
+  const to = Math.min(draftProject.duration,clip.end+5,from+90);
+  button.disabled = true;
+  try {
+    const {peaks} = await api('/api/projects/waveform',{id:draftProject.id,from,to});
+    if (draftProject?.clips[draftIndex] !== clip) return;
+    const canvas = $('#draft-waveform');
+    const context = canvas.getContext('2d');
+    const {width,height} = canvas;
+    context.clearRect(0,0,width,height);
+    context.fillStyle = '#7996ff';
+    const step = width / Math.max(1,peaks.length);
+    peaks.forEach((peak,index) => context.fillRect(index*step,(1-peak)*height/2,Math.max(1,step-1),Math.max(1,peak*height)));
+    canvas.onclick = event => {
+      if (draftVideo.readyState) draftVideo.currentTime = from + event.offsetX/canvas.clientWidth*(to-from);
+    };
+    canvas.classList.remove('hidden');
+    $('#draft-message').textContent = 'Onda de áudio de ' + formatBound(from) + ' até ' + formatBound(to) + '.';
+  } catch(error) { $('#draft-message').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+
+function setDraftLearning(enabled) {
+  $('#draft-learn').classList.toggle('hidden',!enabled);
+  $('#draft-learning-note').classList.toggle('hidden',!enabled);
+  if (!draftProject) return;
+  draftProject.learning = enabled;
+  $('#draft-title').textContent = draftProject.title + (enabled ? ' · Memória ' + draftProject.memoryProfile : '');
+  if (!$('#draft-review').classList.contains('hidden')) {
+    renderDraftComparison();
+    renderDraftCuts();
+  }
+}
+
+async function submitDraft(action,variant) {
+  if (draftSubmitting || !draftProject) return;
+  if (!readDraftBounds()) {
+    if (action === 'switch') $('#draft-comparison-view').value = draftProject.comparison.active;
+    return;
+  }
+  draftSubmitting = true;
+  window.cortesEditor?.updateTimeline();
+  const buttons = [$('#draft-save'),$('#draft-learn'),$('#draft-export'),$('#draft-compare'),$('#draft-rate'),$('#draft-comparison-view'),$('#draft-add-cut'),$('#draft-split'),$('#draft-add-manual'),$('#draft-duplicate'),$('#draft-join-next')];
+  buttons.forEach(button => { button.disabled = true; });
+  draftCaptionFields.disabled = $('#clip-caption-options').disabled = true;
+  const project = draftProject;
+  const point = ['split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftVideo.currentTime} : {};
+  if (['split','manual-cut','join-cut'].includes(action)) draftVideo.pause();
+  try {
+    if (action === 'export' && pendingSubtitleLearningPreference) await pendingSubtitleLearningPreference;
+    await flushCaptionDrafts();
+    if (draftProject !== project) return;
+    const result = await api('/api/projects/' + action,{id:project.id,variant,...point,clips:project.clips.map(
+      ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,exported}) => ({
+        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects})
+      }))});
+    if (draftProject !== project) return;
+    refreshFeedbackTotals();
+    if (['export','compare','add-cut'].includes(action)) {
+      draftVideo.pause();
+      draftVideo.removeAttribute('src');
+      draftVideo.load();
+      startProjectPolling();
+    } else if (result.draft) {
+      showDraftReview(result.draft);
+      if (action === 'rate') $('#draft-message').textContent = 'Avaliação registrada.';
+    } else if (action === 'feedback') {
+      $('#draft-message').textContent = result.examples ? result.examples + ' escolha(s) registrada(s) para a IA local.' : 'Nenhum corte novo para registrar.';
+    } else $('#draft-message').textContent = 'Revisão salva.';
+  } catch(error) { $('#draft-message').textContent = error.message; }
+  finally {
+    draftSubmitting = false;
+    buttons.forEach(button => { button.disabled = false; });
+    draftCaptionFields.disabled = $('#clip-caption-options').disabled = false;
+    window.cortesEditor?.updateTimeline();
+    if (draftProject === project) {
+      renderDraftComparison();
+      updateDraftSelection();
+    }
+  }
+}
+$('#draft-save').onclick = () => submitDraft('save');
+$('#draft-learn').onclick = () => submitDraft('feedback');
+$('#draft-export').onclick = () => submitDraft('export');
+$('#draft-add-cut').onclick = () => submitDraft('add-cut');
+$('#draft-split').onclick = () => submitDraft('split');
+$('#draft-duplicate').onclick = () => submitDraft('duplicate-cut');
+$('#draft-join-next').onclick = () => submitDraft('join-cut');
+$('#draft-add-manual').onclick = () => submitDraft('manual-cut');
+$('#draft-compare').onclick = () => submitDraft('compare');
+$('#draft-rate').onclick = () => submitDraft('rate');
+$('#draft-comparison-view').onchange = event => submitDraft('switch',event.target.value);
+
+function renderDiagnostics(data, visible) {
+  const labels = {metadata:'Ler vídeo',download:'Download',audio:'Preparar áudio',transcribe:'Transcrição',
+    ranking:'Seleção pela IA',comparison:'Comparação das sugestões',export:'Exportação'};
+  const detail = {toReviewMs:'Até a revisão',toExportMs:'Tempo ativo até exportar',whisperSpeech:'Reconhecimento da fala',
+    whisperAlignment:'Alinhamento WhisperX',firstThumbnail:'Primeira miniatura',exportPreparation:'Preparar cortes',renderClips:'Renderizar cortes'};
+  for (const [key,label] of Object.entries(detail)) if (data?.[key] > 0) labels[key] = label;
+  const times = Object.entries(labels).flatMap(([key,label]) => data?.[key] == null ? [] :
+    [label + ' · ' + (data[key]/1000).toLocaleString('pt-BR',{maximumFractionDigits:1}) + ' s']);
+  if (data?.rankingContext) times.push('Contexto da análise · até ' + data.rankingContext.toLocaleString('pt-BR') + ' tokens');
+  if (data?.rankingMode) times.push(data.rankingMode);
+  if (data?.filteredRepeats) times.push('Repetições filtradas · ' + data.filteredRepeats);
+  if (data?.ollamaLoadNs > 0 || data?.ollamaPromptNs > 0) {
+    const seconds = key => ((data[key] || 0)/1e9).toLocaleString('pt-BR',{maximumFractionDigits:1});
+    times.push('Ollama · carga ' + seconds('ollamaLoadNs') + ' s · leitura ' + seconds('ollamaPromptNs') + ' s');
+  }
+  if (data?.tokens && data?.generationNs > 0) times.push('Ollama · ' + Math.round(data.tokens/data.generationNs*1e9) + ' tokens/s');
+  if (data?.whisperBackend) times.push(data.whisperBackend);
+  if (data?.videoEncoder) times.push('Codificação do vídeo · ' + data.videoEncoder);
+  if (data?.diversity) times.push(data.diversity);
+  if (data?.feedbackSearch) times.push(data.feedbackSearch);
+  if (data?.trainedRanking) times.push(data.trainedRanking);
+  if (data?.feedbackExamples) times.push('Memória editorial · ' + data.feedbackExamples + ' exemplo(s) usados neste projeto');
+  $('#job-diagnostic-text').textContent = times.join(' | ');
+  $('#job-diagnostics').classList.toggle('hidden',!visible || !times.length);
+}
+
+let renderedCueText;
+let renderedCueBusy;
+$('#cue-editor').ontoggle = () => {
+  if ($('#cue-editor').open) {
+    renderedCueText = undefined;
+    showSubtitleEditor();
+  }
+};
+
+function paintCueEditor(draft) {
+  const busy = Boolean(subtitlePending);
+  if (draft?.text === renderedCueText && busy === renderedCueBusy) return;
+  renderedCueText = draft?.text;
+  renderedCueBusy = busy;
+  const list = $('#cue-editor-list');
+  const note = $('#cue-editor-note');
+  list.replaceChildren();
+  if (!draft?.text?.trim()) {
+    note.textContent = 'Gere ou carregue uma legenda para editar por frase.';
+    return;
+  }
+  const blocks = draft.text.trim().split(/\r?\n[ \t]*\r?\n+/);
+  const cues = blocks.map(block => {
+    const lines = block.split(/\r?\n/);
+    if (/^\d+\s*$/.test(lines[0])) lines.shift();
+    const time = lines.shift()?.trim().match(/^(\d{2,}:[0-5]\d:[0-5]\d[,.]\d{3})\s*-->\s*(\d{2,}:[0-5]\d:[0-5]\d[,.]\d{3})$/);
+    return time ? {start:time[1],end:time[2],text:lines.join('\n')} : null;
+  });
+  if (cues.some(cue => !cue)) {
+    note.textContent = 'Confira os tempos no campo SRT para editar por frase.';
+    return;
+  }
+  note.textContent = 'Clique no tempo para ouvir a frase. Use Salvar SRT ou Gravar no MP4 para aplicar.';
+  cues.forEach((cue,index) => {
+    const row = document.createElement('div');
+    const seek = document.createElement('button');
+    seek.type = 'button';
+    seek.className = 'secondary';
+    seek.textContent = cue.start;
+    seek.onclick = () => {
+      const preview = $('#clip-preview');
+      preview.currentTime = parseBound(cue.start);
+      preview.play().catch(() => {});
+    };
+    const field = document.createElement('textarea');
+    field.rows = 2;
+    field.value = cue.text;
+    field.disabled = busy;
+    field.setAttribute('aria-label','Texto da legenda ' + (index+1));
+    const warning = document.createElement('small');
+    const updateWarning = () => {
+      const seconds = parseBound(cue.end) - parseBound(cue.start);
+      const alerts = [];
+      if (seconds <= 0) alerts.push('Intervalo inválido');
+      else if (cue.text.replace(/\n/g,' ').length / seconds > 20) alerts.push('Leitura rápida');
+      if (cue.text.split('\n').some(line => line.length > 42)) alerts.push('Linha longa');
+      if (index && parseBound(cues[index-1].end) > parseBound(cue.start)) alerts.push('Tempo sobreposto');
+      warning.textContent = alerts.join(' · ');
+    };
+    updateWarning();
+    field.oninput = () => {
+      cue.text = field.value.replace(/\n[ \t]*\n+/g,'\n');
+      renderedCueText = cues.map((item,i) => (i+1) + '\n' + item.start + ' --> ' + item.end + '\n' + item.text).join('\n\n');
+      subtitleField.value = draft.text = renderedCueText;
+      draft.dirty = true;
+      updateSubtitleLearning(draft);
+      updateWarning();
+    };
+    row.append(seek,field,warning);
+    list.append(row);
+  });
+}
+
+refreshStoredProjects();

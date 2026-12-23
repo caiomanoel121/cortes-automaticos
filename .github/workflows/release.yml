@@ -1,0 +1,49 @@
+name: Publicar instalador Windows
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Conferir versão
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'A tag deve corresponder à versão do package.json.' }
+      - run: npm ci
+      - name: Preparar ferramentas para os testes
+        shell: pwsh
+        run: .\setup.ps1
+      - run: npm test
+      - run: npm run dist:win
+      - name: Publicar release e atualização
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $setup = "release/CortesAutomaticos-Setup-$version.exe"
+          $assets = @($setup,"$setup.blockmap",'release/latest.yml')
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Artefato ausente: $asset" }
+          }
+          gh release view $env:GITHUB_REF_NAME --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          gh release create $env:GITHUB_REF_NAME @assets --verify-tag --generate-notes --title "Cortes Automáticos $version"
+          exit $LASTEXITCODE

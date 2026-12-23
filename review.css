@@ -1,0 +1,36 @@
+/* Clip review studio */
+#draft-comparison-controls { padding:12px; margin:8px 0; }
+#draft-comparison-groups label { display:block; margin-bottom:6px; }
+#draft-comparison-scores { white-space:pre-line; line-height:1.6; margin-block:8px; }
+#rank-training-panel { padding:10px; }
+#rank-training-panel[open] { display:grid; gap:8px; }
+#rank-training-panel button { justify-self:start; }
+.semantic-memory-setup { display:grid; gap:6px; justify-items:start; }
+.memory-profile { display:grid; gap:6px; }
+.memory-profile input { width:100%; }
+.draft-discard-reason { grid-column:2; width:100%; }
+.feedback-totals { padding:8px 10px; border-radius:8px; border:1px solid currentColor; font-size:.9rem; line-height:1.45; }
+.stored-project-list,.draft-cuts { display:grid; gap:8px; padding:10px 0; }
+.stored-project-list button,.draft-cuts button { text-align:left; }
+.draft-cuts>div { display:grid; grid-template-columns:auto 1fr; gap:10px; align-items:center; }
+.draft-cuts button[aria-pressed=true] { border-color:#7996ff; }
+#draft-video { display:block; width:100%; max-height:420px; background:#101114; border-radius:10px; }
+.draft-time { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
+.draft-time input { display:block; width:100%; }
+#draft-waveform { width:100%; cursor:pointer; background:#151820; border-radius:6px; margin:8px 0; }
+#cue-editor-list { display:grid; gap:8px; max-height:420px; overflow:auto; }
+#cue-editor-list>div { display:grid; grid-template-columns:auto 1fr; align-items:start; gap:5px 8px; }
+#cue-editor-list textarea { width:100%; }
+#cue-editor-list small { grid-column:2; }
+.caption-comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:8px; }
+.caption-comparison textarea,.workflow-list textarea,#queue-links { width:100%; }
+.workflow-list { list-style:none; padding:0; display:grid; gap:8px; }
+.workflow-list li { display:flex; flex-wrap:wrap; gap:6px; align-items:center; overflow-wrap:anywhere; }
+#draft-caption-fields { min-width:0; border:0; margin:0; }
+#draft-caption-list { display:grid; gap:8px; max-height:380px; overflow:auto; }
+#draft-caption-list>div { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:8px; }
+#draft-caption-list textarea { width:100%; font-size:14px; }
+#draft-caption-fields .draft-caption-burn { display:flex; align-items:center; gap:8px; font-size:13px; }
+#draft-speech,#job-diagnostic-text { line-height:1.5; white-space:pre-wrap; }
+.retention-note{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:11px 12px;border:1px solid #e5ece7;background:#f8faf8;border-radius:9px}.retention-note>span{width:23px;height:23px;flex:none;display:grid;place-items:center;border-radius:7px;background:#e9f4ed;color:#34845b;font-size:13px}.retention-note b,.retention-note small{display:block}.retention-note b{font-size:9px}.retention-note small{font-size:9px;line-height:1.45;color:#87948b;margin-top:4px}.retention-note b:after{content:'75% IA + 25% replay';float:right;color:#8b9c91;font-size:8px;font-weight:500;margin-left:6px}@media(max-width:520px){.retention-note b:after{float:none;display:block;margin:4px 0 0}}
+.results{padding-top:18px}.review-studio{display:flex;flex-direction:column;gap:14px}.preview-shell{overflow:hidden;background:#101813;border-radius:12px;color:#eef5ef}.preview-top{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#a8b9ad;font-size:8px;letter-spacing:1.2px;font-weight:700}.preview-top span:last-child{font:10px ui-monospace,Consolas,monospace;letter-spacing:0}.preview-shell video{display:block;width:100%;height:244px;object-fit:contain;background:#080c09}.preview-caption{padding:10px 12px 12px;font-size:10px;color:#d2dfd6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.review-heading{display:flex;align-items:flex-end;justify-content:space-between;margin-top:3px}.review-heading h3{font:700 14px Manrope,sans-serif;margin-top:4px}.review-count{font-size:9px;color:#6e8074;background:#f2f6f3;border-radius:20px;padding:6px 9px}.clip-list{max-height:245px;overflow:auto;margin:0;border-top:1px solid #edf0ee}.review-clip{display:flex;gap:6px;align-items:stretch;padding:0;border-bottom:1px solid #edf0ee;transition:background .16s}.review-clip:hover,.review-clip.selected{background:#f3f8f5}.review-clip.selected{box-shadow:inset 3px 0 #258457}.clip-select{min-width:0;flex:1;display:flex;align-items:center;gap:9px;padding:10px 8px;border:0;background:transparent;text-align:left;cursor:pointer;color:inherit}.clip-play{width:22px;height:22px;flex:none;border-radius:50%;display:grid;place-items:center;background:#e7f2eb;color:#277b50;font-size:8px}.clip-n{flex:none;width:23px;height:23px;display:grid;place-items:center;border-radius:6px;background:#eef4f0;color:#557362;font-size:9px;font-weight:700}.clip-info{flex:1;min-width:0}.clip-info b,.clip-info span,.clip-info small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clip-info b{font-size:10px}.clip-info span{font-size:9px;color:#738278;margin-top:3px}.clip-info small{font-size:9px;color:#9aa69f;margin-top:4px}.clip-score{flex:none;min-width:34px;text-align:center;font-size:11px!important;font-weight:700;color:#288155!important}.clip-score small{font-size:7px!important;letter-spacing:.6px}.clip-download{width:31px;flex:none;display:grid;place-items:center;margin:8px 4px 8px 0;border:1px solid #e5ebe7;border-radius:7px;color:#4e8063;text-decoration:none;font-size:15px}.clip-download:hover{background:white;border-color:#bed7c7}.review-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.review-actions .delete-clips{color:#f0a3a3;white-space:nowrap}.delete-clips:disabled{opacity:.5;cursor:default}.review-actions .secondary{flex:1}.review-actions .text-button{margin:0;padding:9px 5px;white-space:nowrap}.success-banner{margin-bottom:0}.status-card:has(#results:not(.hidden)){min-height:0}.status-card:has(#results:not(.hidden)) .requirements{margin-top:17px}.clip-select:focus-visible,.clip-download:focus-visible{outline:2px solid #26905e;outline-offset:2px}@media(max-width:520px){.preview-shell video{height:210px}.review-actions{align-items:stretch;flex-direction:column;gap:2px}.review-actions .text-button{padding:9px}}

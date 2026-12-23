@@ -1,0 +1,95 @@
+(function (factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else window.cortesEffects = api;
+})(function () {
+  const settings = {
+    speed:[1,.5,2], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
+    saturation:[100,0,200], zoom:[100,100,200], rotate:[0,0,270],
+    videoIn:[0,0,5], videoOut:[0,0,5], audioIn:[0,0,5], audioOut:[0,0,5]
+  };
+  const switches = ['flipX','flipY','mute','denoise','voice','normalizeAudio','stabilize'];
+  const choices = {look:['original','mono','warm','cool','vivid'],resolution:['original','720','1080','2160'],fps:['original','24','30','60']};
+  const titleStyles = {
+    plain:{label:'Texto simples',animation:'none',color:'#ffffff',box:'',size:5,x:50,y:50},
+    hook:{label:'Gancho de abertura',animation:'pop',color:'#ffd54a',box:'',size:8,x:50,y:22,maxSeconds:4},
+    lower:{label:'Nome na tela',animation:'slide',color:'#ffffff',box:'#23283c',size:4,x:50,y:75},
+    card:{label:'Chamada em destaque',animation:'fade',color:'#ffffff',box:'#5b36d9',size:5,x:50,y:24},
+    context:{label:'Faixa de contexto',animation:'none',color:'#ffffff',box:'#121218',size:3.5,x:50,y:12}
+  };
+  const assetId = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/;
+  function number(value,fallback,min,max) {
+    return Number.isFinite(value) ? Math.min(max,Math.max(min,value)) : fallback;
+  }
+
+  function normalize(value,clip) {
+    const input = value || {};
+    const result = {};
+    for (const [key,range] of Object.entries(settings)) result[key] = number(input[key],...range);
+    for (const key of switches) result[key] = input[key] === true;
+    for (const [key,values] of Object.entries(choices)) result[key] = values.includes(input[key]) ? input[key] : values[0];
+    if (![0,90,180,270].includes(result.rotate)) result.rotate = 0;
+    result.overlays = (Array.isArray(input.overlays) ? input.overlays : []).slice(0,12).flatMap(layer => {
+      if (!layer || !['text','box','image'].includes(layer.kind)) return [];
+      if (layer.kind === 'image' && !assetId.test(layer.asset || '')) return [];
+      const start = number(layer.start,clip.start,0,1e8);
+      const end = number(layer.end,clip.end,start+.05,1e8);
+      return [{kind:layer.kind,asset:layer.kind === 'image' ? layer.asset : undefined,
+        text:typeof layer.text === 'string' ? layer.text.trim().slice(0,120) : '',
+        style:Object.hasOwn(titleStyles,layer.style) ? layer.style : 'plain',
+        x:number(layer.x,50,0,100), y:number(layer.y,50,0,100),
+        toX:number(layer.toX,50,0,100), toY:number(layer.toY,50,0,100), animate:layer.animate === true,
+        start,end:Math.max(start+.05,end),size:number(layer.size,layer.kind === 'text' ? 5 : 25,1,100),
+        color:/^#[a-f\d]{6}$/i.test(layer.color) ? layer.color : '#ffffff',
+        opacity:number(layer.opacity,100,0,100)}];
+    });
+    return result;
+  }
+
+  function position(layer,time) {
+    const progress = layer.animate ? number((time-layer.start)/(layer.end-layer.start),0,0,1) : 0;
+    return [layer.x+(layer.toX-layer.x)*progress,layer.y+(layer.toY-layer.y)*progress];
+  }
+
+  function color(fx) {
+    const tint = fx.look === 'warm' ? [.09,0,-.08] : fx.look === 'cool' ? [-.06,0,.09] : [0,0,0];
+    return {brightness:fx.brightness/100, contrast:fx.contrast/100,
+      saturation:fx.look === 'mono' ? 0 : fx.saturation/100*(fx.look === 'vivid' ? 1.35 : 1),tint};
+  }
+
+  function hasVisual(fx) {
+    return Boolean(fx && (fx.brightness || fx.contrast !== 100 || fx.saturation !== 100 ||
+      fx.zoom !== 100 || fx.rotate || fx.flipX || fx.flipY || fx.look !== 'original' ||
+      fx.videoIn || fx.videoOut || fx.overlays.length));
+  }
+
+  function isEdited(fx) {
+    return hasVisual(fx) || fx.speed !== 1 || fx.volume !== 100 || fx.mute || fx.audioIn || fx.audioOut ||
+      fx.denoise || fx.voice || fx.normalizeAudio || fx.stabilize || fx.resolution !== 'original' || fx.fps !== 'original';
+  }
+
+  function fadeLength(value,duration) { return Math.min(value,duration/2); }
+  function titleLines(layer,horizontal) {
+    const ratio = horizontal ? 16/9 : 1;
+    const limit = Math.max(4,Math.floor(ratio*85/(layer.size*.66)));
+    const lines = [];
+    let line = '';
+    for (const word of layer.text.split(/\s+/)) {
+      const letters = [...word];
+      if (line && [...line].length+letters.length+1 > limit) {
+        lines.push(line);
+        line = '';
+      }
+      while (letters.length > limit) lines.push(letters.splice(0,limit).join(''));
+      line += (line ? ' ' : '')+letters.join('');
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function titleAnimation(duration,style) {
+    return style.animation === 'none' ? 0 : Math.min(duration/3,style.animation === 'pop' ? .28 : .42);
+  }
+
+  return {normalize,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation};
+});
