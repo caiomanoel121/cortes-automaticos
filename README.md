@@ -35,6 +35,19 @@ A pasta release recebe o instalador, o mapa de blocos e o manifesto de atualiza�
 
 Atualize a versão do package.json e do package-lock.json em um commit. Crie e envie a tag correspondente, como **v0.4.15**. O workflow **Publicar instalador Windows** executa os testes, gera o .exe e publica a release com os arquivos do atualizador. Use uma tag nova para cada versão; instalações existentes consultam a release estável mais recente.
 
+## Apoiar o projeto (Pix)
+
+Se o **Cortes Automáticos** te economiza tempo, você pode apoiar o desenvolvimento com qualquer valor via Pix:
+
+- **Chave Pix (Telefone):** `+5583993400468`
+- **Pix Copia e Cola:**
+
+~~~text
+00020126360014BR.GOV.BCB.PIX0114+55839934004685204000053039865802BR5925Caio Manoel Ribeiro Caval6009SAO PAULO62140510kFFnHfT29q6304C10E
+~~~
+
+![QR Code Pix](pix-qrcode.png)
+
 ## Componentes externos
 
 - [Electron](https://github.com/electron/electron), [electron-builder e electron-updater](https://github.com/electron-userland/electron-builder).

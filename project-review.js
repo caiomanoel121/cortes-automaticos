@@ -95,10 +95,63 @@ async function refreshStoredProjects(page = storedProjectsPage) {
       remove.textContent = 'Apagar';
       remove.setAttribute('aria-label','Apagar processamento de ' + project.title);
       remove.onclick = async () => {
-        if (!window.confirm('Apagar o processamento de “' + project.title + '”?\n\nO histórico, a transcrição e os rascunhos serão excluídos. O vídeo original, os cortes exportados e os arquivos de legenda ficam nas suas pastas.')) return;
+        let deleteFiles = false;
+        const skipKey = 'cortes.skipDeleteConfirm';
+        const filesKey = 'cortes.skipDeleteFiles';
+        if (localStorage.getItem(skipKey) === '1') {
+          deleteFiles = localStorage.getItem(filesKey) === '1';
+        } else {
+          const choice = await new Promise(resolve => {
+            const dialog = document.createElement('dialog');
+            dialog.className = 'card';
+            dialog.style.cssText = 'max-width:460px;width:90%;padding:24px;border-radius:16px;border:1px solid var(--line,#333);background:var(--card,#181a20);color:var(--ink,#f3f4f6);';
+            const title = document.createElement('h3');
+            title.style.margin = '0 0 8px';
+            title.textContent = 'Apagar processamento?';
+            const desc = document.createElement('p');
+            desc.style.cssText = 'margin:0 0 16px;opacity:.85;font-size:14px;';
+            desc.textContent = 'O histórico, a transcrição e os rascunhos de “' + project.title + '” serão excluídos.';
+            const mkCheck = (text, checked = false) => {
+              const label = document.createElement('label');
+              label.style.cssText = 'display:flex;align-items:flex-start;gap:10px;margin:10px 0;font-size:14px;cursor:pointer;';
+              const input = document.createElement('input');
+              input.type = 'checkbox';
+              input.checked = checked;
+              input.style.cssText = 'margin-top:3px;width:16px;height:16px;flex:0 0 auto;';
+              label.append(input, Object.assign(document.createElement('span'), {textContent: text}));
+              return {label, input};
+            };
+            const filesOpt = mkCheck('Excluir também os arquivos gerados (vídeo baixado, cortes exportados, legendas e capas)');
+            const skipOpt = mkCheck('Não exibir esta caixa de diálogo novamente');
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:20px;';
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'secondary';
+            cancelBtn.textContent = 'Cancelar';
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'primary';
+            confirmBtn.textContent = 'Apagar';
+            const closeWith = val => { dialog.close(); dialog.remove(); resolve(val); };
+            cancelBtn.onclick = () => closeWith(null);
+            confirmBtn.onclick = () => closeWith({deleteFiles: filesOpt.input.checked, skip: skipOpt.input.checked});
+            dialog.oncancel = e => { e.preventDefault(); closeWith(null); };
+            actions.append(cancelBtn, confirmBtn);
+            dialog.append(title, desc, filesOpt.label, skipOpt.label, actions);
+            document.body.append(dialog);
+            dialog.showModal();
+          });
+          if (!choice) return;
+          deleteFiles = choice.deleteFiles;
+          if (choice.skip) {
+            localStorage.setItem(skipKey, '1');
+            localStorage.setItem(filesKey, deleteFiles ? '1' : '0');
+          }
+        }
         button.disabled = remove.disabled = true;
         try {
-          const {closed} = await api('/api/projects/delete',{id:project.id});
+          const {closed} = await api('/api/projects/delete',{id:project.id,deleteFiles});
           for (const [key,change] of pendingCaptionDrafts) {
             if (change.id === project.id) pendingCaptionDrafts.delete(key);
           }

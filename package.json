@@ -64,7 +64,11 @@
       "dashboard.js",
       "dashboard.css",
       "performance-monitor.js",
-      "performance-plan.js"
+      "performance-plan.js",
+      "simple-mode.js",
+      "simple-mode.css",
+      "audio-hooks.js",
+      "pix-qrcode.png"
     ],
     "publish": {
       "provider": "github",

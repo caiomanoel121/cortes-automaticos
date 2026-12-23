@@ -27,6 +27,7 @@ const editorEffects = require('./clip-effects');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
+const {findAudioHooks} = require('./audio-hooks');
 
 const ROOT = __dirname;
 const DATA = process.env.CORTES_APP_DATA || ROOT;
@@ -61,8 +62,8 @@ const CONTEXT_DURATIONS = {
 const monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
-const UI_FILES = new Set(['app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4' };
+const UI_FILES = new Set(['pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
 let importedYoutubeCookies = null;
@@ -720,6 +721,9 @@ async function requestRankingItems(ai,messages,signal,key,scores,maxTokens,local
   signal.throwIfAborted();
   const guided = guideRanking(messages,ai.provider === 'ollama' ? ai.feedbackExamples : null,scores);
   messages = guided.messages;
+  const extra = (ai.hook ? ' O título deve ser um gancho curto e chamativo, fiel ao que é dito.' : '') +
+    (ai.request ? ' Pedido especial do criador, a respeitar quando a transcrição permitir: ' + ai.request : '');
+  if (extra) messages = messages.map(message => message.role === 'system' ? {...message,content:message.content + extra} : message);
   const fingerprint = ai.rankingCache && createHash('sha256').update(JSON.stringify(messages)).digest('hex');
   const saved = ai.rankingCache?.get(index);
   if (saved?.fingerprint === fingerprint && Array.isArray(saved?.items)) {
@@ -1272,7 +1276,7 @@ function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, c
       const {x,y} = layout.title;
       effects.push("drawtext=font=Arial:textfile='" + titleFile + "':expansion=none:fontsize=42:fontcolor=white:" +
         "box=1:boxcolor=black@0.7:boxborderw=12:x=max(12\\,min(w-tw-12\\,w*" + x +
-        "-tw/2)):y=max(12\\,min(h-th-12\\,h*" + y + "))");
+        "-tw/2)):y=max(12\\,min(h-th-12\\,h*" + y + ")):enable='lt(t,4)'");
     }
     parts.push(canvas + [...effects,'format=yuv420p'].join(',') + '[picture]');
   } else {
@@ -1328,8 +1332,105 @@ function stageClipLayers(fx,projectId,srt,horizontal) {
   return {inputs,layers};
 }
 
+async function transcribeHookWindows({hooks,audio,folder,modelId,model,threads,videoJob,enhancements,language,splitWords,cloud,onProgress}) {
+  const signal = videoJob.controller.signal;
+  const cues = [], backends = new Set();
+  const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
+  if (splitWords) options.push('--max-len','1','--split-on-word');
+  const sliceFiles = [];
+  try {
+    for (let i = 0; i < hooks.length; i++) {
+      signal.throwIfAborted();
+      const win = hooks[i];
+      const sliceWav = path.join(folder, `gancho-${i}.wav`);
+      const span = Math.max(1, win.end - win.start);
+      await run(tool('ffmpeg'),['-v','error','-y','-ss',win.start.toFixed(3),'-i',audio,'-t',span.toFixed(3),'-c:a','pcm_s16le',sliceWav],null,null,videoJob);
+      sliceFiles.push({i,win,sliceWav,output:path.join(folder,`gancho-transcricao-${i}`)});
+    }
+    if (cloud) {
+      for (let i = 0; i < sliceFiles.length; i++) {
+        const {win,sliceWav} = sliceFiles[i];
+        const res = await transcribeCloud(sliceWav,videoJob,pct => onProgress((i + pct / 100) / sliceFiles.length * 100),enhancements.preciseCaptions || splitWords,modelId,{});
+        const list = (res.captionSegments?.length ? res.captionSegments : res.segments) || [];
+        for (const c of list) cues.push({start:win.start + c.start,end:win.start + c.end,text:c.text});
+        backends.add(captionModels.get(modelId).label + ' · API');
+        onProgress((i + 1) / sliceFiles.length * 100);
+      }
+    } else if (modelId === 'parakeet') {
+      for (let i = 0; i < sliceFiles.length; i++) {
+        const {win,sliceWav} = sliceFiles[i];
+        const res = await transcribeParakeet(model,sliceWav,threads,videoJob,pct => onProgress((i + pct / 100) / sliceFiles.length * 100),{});
+        const list = (enhancements.preciseCaptions || splitWords ? res.words : res.phrases) || [];
+        for (const c of list) cues.push({start:win.start + c.start,end:win.start + c.end,text:c.text});
+        backends.add('Parakeet v3 · CPU');
+        onProgress((i + 1) / sliceFiles.length * 100);
+      }
+    } else {
+      const batchSize = 4;
+      for (let idx = 0; idx < sliceFiles.length; idx += batchSize) {
+        signal.throwIfAborted();
+        const batch = sliceFiles.slice(idx,idx + batchSize);
+        let backend = '';
+        await transcribeWithOptionalGpu(model,batch.map(b => b.sliceWav),batch.map(b => b.output),options,line => {
+          const m = line.match(/progress\s*=\s*(\d+)%/i);
+          if (m) onProgress((idx + Number(m[1]) / 100 * batch.length) / sliceFiles.length * 100);
+        },videoJob,enhancements,name => { backend = name.replace(/^Whisper · /,''); });
+        if (backend) backends.add(backend);
+        for (const item of batch) {
+          const raw = JSON.parse(fs.readFileSync(item.output + '.json','utf8'));
+          for (const c of segmentArray(raw)) {
+            cues.push({start:item.win.start + c.start,end:item.win.start + c.end,text:c.text});
+          }
+          fs.rmSync(item.output + '.json',{force:true});
+        }
+        onProgress(Math.min(sliceFiles.length,idx + batch.length) / sliceFiles.length * 100);
+      }
+    }
+  } finally {
+    for (const item of sliceFiles) {
+      fs.rmSync(item.sliceWav,{force:true});
+      fs.rmSync(item.output + '.json',{force:true});
+    }
+  }
+  cues.sort((a,b) => a.start - b.start);
+  return {cues,backend:[...backends].join(' + ') || 'Whisper'};
+}
+
+async function downloadSelectiveClipSections({proposals,url,destDir,key,sourceOptions,downloader,downloadArgs,duration,runVideo,signal,onProgress}) {
+  const targets = proposals.filter(p => !p.sourceVideo || !fs.existsSync(p.sourceVideo));
+  for (let i = 0; i < targets.length; i++) {
+    signal.throwIfAborted();
+    const p = targets[i];
+    const from = Math.max(0,Math.floor(p.start - 8));
+    const to = Math.min(duration || (p.end + 8),Math.ceil(p.end + 8));
+    const outPath = path.join(destDir, `${key}_trecho_${p.id}.mp4`);
+    onProgress(i,targets.length);
+    await runVideo(downloader,[
+      ...sourceOptions,
+      ...downloadArgs,
+      '--newline',
+      '--download-sections',`*${from}-${to}`,
+      '--force-keyframes-at-cuts',
+      '-f','bv*+ba/b',
+      '--merge-output-format','mp4',
+      '-o',outPath,
+      url
+    ],() => {});
+    if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 1024) {
+      throw new Error('Download seletivo não gerou o arquivo do trecho.');
+    }
+    p.sourceVideo = outPath;
+    p.sourceOffset = from;
+  }
+}
+
 async function renderClip({runVideo,signal,video,folder,base,mp4,srt,c,keep,captionSegments,input,reviewedSrt,onReframe,onEncoder,projectId}) {
   const {enhancements} = input;
+  const hasLocalSegment = Boolean(c.sourceVideo && fs.existsSync(c.sourceVideo));
+  const clipVideo = hasLocalSegment ? c.sourceVideo : video;
+  const clipOffset = hasLocalSegment ? (c.sourceOffset || 0) : 0;
+  const clipStart = Math.max(0,c.start - clipOffset);
+  const clipEnd = Math.max(clipStart + 0.5,c.end - clipOffset);
   const fx = editorEffects.normalize(c.effects,c);
   const hasEffects = editorEffects.isEdited(fx);
   const duration = keep.reduce((total,range) => total+range.end-range.start,0);
@@ -1348,7 +1449,7 @@ async function renderClip({runVideo,signal,video,folder,base,mp4,srt,c,keep,capt
     (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,threads,signal,onEncoder});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
   const renderGraph = async (before,parts,picture,audio,maxDuration) => {
-    if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
+    if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart,layers});
     const subtitles = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle)+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
     const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds) : '';
@@ -1373,7 +1474,7 @@ async function renderClip({runVideo,signal,video,folder,base,mp4,srt,c,keep,capt
     const useTalkNet = enhancements.speakerEngine === 'talknet';
     const wide=path.join(folder,`${base}_wide.mp4`), reframed=path.join(folder,`${base}_reframed.mp4`);
     const sourceGraph=concatSourceFilter(keep);
-    await render(['-y','-ss',c.start.toFixed(2),'-i',video,'-t',(c.end-c.start).toFixed(2),
+    await render(['-y','-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2),
       ...(fast ? ['-filter_complex_threads',String(threads)] : []),'-filter_complex',sourceGraph,'-map','[vout]','-map','[aout]',...(useTalkNet ? ['-r','25'] : [])],
       ['-c:a','aac','-b:a','160k',wide]);
     onReframe?.();
@@ -1398,9 +1499,9 @@ async function renderClip({runVideo,signal,video,folder,base,mp4,srt,c,keep,capt
     } else fs.copyFileSync(reframed,mp4);
   } else {
     const titleFile = layout?.title.text ? path.basename(srt,'.srt') + '.title.txt' : '';
-    if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),layout.title.text,'utf8');
-    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start);
-    await renderGraph(['-y','-ss',c.start.toFixed(3),'-i',video],graph,'[picture]','[ac]',hasEffects ? seconds : c.end-c.start);
+    if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),wrapTitle(layout.title.text),'utf8');
+    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,clipStart);
+    await renderGraph(['-y','-ss',clipStart.toFixed(3),'-i',clipVideo],graph,'[picture]','[ac]',hasEffects ? seconds : clipEnd-clipStart);
   }
   return Boolean(burn);
 }
@@ -1458,29 +1559,35 @@ async function executeJob(input, videoJob, youtubeSession) {
     for (const dir of [output, originals, folder, downloadStage]) fs.mkdirSync(dir, {recursive:true});
     const range = input.contextRange;
     const longClip = range?.long || LONG_CLIP_DURATIONS.has(input.duration);
+    const audioFirstMode = Boolean(input.audioFirst && !longClip);
     const enhancements = input.enhancements;
+    const downloader = tool('yt-dlp');
+    const buildSourceOptions = () => {
+      const opts = ['--no-playlist', '--encoding', 'utf-8'];
+      if (cookieFile || firefoxProfile) opts.push('--ignore-config', '--no-plugin-dirs', '--use-extractors', 'youtube');
+      if (firefoxProfile) opts.push('--cookies-from-browser', 'firefox:' + firefoxProfile + '::none');
+      if (cookieFile && youtubeSession) {
+        fs.writeFileSync(cookieFile, youtubeSession.cookies, {flag:'wx', mode:0o600});
+        youtubeSession = null;
+        opts.push('--cookies', cookieFile);
+      }
+      const nodeRuntime = tool('node');
+      if (path.isAbsolute(nodeRuntime)) opts.push('--js-runtimes', 'node:' + nodeRuntime);
+      const ffmpeg = tool('ffmpeg');
+      if (path.isAbsolute(ffmpeg)) opts.push('--ffmpeg-location', ffmpeg);
+      return opts;
+    };
     let {meta, video} = record;
     if (!video && record.downloadTarget && fs.lstatSync(record.downloadTarget,{throwIfNoEntry:false})?.isFile()) {
       record.video = video = record.downloadTarget;
       projects.save(record);
     }
     if (video && !fs.lstatSync(video,{throwIfNoEntry:false})?.isFile()) throw new Error('O vídeo original deste projeto foi movido ou apagado.');
-    if (!video) {
+    const hasAudioFirstReady = Boolean(audioFirstMode && record.audioFile && fs.existsSync(record.audioFile));
+    if (!video && !hasAudioFirstReady) {
       if (input.youtubeSessionSource && !youtubeSession) throw new Error('Entre novamente no YouTube e inicie o download do vídeo.');
       update('metadata', cookieFile || firefoxProfile ? 'Acessando o vídeo com a sessão do YouTube…' : 'Lendo informações do vídeo…', 3);
-      const downloader = tool('yt-dlp');
-      const sourceOptions = ['--no-playlist', '--encoding', 'utf-8'];
-      if (cookieFile || firefoxProfile) sourceOptions.push('--ignore-config', '--no-plugin-dirs', '--use-extractors', 'youtube');
-      if (firefoxProfile) sourceOptions.push('--cookies-from-browser', 'firefox:' + firefoxProfile + '::none');
-      if (cookieFile) {
-        fs.writeFileSync(cookieFile, youtubeSession.cookies, {flag:'wx', mode:0o600});
-        youtubeSession = null;
-        sourceOptions.push('--cookies', cookieFile);
-      }
-      const nodeRuntime = tool('node');
-      if (path.isAbsolute(nodeRuntime)) sourceOptions.push('--js-runtimes', 'node:' + nodeRuntime);
-      const ffmpeg = tool('ffmpeg');
-      if (path.isAbsolute(ffmpeg)) sourceOptions.push('--ffmpeg-location', ffmpeg);
+      const sourceOptions = buildSourceOptions();
       if (input.localVideo) {
         let output = '';
         await runVideo(tool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', input.localVideo], line => { output += line + '\n'; });
@@ -1505,7 +1612,24 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
       const title = meta.title || 'video';
       video = input.localVideo;
-      if (!video) {
+      if (!video && audioFirstMode) {
+        const audioDownloadPath = path.join(downloadStage, 'audio_origem.%(ext)s');
+        update('download', `Baixando apenas o áudio: ${title}`, 8);
+        await runVideo(downloader, [...sourceOptions, '--newline', '-f', 'ba/b', '-o', audioDownloadPath, input.url], line => {
+          const match = line.match(/(\d+(?:\.\d+)?)%/);
+          if (match) { videoJob.percent = Math.min(50, 8 + Math.round(Number(match[1]) * 0.42)); videoJob.message = `Baixando áudio da live… ${match[1]}%`; }
+        });
+        const downloadedAudio = fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => /^audio_origem\./i.test(path.basename(p)));
+        if (!downloadedAudio) throw new Error('O download do áudio terminou, mas não encontrei o arquivo.');
+        const audioWav = path.join(originals, `${key}_audio.wav`);
+        update('audio', 'Convertendo áudio para análise de picos…', 52);
+        await runVideo(tool('ffmpeg'), ['-y', '-i', downloadedAudio, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audioWav]);
+        fs.rmSync(downloadedAudio, {force:true});
+        record.meta = meta = {title, duration:meta.duration, heatmap:meta.heatmap};
+        record.audioFile = audioWav;
+        record.sourceDuration = Number(meta.duration) || 0;
+        projects.save(record);
+      } else if (!video) {
         const videoPath = path.join(downloadStage, 'origem.%(ext)s');
         update('download', `Baixando: ${title}`, 8);
         const downloadArgs = [...sourceOptions,...downloadOptions(processingPreferences().profile,input.downloadResolution),
@@ -1526,16 +1650,20 @@ async function executeJob(input, videoJob, youtubeSession) {
         fs.renameSync(downloaded, video);
       }
       record.meta = meta = {title, duration:meta.duration, heatmap:meta.heatmap};
-      record.video = video;
+      if (video) record.video = video;
       delete record.downloadTarget;
       projects.save(record);
     }
     let {captionSegments, segments} = record;
     const transcriptCheckpoint = transcriptionCheckpoint(record);
     if (!segments) {
-      const audio = path.join(folder, 'audio.wav');
-      update('audio', 'Preparando áudio para transcrição…', 55);
-      await runVideo(tool('ffmpeg'), ['-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio]);
+      const audio = audioFirstMode && record.audioFile && fs.existsSync(record.audioFile)
+        ? record.audioFile
+        : path.join(folder, 'audio.wav');
+      if (!audioFirstMode || !fs.existsSync(audio)) {
+        update('audio', 'Preparando áudio para transcrição…', 55);
+        await runVideo(tool('ffmpeg'), ['-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio]);
+      }
       const selectedModel = enhancements.transcriptionModel;
       const modelId = captionModels.has(selectedModel) ? selectedModel : 'small';
       const modelLabel = captionModels.get(modelId).label;
@@ -1545,8 +1673,9 @@ async function executeJob(input, videoJob, youtubeSession) {
       const precise = enhancements.preciseCaptions && enhancements.preciseScope !== 'selected';
       const splitWords = enhancements.wordCaptions && !precise;
       const language = enhancements.preciseCaptions || captionModels.has(selectedModel) ? 'pt' : 'auto';
-      const stat = fs.statSync(video);
-      const checkpoint = {file:transcriptCheckpoint,source:[video,stat.size,stat.mtimeMs]};
+      const sourcePath = video || audio;
+      const stat = fs.statSync(sourcePath);
+      const checkpoint = {file:transcriptCheckpoint,source:[sourcePath,stat.size,stat.mtimeMs]};
       const alignFile = transcriptCheckpoint+'.alinhamento';
       const alignmentCache = precise && !cloud ? resumeChunks(alignFile,JSON.stringify([modelId,language,checkpoint.source])) : null;
       const raw = alignmentCache?.get(0);
@@ -1556,9 +1685,24 @@ async function executeJob(input, videoJob, youtubeSession) {
       const recognitionStarted = performance.now();
       update('transcribe','Transcrevendo com ' + modelLabel + '…',65);
       const showProgress = percent => { videoJob.percent = Math.min(72,65+Math.round(percent*0.07)); };
+      let hooks = null;
+      if (audioFirstMode && !raw) {
+        update('audio','Procurando os picos e ganchos no áudio…',56);
+        hooks = await findAudioHooks(audio,{duration:meta?.duration,count:input.count,heatmap:meta?.heatmap});
+        if (hooks.length) {
+          record.audioHooks = hooks;
+          record.diagnostics.audioHooksCount = hooks.length;
+        }
+      }
       if (raw) {
         ({segments,captionSegments} = raw);
         record.diagnostics.whisperBackend = raw.backend;
+      } else if (hooks?.length) {
+        update('transcribe',`Ouvindo os ${hooks.length} melhores momentos com ${modelLabel}…`,65);
+        const recognized = await transcribeHookWindows({hooks,audio,folder,modelId,model,threads,videoJob,enhancements,language,splitWords,cloud,onProgress:showProgress});
+        record.diagnostics.whisperBackend = recognized.backend + ' · Ganchos no áudio';
+        captionSegments = recognized.cues;
+        segments = splitWords ? mergeSpeechSegments(captionSegments) : captionSegments;
       } else if (cloud) {
         const recognized = await transcribeCloud(audio,videoJob,showProgress,enhancements.preciseCaptions || splitWords,modelId,checkpoint);
         ({segments,captionSegments} = recognized);
@@ -1638,12 +1782,41 @@ async function executeJob(input, videoJob, youtubeSession) {
           record.reviewNotice = 'A IA não encontrou um bom corte. Use as alças ou clique em Novo trecho.';
           return {proposals:[{id:0,start:0,end,selected:false,manualBounds:true,title:'Trecho para revisar'}],used:new Set()};
         });
+      if (input.simple) for (const proposal of proposals) Object.assign(proposal,simpleClip(input.simple,proposal.title));
       record.proposals = proposals;
       update('selected','Sugestões salvas.',85);
       if (used.size) record.diagnostics.feedbackExamples = used.size;
       projects.save(record);
       clearRankingCheckpoints(record,'ranking','shortlist');
       markFeedbackUsed(used);
+    }
+    if (audioFirstMode && !input.localVideo && !video) {
+      const needVideo = input.reviewBeforeExport ? record.proposals : record.proposals.filter(p => p.selected);
+      if (needVideo.some(p => !p.sourceVideo || !fs.existsSync(p.sourceVideo))) {
+        const sourceOptions = buildSourceOptions();
+        const dlArgs = downloadOptions(processingPreferences().profile,input.downloadResolution);
+        try {
+          await downloadSelectiveClipSections({
+            proposals:needVideo,url:input.url,destDir:originals,key,sourceOptions,downloader,downloadArgs:dlArgs,
+            duration:record.sourceDuration,runVideo,signal,
+            onProgress:(done,total) => update('download',`Baixando os trechos em HD (${done + 1} de ${total})…`,85)
+          });
+          projects.save(record);
+        } catch (error) {
+          signal.throwIfAborted();
+          console.warn('Download seletivo indisponível, baixando vídeo completo:',error.message);
+          const videoPath = path.join(downloadStage,'origem.%(ext)s');
+          update('download','Baixando vídeo completo…',85);
+          await runVideo(downloader,[...sourceOptions,...dlArgs,'--newline','-f','bv*+ba/b','--merge-output-format','mp4','-o',videoPath,input.url],() => {});
+          const downloaded = fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => /\.(mp4|mkv|webm|mov)$/i.test(p));
+          if (!downloaded) throw error;
+          video = path.join(originals,`${slug(meta.title || 'video')}_${key}${path.extname(downloaded) || '.mp4'}`);
+          fs.renameSync(downloaded,video);
+          record.video = video;
+          projects.save(record);
+        }
+        if (cookieFile) clearYoutubeCookieFile(cookieFile);
+      }
     }
     if (input.reviewBeforeExport && !record.exportRequested) {
       attachReviewSource(videoJob);
@@ -1717,6 +1890,10 @@ async function executeJob(input, videoJob, youtubeSession) {
       signal.throwIfAborted();
       record.diagnostics.renderClips = (record.diagnostics.renderClips || 0) + Math.round(performance.now()-renderStarted);
       publishClip(srt,mp4,path.join(output,base + '.srt'),path.join(output,base + '.mp4'));
+      if (input.simple?.cover) {
+        try { await runVideo(tool('ffmpeg'),['-y','-ss','1','-i',path.join(output,base + '.mp4'),'-frames:v','1','-q:v','2',path.join(output,base + '.jpg')],() => {}); }
+        catch (error) { signal.throwIfAborted(); console.warn('Capa do corte:',error.message); }
+      }
       let learnedCaptions, captionLearningFailed;
       if (autoLearnCaptions && captionEdits?.length) {
         try { learnedCaptions = learnDraftCaptions(record,{...c,captionAlternative},new Map(captionEdits),keep).learned; }
@@ -2030,8 +2207,10 @@ function projectDraft(record,notice,addedClipId) {
 function attachReviewSource(project) {
   const record = project.record;
   project.result = record.result || null;
-  project.reviewSource = record.video && record.result?.originalCleanup !== 'trashed' ?
-    {file:record.video,duration:record.sourceDuration,segments:record.segments,captionSegments:record.captionSegments,
+  const fallbackFile = record.proposals?.find(p => p.sourceVideo && fs.existsSync(p.sourceVideo))?.sourceVideo || record.audioFile;
+  const sourceFile = record.video || fallbackFile;
+  project.reviewSource = sourceFile && record.result?.originalCleanup !== 'trashed' ?
+    {file:sourceFile,duration:record.sourceDuration,segments:record.segments,captionSegments:record.captionSegments,
       input:record.input,streams:new Set()} : null;
   const long = record.input.contextRange?.long || LONG_CLIP_DURATIONS.has(record.input.duration);
   project.clipTranscripts = new Map((record.result?.clips || []).map(clip =>
@@ -2066,7 +2245,8 @@ async function readWaveform(res,record,from,to) {
   res.once('close',() => { if (!res.writableEnded) { task.controller.abort(); stopVideoProcess(task.child); } });
   const peaks = [];
   try {
-    await run(tool('ffmpeg'),['-hide_banner','-nostats','-ss',String(from),'-t',String(to-from),'-i',record.video,
+    const waveSource = record.video && fs.existsSync(record.video) ? record.video : record.audioFile;
+    await run(tool('ffmpeg'),['-hide_banner','-nostats','-ss',String(from),'-t',String(to-from),'-i',waveSource,
       '-vn','-ac','1','-af','aformat=sample_rates=8000:channel_layouts=mono,asetnsamples=n=1600:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.Peak_level',
       '-f','null','-'],line => {
       const value = /Peak_level=(-?[0-9.]+|-inf)/.exec(line)?.[1];
@@ -2386,10 +2566,12 @@ async function reviewThumbnail(res,project,params) {
   }
   const clip = project.record.proposals.find(item => String(item.id) === params.get('clip'));
   if (!clip) return json(res,404,{error:'Corte não encontrado.'});
-  const stamp = Math.min(clip.end-.1,clip.start+1).toFixed(3);
+  const hasSeg = Boolean(clip.sourceVideo && fs.existsSync(clip.sourceVideo));
+  const thumbFile = hasSeg ? clip.sourceVideo : project.record.video;
+  const stamp = Math.max(0,Math.min(clip.end-.1,clip.start+1) - (hasSeg ? (clip.sourceOffset || 0) : 0)).toFixed(3);
   try {
-    const stat = await fs.promises.stat(project.record.video);
-    const key = createHash('sha256').update(JSON.stringify([1,project.record.video,stat.size,stat.mtimeMs,stamp])).digest('hex');
+    const stat = await fs.promises.stat(thumbFile);
+    const key = createHash('sha256').update(JSON.stringify([1,thumbFile,stat.size,stat.mtimeMs,stamp])).digest('hex');
     const directory = path.join(THUMBNAILS,project.record.id);
     const file = path.join(directory,key+'.jpg');
     const cache = project.thumbnails ??= new Map();
@@ -2403,7 +2585,7 @@ async function reviewThumbnail(res,project,params) {
         const work = (project.thumbnailQueue || Promise.resolve()).then(async () => {
           if (job !== project || project.phase !== 'review') throw new Error('Projeto fora da revisão.');
           const began = performance.now();
-          const {stdout} = await execLocal(tool('ffmpeg'),['-v','error','-threads','1','-ss',stamp,'-i',project.record.video,
+          const {stdout} = await execLocal(tool('ffmpeg'),['-v','error','-threads','1','-ss',stamp,'-i',thumbFile,
           '-map','0:v:0','-frames:v','1','-filter_threads','1','-vf','scale=480:480:force_original_aspect_ratio=decrease',
           '-an','-c:v','mjpeg','-q:v','4','-f','image2pipe','pipe:1'],
         {windowsHide:true,encoding:'buffer',timeout:10000,maxBuffer:512*1024});
@@ -2450,6 +2632,29 @@ async function handleProjects(req,res,action,params) {
           fs.rmSync(rankingCheckpoint(record,phase),{force:true});
         }
         queue.forgetProject(record.id);
+        if (body.deleteFiles === true) {
+          const removeIfSafe = (file, allowedDir) => {
+            if (!file) return;
+            const resolved = path.resolve(file);
+            const base = path.resolve(allowedDir);
+            if (resolved.startsWith(base + path.sep)) fs.rmSync(resolved,{force:true});
+          };
+          if (record.audioFile) removeIfSafe(record.audioFile, originals);
+          if (!record.input?.localVideo && record.video) removeIfSafe(record.video, originals);
+          for (const p of record.proposals || []) {
+            if (p.sourceVideo) removeIfSafe(p.sourceVideo, originals);
+          }
+          const exportedNames = new Set([
+            ...(record.completed || []).map(c => c.name),
+            ...(record.result?.clips || []).map(c => c.name)
+          ].filter(Boolean));
+          for (const name of exportedNames) {
+            const stem = path.basename(name, path.extname(name));
+            for (const ext of [path.extname(name) || '.mp4', '.srt', '.jpg']) {
+              removeIfSafe(path.join(output, stem + ext), output);
+            }
+          }
+        }
         projects.remove(record.id);
         Promise.resolve(current ? previous.thumbnailQueue : null)
           .then(() => fs.promises.rm(path.join(THUMBNAILS,record.id),{recursive:true,force:true})).catch(() => {});
@@ -2775,14 +2980,16 @@ function finishProjectReview(project) {
   return project.reviewClosing;
 }
 
-function streamReviewSource(req,res,project) {
+function streamReviewSource(req,res,project,clipId) {
   const source = project?.reviewSource;
   if (!source || project.reviewClosing) return json(res,404,{error:'O vídeo original não está disponível.'});
-  const stat = fs.lstatSync(source.file,{throwIfNoEntry:false});
+  const clip = clipId !== null && clipId !== undefined ? project.record.proposals?.find(item => String(item.id) === String(clipId)) : null;
+  const targetFile = clip?.sourceVideo && fs.existsSync(clip.sourceVideo) ? clip.sourceVideo : source.file;
+  const stat = fs.lstatSync(targetFile,{throwIfNoEntry:false});
   if (!stat?.isFile() || !stat.size) return json(res,404,{error:'O vídeo original não está disponível.'});
   const mime = {'.mp4':'video/mp4','.webm':'video/webm','.mkv':'video/x-matroska','.mov':'video/quicktime'};
-  return streamVideo(req,res,source.file,stat.size,{'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin',
-    'Content-Type':mime[path.extname(source.file).toLowerCase()] || 'application/octet-stream'},source.streams);
+  return streamVideo(req,res,targetFile,stat.size,{'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin',
+    'Content-Type':mime[path.extname(targetFile).toLowerCase()] || 'application/octet-stream'},source.streams);
 }
 
 function streamVideo(req,res,file,size,headers,streams) {
@@ -3114,6 +3321,25 @@ async function handleQueue(req,res) {
     return json(res,200,queue.snapshot());
   } catch(error) {return json(res,400,{error:error.message});}
 }
+function simpleOptions(value) {
+  const pick = (v,list) => list.includes(v) ? v : list[0];
+  return {layout:pick(value.layout,['full','split','webcam']),corner:pick(value.corner,['tl','tr','bl','br']),
+    captionStyle:pick(value.captionStyle,['clean','bold','gold','box']),hook:value.hook !== false,cover:value.cover !== false,
+    request:String(value.request || '').replace(/\s+/g,' ').trim().slice(0,300)};
+}
+
+function simpleClip(options,title) {
+  const layout = composition.preset(options.layout === 'full' ? 'gameplay' : 'split');
+  layout.webcam.source = {x:options.corner[1] === 'r' ? .75 : 0,y:options.corner[0] === 'b' ? .75 : 0,w:.25,h:.25};
+  if (options.layout === 'webcam') { layout.gameplay.visible = false; layout.webcam.box = {x:0,y:0,w:1,h:1}; }
+  layout.title.text = options.hook ? String(title || '').slice(0,72) : '';
+  return {format:'vertical',captionStyle:options.captionStyle,layout};
+}
+
+function wrapTitle(text) {
+  return text.replace(/(.{1,34})(\s+|$)/g,'$1\n').trim();
+}
+
 async function generateProject(body,respond,item) {
     if (waveformTask) return respond(409,{error:'Aguarde o carregamento da forma de onda.'});
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
@@ -3181,6 +3407,14 @@ async function generateProject(body,respond,item) {
     if (needsSetup && activeOllamaSetup && activeOllamaSetup.model !== ai.model) {
       return respond(409,{error:'Aguarde a configuração do outro modelo de IA terminar.'});
     }
+    if (body.audioFirst && !longClip) {
+      input.audioFirst = true;
+    }
+    if (body.simple && !longClip) {
+      input.simple = simpleOptions(body.simple);
+      input.horizontal = false;
+      input.ai = {...ai,hook:input.simple.hook,request:input.simple.request};
+    }
     const videoJob = {
       phase: needsSetup ? 'ai_setup' : 'starting',
       source: localVideo ? 'file' : 'url',
@@ -3217,7 +3451,7 @@ const server = http.createServer(async (req,res) => {
   }
   if (['GET','HEAD'].includes(req.method) && url.pathname === '/api/review/original') {
     if (!['done','review'].includes(job?.phase) || job.record.id !== url.searchParams.get('id')) return json(res,404,{error:'Original fora da revisão atual.'});
-    return streamReviewSource(req,res,job);
+    return streamReviewSource(req,res,job,url.searchParams.get('clip'));
   }
   if (url.pathname === '/api/review/overlay-image') {
     try {

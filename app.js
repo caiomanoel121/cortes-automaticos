@@ -444,11 +444,13 @@ function showBoundsEditor() {
   boundsStatus.textContent = clip && boundsPending?.name === clip.name ? 'Exportando o corte ajustado…' : '';
   setBoundsButtons();
   if (boundsPanel.open && clip && project.sourceDuration) {
-    const url = '/api/review/original?id=' + encodeURIComponent(project.id);
+    const clipParam = clip.sourceOffset != null && clip.id != null ? '&clip=' + encodeURIComponent(clip.id) : '';
+    const url = '/api/review/original?id=' + encodeURIComponent(project.id) + clipParam;
+    const seekTime = Math.max(0, clip.start - (clip.sourceOffset || 0));
     if (sourcePreview.getAttribute('src') !== url) {
       sourcePreview.src = url;
     } else if (sourcePreview.readyState >= 1) {
-      sourcePreview.currentTime = Math.min(clip.start,sourcePreview.duration || clip.start);
+      sourcePreview.currentTime = Math.min(seekTime,sourcePreview.duration || seekTime);
     }
   }
 }
@@ -905,7 +907,7 @@ $('#create-form').addEventListener('submit', async event => {
     releaseSourcePreview();
     draftVideo.pause();
     await flushCaptionDrafts();
-    await api('/api/generate', { ...source, standardCaptions, duration, durationMode, count: requestedCutCount(), burnSubtitles: burnOnExport.checked, reviewBeforeExport: !autoExport.checked });
+    await api('/api/generate', { ...source, standardCaptions, duration, durationMode, count: requestedCutCount(), burnSubtitles: burnOnExport.checked, reviewBeforeExport: !autoExport.checked, ...window.cortesSimple?.options() });
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
     stopPolling();
