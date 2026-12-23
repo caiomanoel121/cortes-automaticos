@@ -1,6 +1,6 @@
 {
   "name": "cortes-automaticos",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "private": true,
   "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
   "main": "electron-main.js",
