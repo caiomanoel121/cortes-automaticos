@@ -39,7 +39,6 @@ Atualize a versão do package.json e do package-lock.json em um commit. Crie e e
 
 Se o **Cortes Automáticos** te economiza tempo, você pode apoiar o desenvolvimento com qualquer valor via Pix:
 
-- **Chave Pix (Telefone):** `+5583993400468`
 - **Pix Copia e Cola:**
 
 ~~~text
