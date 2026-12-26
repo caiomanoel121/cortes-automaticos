@@ -5,11 +5,12 @@
 })(function () {
   const settings = {
     speed:[1,.5,2], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
-    saturation:[100,0,200], zoom:[100,100,200], rotate:[0,0,270],
+    saturation:[100,0,200], zoom:[100,100,200], panX:[0,-100,100], panY:[0,-100,100], rotate:[0,0,270],
     videoIn:[0,0,5], videoOut:[0,0,5], audioIn:[0,0,5], audioOut:[0,0,5]
   };
   const switches = ['flipX','flipY','mute','denoise','voice','normalizeAudio','stabilize'];
-  const choices = {look:['original','mono','warm','cool','vivid'],resolution:['original','720','1080','2160'],fps:['original','24','30','60']};
+  const choices = {look:['original','mono','warm','cool','vivid'],resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
+  const chromaColors = {green:'#00ff00',blue:'#0000ff'};
   const titleStyles = {
     plain:{label:'Texto simples',animation:'none',color:'#ffffff',box:'',size:5,x:50,y:50},
     hook:{label:'Gancho de abertura',animation:'pop',color:'#ffd54a',box:'',size:8,x:50,y:22,maxSeconds:4},
@@ -41,7 +42,7 @@
         toX:number(layer.toX,50,0,100), toY:number(layer.toY,50,0,100), animate:layer.animate === true,
         start,end:Math.max(start+.05,end),size:number(layer.size,layer.kind === 'text' ? 5 : 25,1,100),
         color:/^#[a-f\d]{6}$/i.test(layer.color) ? layer.color : '#ffffff',
-        opacity:number(layer.opacity,100,0,100)}];
+        opacity:number(layer.opacity,100,0,100),chroma:layer.kind === 'image' && Object.hasOwn(chromaColors,layer.chroma) ? layer.chroma : 'none'}];
     });
     return result;
   }
@@ -87,9 +88,19 @@
     return lines;
   }
 
+  function layerTime(layer,delta,edge,bounds) {
+    const clamp = (value,min,max) => Math.min(max,Math.max(min,Math.round(value*1000)/1000));
+    const start = Math.max(bounds.start,layer.start), end = Math.min(bounds.end,layer.end);
+    if (end-start < .05) return null;
+    if (edge === 'start') return {start:clamp(start+delta,bounds.start,end-.05),end};
+    if (edge === 'end') return {start,end:clamp(end+delta,start+.05,bounds.end)};
+    const next = clamp(start+delta,bounds.start,bounds.end-(end-start));
+    return {start:next,end:next+end-start};
+  }
+
   function titleAnimation(duration,style) {
     return style.animation === 'none' ? 0 : Math.min(duration/3,style.animation === 'pop' ? .28 : .42);
   }
 
-  return {normalize,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation};
+  return {normalize,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
 });

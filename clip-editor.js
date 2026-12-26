@@ -45,6 +45,10 @@
   const overlayHandle = $('#clip-overlay-handle');
   let overlayDrag;
   const overlayImages = new Map();
+  const keyedImages = new WeakMap();
+  const waveformCanvas = $('#clip-audio-wave');
+  const waveformButton = $('#timeline-wave-toggle');
+  let timelineDrag, waveform;
   let selectedOverlay = 0, overlayLoading, overlaySignature, previewAudioKey, editorTab = 'layout';
   let displayedCues, captionBounds;
   let project, clip, sourceMode = false, drag = null, nextFrame, looking = false;
@@ -87,6 +91,28 @@
 
   function frameDimensions(frame) {
     return [frame.videoWidth || frame.naturalWidth,frame.videoHeight || frame.naturalHeight];
+  }
+
+  function imageWithChroma(image,chroma) {
+    const key = effects.chromaColors[chroma];
+    if (!key) return image;
+    let cached = keyedImages.get(image);
+    if (!cached) keyedImages.set(image,cached = new Map());
+    if (cached.has(chroma)) return cached.get(chroma);
+    const frame = document.createElement('canvas');
+    frame.width = image.naturalWidth;
+    frame.height = image.naturalHeight;
+    const ctx = frame.getContext('2d');
+    ctx.drawImage(image,0,0);
+    const pixels = ctx.getImageData(0,0,frame.width,frame.height);
+    const rgb = key.match(/[a-f\d]{2}/ig).map(value => parseInt(value,16));
+    for (let i=0; i<pixels.data.length; i+=4) {
+      const distance = Math.hypot(pixels.data[i]-rgb[0],pixels.data[i+1]-rgb[1],pixels.data[i+2]-rgb[2])/(255*Math.sqrt(3));
+      pixels.data[i+3] *= Math.max(0,Math.min(1,(distance-.20)/.08));
+    }
+    ctx.putImageData(pixels,0,0);
+    cached.set(chroma,frame);
+    return frame;
   }
 
   function paintOverlays(ctx,width,height,projectId,layers,time,repaint) {
@@ -138,7 +164,7 @@
         }
         if (image.naturalWidth) {
           const w = width*layer.size/100, h = w*image.naturalHeight/image.naturalWidth;
-          ctx.drawImage(image,-w/2,-h/2,w,h);
+          ctx.drawImage(imageWithChroma(image,layer.chroma),-w/2,-h/2,w,h);
         }
       }
       ctx.restore();
@@ -160,7 +186,7 @@
       const color = effects.color(fx);
       const odd = fx.rotate === 90 || fx.rotate === 270;
       const scale = fx.zoom/100*(odd ? Math.min(width/height,height/width) : 1);
-      ctx.translate(width/2,height/2);
+      ctx.translate(width/2-width*(fx.zoom/100-1)*fx.panX/200,height/2-height*(fx.zoom/100-1)*fx.panY/200);
       ctx.scale(scale,scale);
       ctx.rotate(fx.rotate*Math.PI/180);
       ctx.scale(fx.flipX ? -1 : 1,fx.flipY ? -1 : 1);
@@ -212,7 +238,8 @@
       const fadeOut = effects.fadeLength(fx.videoOut,duration);
       const visibility = Math.max(0,Math.min(1,fadeIn ? elapsed/fadeIn : 1,fadeOut ? (duration-elapsed)/fadeOut : 1));
       if (visibility < 1) {
-        ctx.fillStyle = 'rgba(0,0,0,'+(1-visibility)+')';
+        const rgb = fx.fadeColor === 'white' ? '255,255,255' : '0,0,0';
+        ctx.fillStyle = 'rgba('+rgb+','+(1-visibility)+')';
         ctx.fillRect(0,0,width,height);
       }
       paintOverlays(ctx,width,height,current.id,fx.overlays,time,() => {
@@ -332,7 +359,7 @@
     stage.classList.toggle('is-source',raw);
     stage.classList.toggle('is-picking-face',pickingFace);
     const layoutEditing = !horizontal && Boolean(clip.layout) && editorTab === 'layout' && draftReview.dataset.mode === 'edit';
-    const at = draftVideo.currentTime;
+    const at = draftTime();
     paint(canvas,draftVideo.readyState >= 2 ? draftVideo : null,project,clip,raw,at,layoutEditing);
     const overlay = clip.effects?.overlays[selectedOverlay];
     overlayHandle.hidden = raw || editorTab !== 'overlay' || draftReview.dataset.mode !== 'edit' ||
@@ -373,7 +400,7 @@
       const key = row.dataset.track;
       row.setAttribute('aria-pressed',String(key === activeLayer.value));
       const lane = lanes[key];
-      if (key === 'captions' || key === 'overlay') continue;
+      if (['captions','overlay','audio'].includes(key)) continue;
       const visible = key === 'gameplay' ? layout?.gameplay.visible !== false : Boolean(labels[key]);
       if (lane.dataset.label !== labels[key] || lane.dataset.visible !== String(visible)) {
         lane.dataset.label = labels[key];
@@ -395,14 +422,34 @@
     const bounds = start + ':' + end + ':' + clip.id;
     const layers = clip.effects?.overlays || [];
     const signature = bounds+JSON.stringify(layers.map(({kind,text,start,end}) => [kind,text,start,end]));
-    if (signature !== overlaySignature) {
+    if (signature !== overlaySignature && !timelineDrag) {
       overlaySignature = signature;
       lanes.overlay.replaceChildren();
-      for (const layer of layers) {
-        addSegment(lanes.overlay,Math.max(0,(Math.max(layer.start,clip.start)-start)/span),
-          Math.min(1,(Math.min(layer.end,clip.end)-start)/span),layer.text || overlayName(layer));
+      for (const [index,layer] of layers.entries()) {
+        const left = Math.max(start,clip.start,layer.start), right = Math.min(end,clip.end,layer.end);
+        if (right <= left) continue;
+        const block = document.createElement('button');
+        block.type = 'button';
+        block.className = 'clip-layer-timing';
+        block.dataset.overlayIndex = index;
+        block.textContent = layer.text || overlayName(layer);
+        block.title = 'Arraste para mover. Arraste as pontas para ajustar a duração.';
+        block.style.left = (left-start)/span*100 + '%';
+        block.style.width = (right-left)/span*100 + '%';
+        for (const edge of ['start','end']) {
+          const handle = document.createElement('i');
+          handle.dataset.timingEdge = edge;
+          handle.setAttribute('aria-hidden','true');
+          block.append(handle);
+        }
+        lanes.overlay.append(block);
       }
     }
+    for (const block of lanes.overlay.children) {
+      block.setAttribute('aria-pressed',String(Number(block.dataset.overlayIndex)===selectedOverlay));
+      block.disabled = !canEditEffects();
+    }
+    updateWaveform(start,end);
     if (displayedCues !== previewCues || captionBounds !== bounds) {
       displayedCues = previewCues;
       captionBounds = bounds;
@@ -415,18 +462,126 @@
     }
   }
 
+  function updateWaveform(start,end) {
+    const visible = waveform?.clip === clip;
+    waveformCanvas.hidden = !visible;
+    waveformButton.setAttribute('aria-pressed',String(visible));
+    if (!visible) return;
+    waveformCanvas.style.left = (waveform.from-start)/(end-start)*100+'%';
+    waveformCanvas.style.width = (waveform.to-waveform.from)/(end-start)*100+'%';
+  }
+
+  waveformButton.onclick = async () => {
+    if (!clip || waveformButton.disabled) return;
+    if (waveform?.clip === clip) {
+      waveform = null;
+      updateTracks();
+      return;
+    }
+    const current = {clip,project};
+    const from = clip.start, to = Math.min(clip.end,from+90);
+    waveformButton.disabled = true;
+    waveformButton.setAttribute('aria-busy','true');
+    try {
+      const {peaks} = await api('/api/projects/waveform',{id:project.id,clipId:clip.id,from,to});
+      if (clip !== current.clip || project !== current.project) return;
+      const ctx = waveformCanvas.getContext('2d');
+      const {width,height} = waveformCanvas;
+      ctx.clearRect(0,0,width,height);
+      ctx.fillStyle = '#49bba8';
+      const step = width/Math.max(1,peaks.length);
+      for (const [index,peak] of peaks.entries()) {
+        const size = Math.max(1,Math.min(height,peak*height));
+        ctx.fillRect(index*step,(height-size)/2,Math.max(1,step-1),size);
+      }
+      waveform = {clip,from,to};
+      updateTracks();
+    } catch (error) {
+      if (clip === current.clip) $('#draft-message').textContent = error.message;
+    } finally {
+      waveformButton.disabled = false;
+      waveformButton.removeAttribute('aria-busy');
+    }
+  };
+
+  function selectTimelineLayer(block) {
+    selectedOverlay = Number(block.dataset.overlayIndex);
+    loadOverlayFields();
+    showTab('overlay');
+    updateTracks();
+  }
+
+  lanes.overlay.addEventListener('pointerdown',event => {
+    const block = event.target.closest('[data-overlay-index]');
+    if (!block || event.button !== 0 || !canEditEffects()) return;
+    const layer = clip.effects.overlays[Number(block.dataset.overlayIndex)];
+    const {start,end} = timelineWindow();
+    const width = lanes.overlay.getBoundingClientRect().width;
+    if (!width) return;
+    timelineDrag = {clip,layer,block,edge:event.target.dataset.timingEdge,start,end,
+      ratio:(end-start)/width,x:event.clientX,position:null};
+    selectTimelineLayer(block);
+    draftVideo.pause();
+    block.setPointerCapture(event.pointerId);
+  });
+
+  lanes.overlay.addEventListener('pointermove',event => {
+    const drag = timelineDrag;
+    if (!drag || clip !== drag.clip || !drag.block.hasPointerCapture(event.pointerId)) return;
+    const delta = (event.clientX-drag.x)*drag.ratio;
+    drag.position = Math.abs(delta) >= .015 ? effects.layerTime(drag.layer,delta,drag.edge,clip) : null;
+    const position = drag.position || drag.layer;
+    const span = drag.end-drag.start;
+    const from = Math.max(drag.start,clip.start,position.start);
+    const to = Math.min(drag.end,clip.end,position.end);
+    drag.block.style.left = (from-drag.start)/span*100+'%';
+    drag.block.style.width = (to-from)/span*100+'%';
+  });
+
+  lanes.overlay.addEventListener('pointercancel',() => { timelineDrag = null; overlaySignature = null; updateTracks(); });
+  lanes.overlay.addEventListener('lostpointercapture',() => {
+    const drag = timelineDrag;
+    timelineDrag = null;
+    if (drag?.clip !== clip || !drag.position) return;
+    Object.assign(drag.layer,drag.position);
+    overlaySignature = null;
+    editedEffects(true);
+    seekAt(Math.max(clip.start,drag.layer.start));
+  });
+
+  lanes.overlay.addEventListener('keydown',event => {
+    const block = event.target.closest('[data-overlay-index]');
+    const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!block || !canEditEffects() || !direction) return;
+    event.preventDefault();
+    selectTimelineLayer(block);
+    const layer = clip.effects.overlays[selectedOverlay];
+    const updated = effects.layerTime(layer,direction*(event.shiftKey ? 1 : .25),event.ctrlKey ? 'start' : event.altKey ? 'end' : '',clip);
+    if (!updated) return;
+    Object.assign(layer,updated);
+    editedEffects(true);
+    lanes.overlay.querySelector('[data-overlay-index="'+selectedOverlay+'"]')?.focus();
+  });
+  lanes.overlay.addEventListener('click',event => {
+    const block = event.target.closest('[data-overlay-index]');
+    if (!block || !canEditEffects()) return;
+    selectTimelineLayer(block);
+    seekAt(Math.max(clip.start,clip.effects.overlays[selectedOverlay].start));
+  });
+
   function timelineWindow() {
     if (trimDrag) return trimDrag.window;
-    if (zoom.value === 'full') return {start:0,end:project.duration};
+    const media = draftMediaBounds(clip);
+    if (zoom.value === 'full') return media;
     const margin = zoom.value === 'clip' ? 0 : zoom.value === 'minute' ? 60 : 15;
-    return {start:Math.max(0,clip.start-margin),end:Math.min(project.duration,clip.end+margin)};
+    return {start:Math.max(media.start,clip.start-margin),end:Math.min(media.end,clip.end+margin)};
   }
 
   function seekAt(time) {
     if (!clip || !draftVideo.readyState) return;
     draftVideo.pause();
     draftEnd = null;
-    draftVideo.currentTime = Math.max(0,Math.min(project.duration,time));
+    seekDraftTime(time);
     updateTimeline();
   }
 
@@ -436,7 +591,7 @@
     const {start,end} = timelineWindow();
     const span = end-start;
     const bounds = trimDrag?.bounds || clip;
-    const at = Number.isFinite(draftVideo.currentTime) ? draftVideo.currentTime : clip.start;
+    const at = draftTime();
     const length = clip.end-clip.start;
     const elapsed = Math.max(0,Math.min(length,at-clip.start));
     previewSeek.max = String(length);
@@ -455,8 +610,8 @@
     for (const [key,handle] of Object.entries(handles)) {
       handle.style.left = x(bounds[key]) + '%';
       handle.disabled = Boolean(clip.exported || draftSubmitting);
-      handle.setAttribute('aria-valuemin',String(key === 'start' ? 0 : bounds.start+1));
-      handle.setAttribute('aria-valuemax',String(key === 'end' ? project.duration : bounds.end-1));
+      handle.setAttribute('aria-valuemin',String(key === 'start' ? draftMediaBounds(clip).start : bounds.start+1));
+      handle.setAttribute('aria-valuemax',String(key === 'end' ? draftMediaBounds(clip).end : bounds.end-1));
       handle.setAttribute('aria-valuenow',String(bounds[key]));
       handle.setAttribute('aria-valuetext',formatBound(bounds[key]));
       handle.firstElementChild.textContent = formatBound(bounds[key]);
@@ -524,6 +679,8 @@
     if (item.layout) item.layout = model.normalize(item.layout);
     if (item.effects) item.effects = effects.normalize(item.effects,item);
     selectedOverlay = 0;
+    timelineDrag = null;
+    waveform = null;
     overlayStatus.textContent = '';
     loadEffectFields();
     preset.value = item.layout ? 'custom' : 'original';
@@ -532,6 +689,11 @@
     const reason = $('#clip-editor-reason');
     reason.hidden = !item.reason && !Number.isFinite(item.score);
     $('#clip-reason-text').textContent = item.reason || '';
+    const evidence = $('#clip-evidence');
+    evidence.hidden = !item.evidence?.text;
+    evidence.textContent = item.evidence ? '“'+item.evidence.text+'” · '+formatBound(item.evidence.start) : '';
+    $('#clip-publish-title').value = item.title || '';
+    $('#clip-publish-title').disabled = Boolean(item.exported);
     const scores = [];
     if (Number.isFinite(item.aiScore ?? item.score)) scores.push('Nota da análise: ' + (item.aiScore ?? item.score) + '/100');
     if (Number.isFinite(item.heatmapScore)) scores.push('Mais reproduzidos: ' + item.heatmapScore + '/100');
@@ -598,6 +760,7 @@
     $('#clip-overlay-down').disabled = selectedOverlay === 0;
     if (!layer) return;
     $('#clip-overlay-color-row').hidden = layer.kind === 'image';
+    $('#clip-overlay-chroma').hidden = layer.kind !== 'image';
     $('#clip-overlay-text-row').hidden = $('#clip-overlay-style-row').hidden = layer.kind !== 'text';
     $('#clip-overlay-suggested-title').hidden = layer.kind !== 'text' || !clip.title;
     $('#clip-overlay-end-position').hidden = !layer.animate;
@@ -653,7 +816,7 @@
     const change = () => {
       if (!canEditEffects() || (input.type === 'number' && !input.checkValidity())) return;
       const value = input.type === 'checkbox' ? input.checked :
-        ['look','resolution','fps'].includes(key) ? input.value : Number(input.value);
+        ['look','resolution','fps','fadeColor'].includes(key) ? input.value : Number(input.value);
       clip.effects = effects.normalize({...clip.effects,[key]:value},clip);
       const output = input.closest('label').querySelector('output');
       if (output) output.textContent = clip.effects[key];
@@ -775,7 +938,7 @@
       if (!canEditEffects() || !readDraftBounds()) return;
       const layer = clip.effects?.overlays[selectedOverlay];
       if (!layer) return;
-      const time = Math.round(draftVideo.currentTime*1000)/1000;
+      const time = Math.round(draftTime()*1000)/1000;
       if (time < clip.start || time > clip.end || (key === 'start' ? layer.end-time < .05 : time-layer.start < .05)) {
         overlayStatus.textContent = 'Posicione o cursor dentro do corte e respeite a ordem de início e fim.';
         return;
@@ -801,6 +964,17 @@
     if (!canEditEffects() || !clip.effects) return;
     clip.effects.overlays.splice(selectedOverlay,1);
     editedEffects(true);
+  };
+
+  $('#clip-publish-title').onchange = event => {
+    if (!clip || clip.exported || draftSubmitting) return;
+    const value = event.target.value.trim().replace(/\s+/g,' ');
+    if (!value) { event.target.value = clip.title || ''; return; }
+    clip.title = value;
+    clip.titleEdited = true;
+    $('#draft-preview-title').textContent = value;
+    renderDraftCuts();
+    updateTracks();
   };
 
   function otherVerticalCuts() {
@@ -859,12 +1033,12 @@
   for (const row of tracks) row.onclick = () => {
     const key = row.dataset.track;
     if (!clip) return;
-    if (key !== 'overlay') active(key);
+    if (key !== 'overlay' && key !== 'audio') active(key);
     const horizontal = model.clipFormat(clip,project.horizontal) === 'horizontal';
-    showTab(key === 'overlay' ? 'overlay' : key === 'captions' ? 'captions' : horizontal ? 'timing' : 'layout');
+    showTab(['overlay','captions','audio'].includes(key) ? key : horizontal ? 'timing' : 'layout');
   };
   for (const lane of Object.values(lanes)) lane.onclick = event => {
-    if (!clip) return;
+    if (!clip || event.target.closest('[data-overlay-index]')) return;
     const {left,width} = lane.getBoundingClientRect();
     const {start,end} = timelineWindow();
     seekAt(start+(end-start)*Math.max(0,Math.min(1,(event.clientX-left)/width)));
@@ -972,7 +1146,7 @@
   canvas.addEventListener('click',event => {
     if (!pickingFace || draftVideo.readyState < 2) return;
     const rect = canvas.getBoundingClientRect();
-    const frameTime = Math.max(clip.start,Math.min(clip.end-.001,draftVideo.currentTime));
+    const frameTime = Math.max(clip.start,Math.min(clip.end-.001,draftTime()));
     matchFace({x:(event.clientX-rect.left)/rect.width,y:(event.clientY-rect.top)/rect.height,time:frameTime});
   });
 
@@ -1041,14 +1215,14 @@
   $('#clip-toggle-play').onclick = () => {
     if (!clip || !readDraftBounds()) return;
     if (!draftVideo.paused) { draftVideo.pause(); return; }
-    if (draftVideo.currentTime >= clip.end-.025 || draftVideo.currentTime < clip.start) draftVideo.currentTime = clip.start;
+    if (draftTime() >= clip.end-.025 || draftTime() < clip.start) seekDraftTime(clip.start);
     draftVideo.play().catch(error => { $('#draft-message').textContent = error.message; });
   };
   $('#clip-toggle-audio').onclick = () => { draftVideo.muted = !draftVideo.muted; };
   track.oninput = () => seekAt(Number(track.value));
   previewSeek.oninput = () => {
     if (!clip || !draftVideo.readyState) return;
-    draftVideo.currentTime = Math.min(clip.end,clip.start+Number(previewSeek.value));
+    seekDraftTime(Math.min(clip.end,clip.start+Number(previewSeek.value)));
     updateTimeline();
   };
   zoom.onchange = updateTimeline;
@@ -1092,15 +1266,15 @@
       const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (!direction || clip?.exported || draftSubmitting || !readDraftBounds()) return;
       event.preventDefault();
-      const time = changedBound(key,clip[key]+direction*(event.shiftKey ? 5 : .25),{start:0,end:project.duration});
+      const time = changedBound(key,clip[key]+direction*(event.shiftKey ? 5 : .25),draftMediaBounds(clip));
       setDraftBoundsFromTimeline(key === 'start' ? time : clip.start,key === 'end' ? time : clip.end);
       seekAt(time);
     };
   }
   const markIn = $('#draft-mark-in');
   const markOut = $('#draft-mark-out');
-  markIn.onclick = () => setDraftBoundsFromTimeline(draftVideo.currentTime,clip.end);
-  markOut.onclick = () => setDraftBoundsFromTimeline(clip.start,draftVideo.currentTime);
+  markIn.onclick = () => setDraftBoundsFromTimeline(draftTime(),clip.end);
+  markOut.onclick = () => setDraftBoundsFromTimeline(clip.start,draftTime());
   const shortcuts = {s:$('#draft-split'),i:markIn,o:markOut};
   draftReview.addEventListener('keydown',event => {
     if (draftReview.dataset.mode !== 'edit' || event.ctrlKey || event.metaKey || event.altKey ||

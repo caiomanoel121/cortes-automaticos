@@ -17,8 +17,10 @@ def read_audio(file):
 
 
 class Aligner:
-    def __init__(self, prefer_gpu):
+    def __init__(self, prefer_gpu, threads):
         self.models = {}
+        self.recognizers = {}
+        self.threads = threads
         self.devices = [('cpu', 'CPU')]
         if prefer_gpu:
             options = [('cuda', 'ROCm' if torch.version.hip else 'CUDA'), ('xpu', 'Intel XPU')]
@@ -40,10 +42,37 @@ class Aligner:
                     self.devices.remove((device, label))
                     self.models.pop(device, None)
 
+    def recognize(self, audio):
+        from whisperx import load_model
+
+        # CTranslate2 uses CUDA or CPU. The separate aligner can also use other PyTorch devices.
+        choices = [device for device, _ in self.devices if device in ('cpu', 'cuda')]
+        for device in choices:
+            try:
+                if device not in self.recognizers:
+                    self.recognizers[device] = load_model(
+                        'small', device, compute_type='float16' if device == 'cuda' else 'int8',
+                        language='pt', vad_method='silero', threads=self.threads)
+                return self.recognizers[device].transcribe(audio, batch_size=4, language='pt')['segments']
+            except (RuntimeError, NotImplementedError, ValueError) as error:
+                if device == 'cpu':
+                    raise
+                print(f'WhisperX: reconhecimento na GPU indisponível. {error}', file=sys.stderr)
+                self.recognizers.pop(device, None)
+                self.devices = [(key, label) for key, label in self.devices if key != device]
+                torch.cuda.empty_cache()
+
     def align_file(self, job):
-        with open(job['segments'], encoding='utf-8') as source:
-            segments = json.load(source)
-        result, device = self.align_audio(segments, read_audio(job['input']))
+        audio = read_audio(job['input'])
+        if job.get('recognize'):
+            segments = self.recognize(audio) if audio.size and numpy.max(numpy.abs(audio)) >= 0.0005 else []
+        else:
+            with open(job['segments'], encoding='utf-8') as source:
+                segments = json.load(source)
+        if segments:
+            result, device = self.align_audio(segments, audio)
+        else:
+            result, device = {'word_segments': []}, 'CPU'
         words = []
         for word in result['word_segments']:
             start, end = word.get('start'), word.get('end')
@@ -72,9 +101,14 @@ def main():
         parser.error('Informe os arquivos do alinhamento ou um lote.')
 
     torch.set_num_threads(max(1, args.threads))
-    engine = Aligner(args.device == 'auto')
+    engine = Aligner(args.device == 'auto', max(1, args.threads))
     for job in jobs:
-        engine.align_file(job)
+        try:
+            engine.align_file(job)
+        except Exception as error:
+            if not args.jobs:
+                raise
+            print(f'WhisperX: falha neste corte. {error}', file=sys.stderr)
 
 
 if __name__ == '__main__':

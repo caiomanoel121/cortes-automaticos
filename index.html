@@ -117,7 +117,7 @@
                 <p>Cole o link de uma live encerrada ou escolha um vídeo do PC.</p>
               </header>
               <label for="video-url">Link do vídeo</label>
-              <div class="input-wrap"><input id="video-url" type="url" placeholder="YouTube ou Twitch" autocomplete="off"><button id="paste" class="paste" type="button">Colar</button></div>
+              <div class="input-wrap"><input id="video-url" type="url" placeholder="YouTube, Twitch ou Kick" autocomplete="off"><button id="paste" class="paste" type="button">Colar</button></div>
               <div class="video-source-picker">
                 <button id="choose-video-file" class="secondary" type="button">Escolher arquivo</button>
                 <span id="local-video-name" aria-live="polite"></span>
@@ -144,7 +144,7 @@
               <details id="create-options" class="simple-details">
                 <summary>Opções de corte</summary>
                 <div class="create-basic-options format-card">
-            <div class="settings"><div><label for="clip-duration">Duração de cada corte</label><div class="select-wrap"><select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · variável</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select><span>⌄</span></div></div><div><label for="clip-count">Máximo de cortes</label><div class="select-wrap"><select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option selected>5</option><option>8</option><option>10</option><option value="max">Máximo</option></select><span>⌄</span></div></div></div>
+            <div class="settings"><div><label for="clip-duration">Duração de cada corte</label><div class="select-wrap"><select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · variável</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select><span>⌄</span></div></div><div><label for="clip-count">Máximo de cortes</label><div class="select-wrap"><select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Variados</option></select><span>⌄</span></div></div></div>
             <p id="max-cuts-hint" class="hint hidden">A IA sugere todos os cortes que se sustentam sozinhos. A faixa Mais reproduzidos do YouTube ajuda na escolha quando disponível.</p>
             <p id="context-duration-hint" class="hint hidden">A duração variável ajuda a manter o contexto.</p>
                 </div>
@@ -153,6 +153,7 @@
               <select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select>
               <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar automaticamente depois de gerar</span></label>
               <label class="subtitle-option"><input id="burn-on-export" type="checkbox" checked><span>Gravar as legendas no vídeo</span></label>
+              <label class="subtitle-option"><input id="whisperx-auto" type="checkbox" checked><span>Gerar legendas com WhisperX nos cortes escolhidos</span></label>
               <label class="subtitle-option"><input id="create-trash-original" data-trash-original type="checkbox" disabled><span>Mover o vídeo baixado para a Lixeira após a revisão</span></label>
                 </div>
               </details>
@@ -160,7 +161,7 @@
           <details id="video-queue" class="card review-subtitles">
             <summary>Fila de vídeos</summary>
             <div class="subtitle-editor">
-              <label for="queue-links">Links de vídeos ou replays, um por linha</label>
+              <label for="queue-links">Links de vídeos ou replays do YouTube, da Twitch ou da Kick, um por linha</label>
               <textarea id="queue-links" rows="3"></textarea>
               <div class="bounds-actions">
                 <button id="queue-add-links" type="button" class="secondary">Adicionar links</button>
@@ -200,16 +201,20 @@
                 <header class="editor-panel-heading"><h3>Cortes sugeridos</h3><span id="editor-cut-count"></span></header>
                 <div class="editor-library-body">
                   <div id="draft-cuts" class="draft-cuts"></div>
-                  <button id="draft-add-cut" class="secondary" type="button"><span aria-hidden="true">＋</span> Gerar outro corte</button>
+                  <div class="editor-add-cuts">
+                    <label for="draft-add-count" class="editor-visually-hidden">Quantidade de cortes extras</label>
+                    <select id="draft-add-count"><option value="1">1 corte</option><option value="3">3 cortes</option><option value="5">5 cortes</option><option value="10">10 cortes</option></select>
+                    <button id="draft-add-cut" class="secondary" type="button"><span aria-hidden="true">＋</span> Gerar mais</button>
+                  </div>
                   <section id="clip-editor-reason" class="clip-editor-reason" data-draft-editor-only hidden>
   <h3>Por que a IA sugeriu este trecho?</h3>
-  <p id="clip-reason-text"></p><small id="clip-reason-scores"></small>
+  <p id="clip-reason-text"></p><blockquote id="clip-evidence" hidden></blockquote><small id="clip-reason-scores"></small>
 </section>
                 </div>
               </aside>
               <section class="editor-monitor" aria-label="Prévia do corte">
                 <header class="editor-panel-heading">
-                  <h3 data-draft-editor-only>Prévia</h3>
+                  <h3 data-draft-editor-only>Monitor do corte</h3>
                   <h3 id="draft-preview-title" data-draft-quick-only></h3>
                   <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Editar corte</button>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
@@ -246,7 +251,7 @@
                 </fieldset>
               </section>
               <aside class="editor-properties" aria-label="Propriedades do corte" data-draft-editor-only>
-                <header class="editor-panel-heading"><h3>Propriedades</h3></header>
+                <header class="editor-panel-heading"><h3>Ajustes do corte</h3></header>
                 <label class="editor-output-format" for="clip-output-format">Formato de exportação
                   <select id="clip-output-format">
                     <option value="horizontal">Horizontal (16:9)</option>
@@ -254,7 +259,7 @@
                   </select>
                 </label>
                 <div class="editor-tabs" role="tablist" aria-label="Ajustes">
-                  <button id="editor-tab-layout" type="button" role="tab" aria-controls="editor-layout-panel" aria-selected="true" data-editor-tab="layout">Camadas</button>
+                  <button id="editor-tab-layout" type="button" role="tab" aria-controls="editor-layout-panel" aria-selected="true" data-editor-tab="layout">Vídeo</button>
                   <button id="editor-tab-timing" type="button" role="tab" aria-controls="editor-timing-panel" aria-selected="false" tabindex="-1" data-editor-tab="timing">Tempos</button>
                   <button id="editor-tab-captions" type="button" role="tab" aria-controls="editor-captions-panel" aria-selected="false" tabindex="-1" data-editor-tab="captions">Legendas</button>
                   <button id="editor-tab-effects" type="button" role="tab" aria-controls="editor-effects-panel" aria-selected="false" tabindex="-1" data-editor-tab="effects">Efeitos</button>
@@ -313,6 +318,7 @@
               </aside>
                   </section>
                   <section id="editor-timing-panel" role="tabpanel" aria-labelledby="editor-tab-timing" data-editor-panel="timing" hidden>
+                    <label class="editor-publish-title">Título do corte<input id="clip-publish-title" maxlength="90"></label>
                     <details class="simple-details clip-trim" open><summary>Início e fim do corte</summary>
             <div class="draft-time">
               <label>Começo <input id="draft-start" type="text" inputmode="text" placeholder="00:00"></label>
@@ -340,6 +346,8 @@
               <summary>Corrigir legendas antes de exportar</summary>
               <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
                 <p id="draft-caption-status" role="status"></p>
+                <label class="draft-caption-burn"><input type="checkbox" id="draft-whisperx"> Usar WhisperX ao exportar os cortes escolhidos</label>
+                <small id="draft-whisperx-status" role="status"></small>
                 <label for="draft-caption-style">Estilo da legenda</label>
                 <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="box">Branca com fundo escuro</option></select>
                 <div id="draft-caption-list"></div>
@@ -352,7 +360,7 @@
                 <details class="review-subtitles" id="draft-caption-compare-panel">
                   <summary>Comparar com outro modelo</summary>
                   <div class="subtitle-editor">
-                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Alinhar tempos com WhisperX</button></div>
+                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Gerar legenda deste corte com WhisperX</button></div>
                     <label for="draft-compare-model">Modelo para refazer o corte</label>
                     <select id="draft-compare-model">
                       <option value="small">Whisper Small</option><option value="medium">Whisper Medium</option>
@@ -385,9 +393,14 @@
                       <label>Contraste <output>100</output><input data-effect="contrast" type="range" min="50" max="180" step="1" value="100"></label>
                       <label>Saturação <output>100</output><input data-effect="saturation" type="range" min="0" max="200" step="1" value="100"></label>
                       <label>Zoom <output>100</output><input data-effect="zoom" type="range" min="100" max="200" step="1" value="100"></label>
+                      <div class="editor-fx-grid">
+                        <label>Deslocar zoom horizontal <output>0</output><input data-effect="panX" type="range" min="-100" max="100" step="1" value="0"></label>
+                        <label>Deslocar zoom vertical <output>0</output><input data-effect="panY" type="range" min="-100" max="100" step="1" value="0"></label>
+                      </div>
                       <label>Girar quadro<select data-effect="rotate"><option value="0">0°</option><option value="90">90° à direita</option><option value="180">180°</option><option value="270">90° à esquerda</option></select></label>
                       <div class="editor-fx-grid"><label class="editor-check"><input type="checkbox" data-effect="flipX"> Espelhar na horizontal</label><label class="editor-check"><input type="checkbox" data-effect="flipY"> Espelhar na vertical</label></div>
                       <div class="editor-fx-grid"><label>Entrada do vídeo (s)<input data-effect="videoIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do vídeo (s)<input data-effect="videoOut" type="number" min="0" max="5" step="0.1"></label></div>
+                      <label>Cor da transição<select data-effect="fadeColor"><option value="black">Preto</option><option value="white">Branco</option></select></label>
                       <label class="editor-check"><input type="checkbox" data-effect="stabilize"> Estabilizar na exportação</label>
                       <label>Velocidade<select data-effect="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1× · Original</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
                       <div class="editor-fx-grid">
@@ -449,6 +462,7 @@
                           <label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label>
                         </div>
                         <label id="clip-overlay-color-row">Cor <input data-overlay="color" type="color"></label>
+                        <label id="clip-overlay-chroma">Remover fundo da imagem<select data-overlay="chroma"><option value="none">Nenhum</option><option value="green">Fundo verde</option><option value="blue">Fundo azul</option></select></label>
                         <label class="editor-check"><input data-overlay="animate" type="checkbox"> Animar posição</label>
                         <div class="editor-fx-grid" id="clip-overlay-end-position" hidden>
                           <label>Posição horizontal final (%)<input data-overlay="toX" type="number" min="0" max="100" step="1"></label>
@@ -467,6 +481,7 @@
                     <label for="timeline-zoom" class="editor-visually-hidden">Zoom da linha do tempo</label>
                     <select id="timeline-zoom"><option value="context">15 s de contexto</option><option value="clip">Só o corte</option><option value="minute">1 min de contexto</option><option value="full">Vídeo inteiro</option></select>
                     <button id="editor-show-trim" type="button" class="secondary">Tempos exatos</button>
+                    <button id="timeline-wave-toggle" type="button" class="secondary" aria-pressed="false">Onda de áudio</button>
                     <button id="draft-add-manual" type="button" class="secondary">Novo trecho</button>
                     <button id="draft-split" type="button" class="secondary" title="Dividir no cursor (S)" disabled>Dividir</button>
                     <button id="draft-mark-in" type="button" class="secondary" title="Começar o corte no cursor (I)" disabled>Marcar início</button>
@@ -490,7 +505,8 @@
                   <div class="clip-track-row"><button type="button" data-track="gameplay">Gameplay</button><div class="clip-track-lane" data-lane="gameplay" aria-hidden="true"></div></div>
                   <div class="clip-track-row"><button type="button" data-track="webcam">Webcam</button><div class="clip-track-lane" data-lane="webcam" aria-hidden="true"></div></div>
                   <div class="clip-track-row"><button type="button" data-track="title">Título</button><div class="clip-track-lane" data-lane="title" aria-hidden="true"></div></div>
-                  <div class="clip-track-row"><button type="button" data-track="overlay">Elementos</button><div class="clip-track-lane" data-lane="overlay" aria-hidden="true"></div></div>
+                  <div class="clip-track-row"><button type="button" data-track="overlay">Elementos</button><div class="clip-track-lane" data-lane="overlay" aria-label="Elementos no tempo"></div></div>
+                  <div class="clip-track-row"><button type="button" data-track="audio">Áudio</button><div class="clip-track-lane" data-lane="audio"><canvas id="clip-audio-wave" width="768" height="40" aria-label="Forma de onda no corte"></canvas></div></div>
                   <div class="clip-track-row"><button type="button" data-track="captions">Legendas</button><div class="clip-track-lane" data-lane="captions" aria-hidden="true"></div></div>
                     <div class="clip-timeline-cursor" aria-hidden="true"></div>
                   </div>
@@ -596,7 +612,7 @@
               <details id="clip-publish" class="clip-publish review-subtitles">
                 <summary>Publicar corte</summary>
                 <div class="clip-publish-heading">
-                  <button type="button" id="generate-publish-text" class="ai-action" aria-controls="publish-text">Gerar texto com IA local</button>
+                  <button type="button" id="generate-publish-text" class="ai-action" aria-controls="publish-text">Gerar título e descrição</button>
                 </div>
                 <details id="publish-text" class="publish-text">
                   <summary>Título e descrição</summary>
@@ -607,7 +623,7 @@
                     </div>
                     <div class="publish-text-field">
                       <div class="publish-text-label"><label for="publish-description">Descrição</label><button type="button" id="copy-publish-description" class="text-button">Copiar descrição</button></div>
-                      <textarea id="publish-description" rows="3" maxlength="1000" placeholder="Escreva uma descrição ou gere com a IA local."></textarea>
+                      <textarea id="publish-description" rows="3" maxlength="1000" placeholder="Escreva ou gere uma descrição."></textarea>
                     </div>
                     <p id="publish-text-status" role="status"></p>
                   </div>
@@ -766,7 +782,7 @@
             <small id="semantic-memory-status" role="status"></small>
           </div>
           <label><input id="diverse-clips" type="checkbox"><span><b>Variar assuntos entre os cortes</b><small>Compara texto no PC. Usa comparação semântica se o modelo nomic-embed-text já estiver instalado no Ollama.</small></span></label></div></section>
-            <section class="card settings-page" data-settings-panel="storage" hidden><h2>Pastas e ferramentas</h2><details class="storage-settings" open><summary>Pastas de instalação e armazenamento</summary><div class="storage-fields"><div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>Usada quando o app precisar instalar o Ollama. Uma instalação existente não será movida.</small></div><div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>Os modelos novos serão baixados aqui. Para aplicar, feche e abra o Ollama; modelos já baixados não serão movidos.</small></div><div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div><button type="button" id="save-storage" class="ai-action">Salvar locais</button></div></details><label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label><div class="requirements"><div><b>Ferramentas de vídeo</b><span id="tools-state">Verificando instalação…</span></div><button id="setup-help" type="button" title="Como instalar">?</button></div></section>
+            <section class="card settings-page" data-settings-panel="storage" hidden><h2>Pastas e ferramentas</h2><details class="storage-settings" open><summary>Pastas de instalação e armazenamento</summary><div class="storage-fields"><div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>Usada quando o app precisar instalar o Ollama. Uma instalação existente não será movida.</small></div><div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>Os modelos novos serão baixados aqui. Para aplicar, feche e abra o Ollama; modelos já baixados não serão movidos.</small></div><div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div><button type="button" id="save-storage" class="ai-action">Salvar locais</button></div></details><label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label><div class="requirements"><div><b>Ferramentas de vídeo</b><span id="tools-state">Verificando instalação…</span></div><button id="setup-help" type="button" title="Como instalar">?</button></div><div class="requirements"><div><b>Atualizações do app</b><span id="app-update-status" role="status"></span></div><button id="check-app-update" class="secondary" type="button">Verificar atualização</button></div></section>
           </div>
           <div id="settings-shared-actions" class="settings-footer" hidden><button type="button" id="save-video-enhancements" class="ai-action">Salvar opções</button></div>
         </section>

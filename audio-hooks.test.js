@@ -5,9 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { findAudioHooks, scanWavEnergy } = require('./audio-hooks');
+const { findAudioHooks, scanWavEnergy, hasAudibleSamples } = require('./audio-hooks');
 
-function createTestWav(filePath, durationSeconds, spikeSeconds = []) {
+function createTestWav(filePath, durationSeconds, spikeSeconds = [], background = 400) {
   const sampleRate = 16000;
   const numSamples = durationSeconds * sampleRate;
   const dataSize = numSamples * 2;
@@ -35,7 +35,7 @@ function createTestWav(filePath, durationSeconds, spikeSeconds = []) {
 
   for (let i = 0; i < numSamples; i++) {
     const sec = Math.floor(i / sampleRate);
-    const amp = spikeSet.has(sec) ? 16000 : 400;
+    const amp = spikeSet.has(sec) ? 16000 : background;
     // Modulate amplitude within the second so burstiness > 0 on spikes
     const env = spikeSet.has(sec) && ((i % 3200) < 1600) ? 1.0 : 0.3;
     const sample = Math.round(Math.sin((i / sampleRate) * 440 * 2 * Math.PI) * amp * env);
@@ -43,6 +43,18 @@ function createTestWav(filePath, durationSeconds, spikeSeconds = []) {
   }
   fs.writeFileSync(filePath, buffer);
 }
+
+test('ignora falas alucinadas no silêncio e mantém a fala na transição', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audio-silencio-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const wav = path.join(dir, 'amostra.wav');
+  createTestWav(wav, 36, [32], 0);
+  const audible = hasAudibleSamples(await scanWavEnergy(wav));
+  assert.equal(audible({start:0,end:29.98}),false);
+  assert.equal(audible({start:31.3,end:32.5}),true);
+  assert.equal(audible({start:33,end:33.8}),true);
+  assert.equal(audible({start:34,end:36}),false);
+});
 
 test('findAudioHooks detecta picos de energia no WAV e gera janelas candidatas', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audio-hooks-'));

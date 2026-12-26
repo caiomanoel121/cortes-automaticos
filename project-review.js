@@ -5,6 +5,7 @@ let draftProject;
 let draftIndex = 0;
 let draftSubmitting = false;
 let draftEnd = null;
+let draftMediaStart = 0;
 let draftFrame = null;
 let speechRequest = 0;
 let draftCaptionRequest = 0;
@@ -12,6 +13,8 @@ let previewCues = [];
 const draftCaptionPanel = $('#draft-caption-panel');
 const draftCaptionFields = $('#draft-caption-fields');
 const draftCaptionBurn = $('#draft-caption-burn');
+const draftWhisperX = $('#draft-whisperx');
+const draftAddCount = $('#draft-add-count');
 const draftCaptionLearn = $('#draft-caption-learn');
 const draftCaptionAutoLearn = $('#draft-caption-auto-learn');
 let pendingSubtitleLearningPreference;
@@ -19,6 +22,21 @@ let draftCaptionLearning = false;
 const draftTaughtEdits = new WeakMap();
 const pendingCaptionDrafts = new Map();
 let captionSaveTimer, captionSaving;
+
+function draftMediaBounds(clip = draftProject?.clips[draftIndex]) {
+  return draftProject?.hasFullVideo === false
+    ? {start:clip?.sourceOffset ?? clip?.start ?? 0,end:clip?.sourceEnd ?? clip?.end ?? 0}
+    : {start:0,end:draftProject?.duration ?? 0};
+}
+
+function draftTime() { return draftMediaStart + draftVideo.currentTime; }
+
+function seekDraftTime(time) {
+  if (!draftVideo.readyState) return;
+  const {start,end} = draftMediaBounds();
+  const availableEnd = Number.isFinite(draftVideo.duration) ? Math.min(end,start+draftVideo.duration) : end;
+  draftVideo.currentTime = Math.max(0,Math.min(availableEnd,time)-start);
+}
 
 function queueCaptionDraft(clip) {
   pendingCaptionDrafts.set(draftProject.id + ':' + clip.id,{
@@ -204,6 +222,12 @@ function showDraftReview(project) {
   const previousId = sameProject ? draftProject.clips[draftIndex]?.id : null;
   const hadComparison = sameProject && draftProject.comparison;
   draftProject = project;
+  draftWhisperX.checked = Boolean(project.whisperX);
+  draftWhisperX.disabled = !project.whisperAlignment;
+  $('#draft-whisperx-status').textContent = project.whisperAlignment ? 'Aplica aos cortes sem legenda já revisada.' :
+    'Instale o WhisperX em Configurações → Vídeo e legendas.';
+  draftAddCount.disabled = !project.canGenerateMore;
+  $('#draft-add-cut').disabled = !project.canGenerateMore;
   if (!pendingSubtitleLearningPreference) draftCaptionAutoLearn.checked = project.learnFromSubtitleExports === true;
   if (!sameProject) {
     draftReview.dataset.mode = 'quick';
@@ -224,8 +248,7 @@ function showDraftReview(project) {
   statusTitle.textContent = 'Revisar antes de exportar';
   setDraftLearning(project.learning);
   if (!hadComparison) $('#draft-comparison-controls').open = Boolean(project.comparison);
-  const src = '/api/review/original?id=' + encodeURIComponent(project.id);
-  if (draftVideo.getAttribute('src') !== src) draftVideo.src = src;
+  draftPreviewMode.querySelector('[value="full"]').textContent = project.hasFullVideo === false ? 'Trecho com contexto' : 'Vídeo completo';
   $('#draft-message').textContent = project.notice || '';
   loadDraftClip();
   if (!sameProject && !draftReview.closest('[data-page-panel]').hidden) $('#draft-title').focus({preventScroll:true});
@@ -354,13 +377,23 @@ function loadDraftClip() {
   draftEnd = null;
   draftVideo.pause();
   $('#draft-preview-title').textContent = clip.title || 'Corte ' + (draftIndex+1);
-  if (draftVideo.readyState) draftVideo.currentTime = clip.start;
+  const media = draftMediaBounds(clip);
+  draftMediaStart = media.start;
+  const hasFullVideo = draftProject.hasFullVideo !== false;
+  const src = '/api/review/original?id='+encodeURIComponent(draftProject.id)+
+    (hasFullVideo ? '' : '&clip='+encodeURIComponent(clip.id));
+  if (clip.previewAvailable === false) {
+    draftVideo.removeAttribute('src');
+    draftVideo.load();
+  } else if (draftVideo.getAttribute('src') !== src) draftVideo.src = src;
+  else seekDraftTime(clip.start);
   $('#draft-waveform').classList.add('hidden');
   for (const field of ['start','end']) {
     const input = $('#draft-' + field);
     const slider = $('#draft-' + field + '-range');
     input.value = formatBound(clip[field]);
-    slider.max = String(draftProject.duration);
+    slider.min = String(media.start);
+    slider.max = String(media.end);
     slider.value = String(clip[field]);
     input.disabled = slider.disabled = clip.exported;
   }
@@ -382,8 +415,9 @@ function renderDraftDuration(clip) {
   const time = $('#draft-cuts [data-clip-time="' + draftIndex + '"]');
   if (time) time.textContent = draftCardDetail(clip);
   window.cortesEditor?.updateTimeline();
-  $('#draft-extend-start').disabled = clip.exported || clip.start <= 0;
-  $('#draft-extend-end').disabled = clip.exported || clip.end >= draftProject.duration;
+  const media = draftMediaBounds(clip);
+  $('#draft-extend-start').disabled = clip.exported || clip.start <= media.start;
+  $('#draft-extend-end').disabled = clip.exported || clip.end >= media.end;
 }
 
 function readDraftBounds() {
@@ -393,8 +427,9 @@ function readDraftBounds() {
     const value = $('#draft-' + field).value;
     return value === formatBound(clip[field]) ? clip[field] : parseBound(value);
   });
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end-start < 1 || end > draftProject.duration + 0.001) {
-    $('#draft-message').textContent = 'Use tempos dentro do vídeo e deixe pelo menos um segundo entre início e fim.';
+  const media = draftMediaBounds(clip);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < media.start || end-start < 1 || end > media.end + 0.001) {
+    $('#draft-message').textContent = 'Use tempos dentro do trecho de vídeo disponível e deixe pelo menos um segundo entre início e fim.';
     return false;
   }
   const changed = clip.start !== start || clip.end !== end;
@@ -429,7 +464,7 @@ async function refreshDraftSpeech() {
 }
 
 function updateDraftCaptionPreview() {
-  const at = draftVideo.currentTime;
+  const at = draftTime();
   const clip = draftProject?.clips[draftIndex];
   const text = previewCues.filter(cue => cue.start <= at && at < cue.end)
     .map(cue => clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original)
@@ -492,7 +527,7 @@ async function refreshDraftCaptions() {
       seek.title = 'Ouvir esta frase';
       seek.onclick = () => {
         draftEnd = cue.end;
-        draftVideo.currentTime = cue.start;
+        seekDraftTime(cue.start);
         updateDraftCaptionPreview();
         draftVideo.play().catch(error => { status.textContent = error.message; });
       };
@@ -679,7 +714,7 @@ for (const field of ['start','end']) {
     input.value = slider.value;
     draftVideo.pause();
     draftEnd = null;
-    if (draftVideo.readyState) draftVideo.currentTime = Number(slider.value);
+    seekDraftTime(Number(slider.value));
   };
   slider.onchange = () => { if (readDraftBounds()) refreshDraftSpeech(); };
   input.onchange = () => {
@@ -693,7 +728,8 @@ function extendDraftClip(field, seconds) {
   if (!readDraftBounds()) return;
   const clip = draftProject.clips[draftIndex];
   if (clip.exported) return;
-  clip[field] = Math.max(0,Math.min(draftProject.duration,clip[field]+seconds));
+  const media = draftMediaBounds(clip);
+  clip[field] = Math.max(media.start,Math.min(media.end,clip[field]+seconds));
   loadDraftClip();
 }
 
@@ -704,15 +740,15 @@ $('#draft-play').onclick = () => {
   if (!whole && !readDraftBounds()) return;
   const clip = draftProject.clips[draftIndex];
   draftEnd = whole ? null : clip.end;
-  draftVideo.currentTime = whole ? 0 : clip.start;
+  seekDraftTime(whole ? draftMediaStart : clip.start);
   draftVideo.play().catch(error => { $('#draft-message').textContent = error.message; });
 };
 function pauseDraftAtEnd() {
-  if (draftVideo.paused || draftEnd === null || draftVideo.currentTime < draftEnd) return;
+  if (draftVideo.paused || draftEnd === null || draftTime() < draftEnd) return;
   const end = draftEnd;
   draftEnd = null;
   draftVideo.pause();
-  draftVideo.currentTime = end;
+  seekDraftTime(end);
 }
 
 function watchDraftFrame() {
@@ -730,14 +766,13 @@ function scheduleDraftFrame() {
 function limitDraftToClip() {
   const clip = draftProject?.clips[draftIndex];
   if (!clip || draftPreviewMode.value !== 'clip' || draftEnd !== null) return;
-  if (draftVideo.currentTime < clip.start || draftVideo.currentTime >= clip.end-0.025) {
-    draftVideo.currentTime = clip.start;
-  }
+  if (draftTime() < clip.start || draftTime() >= clip.end-0.025) seekDraftTime(clip.start);
   if (!draftVideo.paused) draftEnd = clip.end;
 }
 
 draftPreviewMode.onchange = () => {
-  $('#draft-play').textContent = draftPreviewMode.value === 'full' ? 'Assistir vídeo completo' : 'Assistir trecho';
+  const fullText = draftProject?.hasFullVideo === false ? 'Assistir trecho com contexto' : 'Assistir vídeo completo';
+  $('#draft-play').textContent = draftPreviewMode.value === 'full' ? fullText : 'Assistir trecho';
   draftEnd = null;
   limitDraftToClip();
   scheduleDraftFrame();
@@ -746,7 +781,7 @@ draftPreviewMode.onchange = () => {
 };
 draftVideo.onloadedmetadata = () => {
   const clip = draftProject?.clips[draftIndex];
-  if (clip && draftPreviewMode.value === 'clip' && draftEnd === null) draftVideo.currentTime = clip.start;
+  if (clip && draftEnd === null) seekDraftTime(draftPreviewMode.value === 'clip' ? clip.start : draftMediaStart);
 };
 draftVideo.onplay = () => {
   limitDraftToClip();
@@ -765,11 +800,12 @@ $('#draft-wave').onclick = async () => {
   if (!readDraftBounds()) return;
   const button = $('#draft-wave');
   const clip = draftProject.clips[draftIndex];
-  const from = Math.max(0,clip.start-5);
-  const to = Math.min(draftProject.duration,clip.end+5,from+90);
+  const media = draftMediaBounds(clip);
+  const from = Math.max(media.start,clip.start-5);
+  const to = Math.min(media.end,clip.end+5,from+90);
   button.disabled = true;
   try {
-    const {peaks} = await api('/api/projects/waveform',{id:draftProject.id,from,to});
+    const {peaks} = await api('/api/projects/waveform',{id:draftProject.id,clipId:clip.id,from,to});
     if (draftProject?.clips[draftIndex] !== clip) return;
     const canvas = $('#draft-waveform');
     const context = canvas.getContext('2d');
@@ -779,7 +815,7 @@ $('#draft-wave').onclick = async () => {
     const step = width / Math.max(1,peaks.length);
     peaks.forEach((peak,index) => context.fillRect(index*step,(1-peak)*height/2,Math.max(1,step-1),Math.max(1,peak*height)));
     canvas.onclick = event => {
-      if (draftVideo.readyState) draftVideo.currentTime = from + event.offsetX/canvas.clientWidth*(to-from);
+      seekDraftTime(from + event.offsetX/canvas.clientWidth*(to-from));
     };
     canvas.classList.remove('hidden');
     $('#draft-message').textContent = 'Onda de áudio de ' + formatBound(from) + ' até ' + formatBound(to) + '.';
@@ -807,19 +843,20 @@ async function submitDraft(action,variant) {
   }
   draftSubmitting = true;
   window.cortesEditor?.updateTimeline();
-  const buttons = [$('#draft-save'),$('#draft-learn'),$('#draft-export'),$('#draft-compare'),$('#draft-rate'),$('#draft-comparison-view'),$('#draft-add-cut'),$('#draft-split'),$('#draft-add-manual'),$('#draft-duplicate'),$('#draft-join-next')];
+  const buttons = [$('#draft-save'),$('#draft-learn'),$('#draft-export'),$('#draft-compare'),$('#draft-rate'),$('#draft-comparison-view'),$('#draft-add-cut'),draftAddCount,$('#draft-split'),$('#draft-add-manual'),$('#draft-duplicate'),$('#draft-join-next')];
   buttons.forEach(button => { button.disabled = true; });
   draftCaptionFields.disabled = $('#clip-caption-options').disabled = true;
   const project = draftProject;
-  const point = ['split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftVideo.currentTime} : {};
+  const point = ['split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftTime()} : {};
   if (['split','manual-cut','join-cut'].includes(action)) draftVideo.pause();
   try {
     if (action === 'export' && pendingSubtitleLearningPreference) await pendingSubtitleLearningPreference;
     await flushCaptionDrafts();
     if (draftProject !== project) return;
-    const result = await api('/api/projects/' + action,{id:project.id,variant,...point,clips:project.clips.map(
-      ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,exported}) => ({
-        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects})
+    const count = action === 'add-cut' ? Number(draftAddCount.value) : undefined;
+    const result = await api('/api/projects/' + action,{id:project.id,variant,count,whisperX:draftWhisperX.checked,...point,clips:project.clips.map(
+      ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,title,titleEdited,exported}) => ({
+        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,title:titleEdited ? title : undefined})
       }))});
     if (draftProject !== project) return;
     refreshFeedbackTotals();
@@ -838,6 +875,7 @@ async function submitDraft(action,variant) {
   finally {
     draftSubmitting = false;
     buttons.forEach(button => { button.disabled = false; });
+    draftAddCount.disabled = $('#draft-add-cut').disabled = !draftProject?.canGenerateMore;
     draftCaptionFields.disabled = $('#clip-caption-options').disabled = false;
     window.cortesEditor?.updateTimeline();
     if (draftProject === project) {

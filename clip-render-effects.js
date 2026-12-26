@@ -15,7 +15,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
       'pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2','setsar=1');
   }
   if (fx.zoom !== 100) {
-    filters.push('scale=trunc(iw*'+fx.zoom/100+'/2)*2:trunc(ih*'+fx.zoom/100+'/2)*2','crop='+width+':'+height);
+    filters.push('scale=trunc(iw*'+fx.zoom/100+'/2)*2:trunc(ih*'+fx.zoom/100+'/2)*2','crop='+width+':'+height+':(iw-ow)*'+(fx.panX+100)/200+':(ih-oh)*'+(fx.panY+100)/200);
   }
   const color = effects.color(fx);
   if (color.brightness || color.contrast !== 1 || color.saturation !== 1) {
@@ -25,7 +25,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   if (red || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
   if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed);
   if (fx.fps !== 'original') filters.push('fps='+fx.fps);
-  addFades(filters,'fade',fx.videoIn,fx.videoOut,seconds);
+  addFades(filters,'fade',fx.videoIn,fx.videoOut,seconds,':color='+fx.fadeColor);
   parts.push(source+[...filters,'setsar=1'].join(',')+'[filtered]');
 
   // Map the compacted output clock back to the original, including after speed changes.
@@ -63,7 +63,9 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
       const h = Math.max(2,Math.round(w/4)*2);
       const layerInput = '[asset'+index+']';
       if (kind === 'image') {
-        parts.push('['+entry.input+":v]scale="+w+":-2,format=rgba,colorchannelmixer=aa="+opacity/100+layerInput);
+        const key = effects.chromaColors[layer.chroma];
+        const chroma = key ? ',colorkey=0x'+key.slice(1)+':0.20:0.08' : '';
+        parts.push('['+entry.input+":v]scale="+w+":-2,format=rgba"+chroma+",colorchannelmixer=aa="+opacity/100+layerInput);
       } else {
         parts.push('color=c=0x'+color.slice(1)+'@'+opacity/100+':s='+w+'x'+h+':d=1,format=rgba'+layerInput);
       }
@@ -74,10 +76,10 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   return previous;
 }
 
-function addFades(filters,name,from,to,seconds) {
+function addFades(filters,name,from,to,seconds,extra = '') {
   const fadeIn = effects.fadeLength(from,seconds), fadeOut = effects.fadeLength(to,seconds);
-  if (fadeIn) filters.push(name+'=t=in:st=0:d='+fadeIn.toFixed(6));
-  if (fadeOut) filters.push(name+'=t=out:st='+(seconds-fadeOut).toFixed(6)+':d='+fadeOut.toFixed(6));
+  if (fadeIn) filters.push(name+'=t=in:st=0:d='+fadeIn.toFixed(6)+extra);
+  if (fadeOut) filters.push(name+'=t=out:st='+(seconds-fadeOut).toFixed(6)+':d='+fadeOut.toFixed(6)+extra);
 }
 
 function audioGraph(fx,seconds) {

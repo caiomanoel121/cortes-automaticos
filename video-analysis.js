@@ -93,4 +93,66 @@ function filterRecognitionLoops(segments) {
   }
   return {segments:discarded.length ? kept : segments,discarded};
 }
-module.exports = {filterRecognitionLoops,snapClipToScenes,relatedClips};
+function spokenSentences(clip,segments) {
+  const overlapping = segments.filter(segment => segment.start < clip.end && segment.end > clip.start);
+  const sentences = [];
+  let unfinished = '', first, previous;
+  const firstSegment = overlapping[0];
+  const beforeClip = segments.findLast(segment => segment.end <= clip.start && segment !== firstSegment);
+  const continuesFromEarlier = firstSegment && beforeClip &&
+    firstSegment.start-beforeClip.end < .8 && !/[.!?…]["'”’]*$/u.test(beforeClip.text.trim());
+  let startsInClip = Boolean(firstSegment?.start >= clip.start-.001 && !continuesFromEarlier);
+  for (const segment of overlapping) {
+    if (!unfinished) first = segment.start;
+    if (previous && segment.start-previous.end >= .8) {
+      unfinished = '';
+      startsInClip = true;
+      first = segment.start;
+    }
+    previous = segment;
+    unfinished = (unfinished+' '+segment.text.trim()).trim();
+    const completed = unfinished.match(/[^.!?…]+[.!?…]+(?:["'”’]+)?/gu) || [];
+    for (const sentence of completed) {
+      const text = sentence.trim();
+      if (startsInClip && first >= clip.start-.001 && segment.end <= clip.end+.001 &&
+          text.length <= 240 && (text.match(/\p{L}+/gu)||[]).length >= 3) {
+        sentences.push({text,start:first,end:segment.end});
+      }
+      first = segment.start;
+      startsInClip = true;
+    }
+    if (completed.length) unfinished = unfinished.slice(unfinished.lastIndexOf(completed.at(-1))+completed.at(-1).length).trim();
+    if (unfinished.length > 480) {
+      unfinished = '…';
+      startsInClip = false;
+    }
+  }
+  return sentences;
+}
+
+function compareWords(text) {
+  return String(text || '').normalize('NFC').toLowerCase().replace(/[\s"'“”«»]+/gu,' ').trim()
+    .replace(/[.!?…]+$/u,'');
+}
+
+function groundClip(clip,segments,suggestedTitle=clip.title,suggestedDescription) {
+  const sentences = spokenSentences(clip,segments);
+  const titleQuote = sentences.find(({text}) => text.length<=74 && compareWords(text)===compareWords(suggestedTitle));
+  const evidence = titleQuote || sentences[0];
+  const safeStart = Math.floor(Math.max(0,clip.start));
+  const stamp = Math.floor(safeStart/60)+':'+String(safeStart%60).padStart(2,'0');
+  const title = titleQuote ? '“'+titleQuote.text+'”' : 'Trecho da live · '+stamp;
+  const exactDescription = sentences.find(({text}) => compareWords(text)===compareWords(suggestedDescription));
+  const description = exactDescription || evidence;
+  return {title,description:description ? 'Neste trecho, ouve-se: “'+description.text+'”' : 'Trecho do vídeo original.',
+    reason:evidence ? 'Trecho sugerido pela IA com fala disponível para conferência.' : 'Trecho sugerido para revisão.',
+    grounding:titleQuote ? 'quote' : 'neutral',evidence};
+}
+
+function matchedSpeech(clip,segments,cues) {
+  const words = text => text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') || '';
+  const reference = ' '+words(cues.map(cue => cue.text).join(' '))+' ';
+  return spokenSentences(clip,segments).filter(({text}) => reference.includes(' '+words(text)+' '));
+}
+
+module.exports = {filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};

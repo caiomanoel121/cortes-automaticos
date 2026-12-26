@@ -209,6 +209,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   const listen = http.Server.prototype.listen;
   http.Server.prototype.listen = function () { return this; };
   globalThis.fetch = async (url,options) => {
+    if (String(url).endsWith('/api/tags') && mode === 'publication-offline') return Response.json({}, {status:503});
     if (String(url).endsWith('/api/tags')) return Response.json({models:['qwen3.5:4b',...(['two-pass','max-two-pass'].includes(mode) ? ['qwen4:35b-a3b-q4_K_M'] : []),...(modelPulled ? [embeddingModel] : [])].map(name => ({name}))});
     if (String(url).endsWith('/api/generate')) {
       unloaded.push(JSON.parse(options.body));
@@ -241,6 +242,18 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.ok(String(url).endsWith('/api/chat'));
     requests++;
     const payload = JSON.parse(options.body);
+    if (mode === 'publication-invalid') return Response.json({message:{content:'[inválido'}});
+    if (mode === 'publication-contrary') {
+      return Response.json({message:{content:JSON.stringify({title:'Ganhamos a partida.',description:'Vitória confirmada.'})}});
+    }
+    if (mode === 'publication-valid') {
+      return Response.json({message:{content:JSON.stringify({title:'Nós não ganhamos a partida.',description:'O placar terminou empatado.'})}});
+    }
+    if (mode === 'additional-batch') {
+      const clips = [...payload.messages[1].content.matchAll(/^([\d.]+)–([\d.]+): Cena (\d+)\./gm)]
+        .map(([,start,end,index]) => ({start:Number(start),end:Number(end),title:'Momento '+index,score:90}));
+      return Response.json({message:{content:JSON.stringify({clips})}});
+    }
     if (mode === 'two-pass') {
       twoPassCalls.push([payload.model,payload.options.num_ctx]);
       const picks = payload.model === 'qwen3.5:4b'
@@ -678,6 +691,117 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   const audit = await api('/api/projects/audit-captions',{id:queued,clips:prepared.clips});
   assert.match(audit.results[0].problems[0].reason,/linha longa/);
 
+  await t.test('baixa replays e clipes públicos da Kick no projeto e na fila',async () => {
+    const videoProcess = require('./video-process');
+    const runTool = videoProcess.runTool;
+    const calls = [];
+    const kickId = '01234567-abcd-1234-5678-0123456789ab';
+    const replay = 'https://kick.com/canal-teste/videos/'+kickId;
+    const clipLink = 'https://kick.com/canal-teste/clips/clip_TESTE123';
+    videoProcess.runTool = async (toolsDir,exe,args,onLine,env,task,cwd) => {
+      if (path.basename(exe) !== 'yt-dlp.exe') return runTool(toolsDir,exe,args,onLine,env,task,cwd);
+      assert.ok([replay,clipLink].includes(args.at(-1)),args.at(-1));
+      assert.equal(args[args.indexOf('--use-extractors')+1],'kick:vod,kick:clip');
+      assert.equal(args.includes('--download-sections'),false);
+      assert.equal(args.includes('--cookies') || args.includes('--cookies-from-browser'),false);
+      calls.push([args.at(-1),args.includes('--skip-download')]);
+      if (args.includes('--skip-download')) onLine(JSON.stringify({title:'Vídeo da Kick',duration:50,availability:'public'}));
+      else await fs.copyFile(video,args[args.indexOf('-o')+1].replace('%(ext)s','mp4'));
+    };
+    try {
+      launch();
+      const blocked = await api('/api/generate',{url:'https://kick.com/canal-teste/videos'});
+      assert.equal(blocked.status,400);
+      assert.match(blocked.error,/link direto/);
+      assert.equal((await api('/api/generate',{url:'https://kick.com.example.invalid/canal-teste/videos/'+kickId})).status,400);
+      const generated = await api('/api/generate',{url:replay.replace('kick.com','www.kick.com').replace(kickId,kickId.toUpperCase())+'/?t=30',
+        count:1,duration:20,audioFirst:true,useYoutubeSession:true,youtubeSessionSource:'browser'});
+      assert.equal(generated.status,202,generated.error);
+      const {draft} = await state('review');
+      const saved = store.read(draft.id);
+      assert.equal(saved.input.url,replay);
+      assert.equal(saved.input.audioFirst,true);
+      assert.equal(saved.audioFile,undefined);
+      assert.equal(saved.input.youtubeSessionSource,undefined);
+      assert.ok((await fs.stat(saved.video)).size>0);
+      assert.ok(draft.clips.some(clip => clip.selected));
+      assert.equal((await api('/api/projects/export',{id:draft.id,clips:draft.clips})).status,200);
+      const {result} = await state('done');
+      assert.ok((await fs.stat(path.join(result.output,result.clips[0].name))).size>0);
+      const queuedKick = await api('/api/queue',{action:'add',
+        sources:[{kind:'url',value:'https://kick.com/canal-teste?clip=clip_TESTE123'}],options:{duration:20,count:1}});
+      assert.equal(queuedKick.status,200,queuedKick.error);
+      const item = queuedKick.items.at(-1);
+      assert.equal((await api('/api/queue',{action:'start'})).status,200);
+      let current;
+      for (let i=0;i<100;i++) {
+        current = (await api('/api/queue')).items.find(entry => entry.id === item.id);
+        if (['ready','error'].includes(current?.state)) break;
+        await sleep(100);
+      }
+      assert.equal(current?.state,'ready',current?.error);
+      assert.equal(store.read(current.projectId).input.url,clipLink);
+      assert.deepEqual(calls,[[replay,true],[replay,false],[clipLink,true],[clipLink,false]]);
+    } finally {
+      videoProcess.runTool = runTool;
+      launch();
+    }
+  });
+
+  await t.test('retoma o modo rápido com trechos locais, exporta com pausas removidas e ajusta o corte certo',async () => {
+    const id = randomUUID();
+    const destination = path.join(root,'projeto segmentado');
+    const originalDir = path.join(destination,'originais');
+    await fs.mkdir(originalDir,{recursive:true});
+    const firstFile = path.join(originalDir,id+'_trecho_0.mp4');
+    const nextFile = path.join(originalDir,id+'_trecho_1.mp4');
+    const ffmpeg = path.join(tools,'ffmpeg.exe');
+    const exec = promisify(execFile);
+    for (const [file,color] of [[firstFile,'red'],[nextFile,'blue']]) {
+      await exec(ffmpeg,['-v','error','-y','-f','lavfi','-i','color='+color+':size=96x54:rate=10:duration=12',
+        '-f','lavfi','-i','sine=frequency=600:duration=12',
+        '-af',"volume=enable='between(t,4.5,6.5)':volume=0",'-c:v','libx264','-c:a','aac','-shortest',file]);
+    }
+    const first = {id:0,start:102,end:110,sourceVideo:firstFile,sourceOffset:100,sourceEnd:112,selected:false,title:'Primeiro'};
+    const second = {id:1,start:205,end:212,sourceVideo:nextFile,sourceOffset:202,sourceEnd:214,selected:true,title:'Segundo',
+      effects:{overlays:[{kind:'box',start:205,end:207,x:50,y:50,size:25,color:'#00ff00',opacity:100}]}};
+    const speech = [{start:205.1,end:206.5,text:'Começo da ideia.'},{start:209,end:211,text:'Fim da ideia.'}];
+    store.save({version:1,id,archive:destination,sourceDuration:500,segments:speech,captionSegments:speech,captionTiming:2,
+      meta:{title:'Projeto segmentado',duration:500},proposals:[first,second],completed:[],diagnostics:{},
+      input:{url:'https://www.youtube.com/watch?v=fixture',audioFirst:true,horizontal:true,reviewBeforeExport:true,burnSubtitles:true,
+        duration:20,count:2,ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{trimPauses:true}}});
+    const opened = await api('/api/projects/open',{id});
+    assert.equal(opened.status,202,opened.error);
+    const {draft} = await state('review');
+    assert.equal(draft.hasFullVideo,false);
+    assert.equal(draft.clips[1].sourceOffset,202);
+    const source = await api('/api/review/original?id='+id+'&clip=1',undefined,{range:'bytes=0-63'});
+    assert.equal(source.status,206);
+    assert.deepEqual(source.raw,(await fs.readFile(nextFile)).subarray(0,64));
+    assert.equal((await api('/api/projects/export',{id,clips:draft.clips.map(({sourceVideo,sourceOffset,sourceEnd,...clip}) => clip)})).status,200);
+
+    const {result} = await state('done');
+    const exported = path.join(result.output,result.clips[0].name);
+    const {stdout:duration} = await exec(path.join(tools,'ffprobe.exe'),['-v','error','-show_entries','format=duration','-of','csv=p=0',exported]);
+    assert.ok(Number(duration)<6 && Number(duration)>4,duration);
+    async function pixel(file,at) {
+      const {stdout} = await exec(ffmpeg,['-v','error','-ss',String(at),'-i',file,'-vf','crop=2:2,format=rgb24',
+        '-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});
+      return [...stdout.subarray(0,3)];
+    }
+    const [,green,blueEarly] = await pixel(exported,.25);
+    assert.ok(green>190 && blueEarly<60,'A camada usa o tempo absoluto do original.');
+    assert.ok((await pixel(exported,3))[2]>160,'O MP4 exportado lê a mídia azul do segundo trecho.');
+    const captions = await fs.readFile(exported.replace(/\.mp4$/,'.srt'),'utf8');
+    assert.match(captions,/Fim da ideia/);
+
+    const outside = await api('/api/review/adjust',{projectId:id,name:result.clips[0].name,start:200,end:212});
+    assert.equal(outside.status,400);
+    const adjusted = await api('/api/review/adjust',{projectId:id,name:result.clips[0].name,start:204,end:213});
+    assert.equal(adjusted.status,200,adjusted.error);
+    assert.ok((await pixel(path.join(result.output,adjusted.name),.25))[2]>160,'O ajuste usa o trecho selecionado.');
+  });
+
   await t.test('adiciona só um corte, mantém a revisão e preserva os cortes ao cancelar',async () => {
     const extraId = randomUUID();
     const original = {id:7,start:0,end:18,selected:true,title:'Revisado'};
@@ -776,7 +900,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     try {
       assert.equal((await api('/api/projects/open',{id:testId})).status,202);
       const {draft} = await state('review');
-      assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Virada na partida',22,45]]);
+      assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Trecho da live · 0:22',22,45]]);
     } finally { mode = 'regular'; }
   });
 
@@ -793,7 +917,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       assert.equal((await api('/api/projects/open',{id:twoPassId})).status,202);
       const {draft,diagnostics} = await state('review');
       assert.deepEqual(twoPassCalls,[['qwen3.5:4b',2048],['qwen4:35b-a3b-q4_K_M',2048]]);
-      assert.equal(draft.clips[0].reason,'Trecho avaliado');
+      assert.equal(draft.clips[0].evidence.text,'Outro assunto foi discutido nesta segunda cena.');
       assert.equal(draft.clips[0].aiScore,58);
       assert.equal(draft.clips[0].heatmapScore,100);
       assert.equal(draft.clips[0].score,63);
@@ -829,7 +953,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         const accepted = speech.filter((_,i) => !excluded.includes(i));
         assert.deepEqual(draft.clips.map(clip => clip.start),accepted.map(clip => clip.start));
         assert.equal(draft.clips.some(clip => clip.title === 'Duplicado'),false);
-        const replay = draft.clips.find(clip => clip.title === 'Momento 5');
+        const replay = draft.clips.find(clip => clip.start === speech[5].start);
         assert.equal(replay?.heatmapScore,variant.heatmap ? 100 : undefined);
         assert.equal(maxRequests.some(({user}) => user.includes('Faixas Mais reproduzidos')),Boolean(variant.heatmap));
         assert.ok(maxRequests.every(({system}) => system.includes('Modo Máximo')));
@@ -977,6 +1101,24 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal((await api('/api/projects/list?page=2')).projects.some(project => project.id === oldId),false);
     assert.deepEqual((await api('/api/queue')).items.map(item => item.projectId),[nextId]);
     assert.equal(store.read(nextId).id,nextId);
+  });
+
+  await t.test('exclui arquivos gerados da pasta do projeto e preserva o original escolhido no PC',async () => {
+    const id = randomUUID();
+    const destination = path.join(root,'limpeza seletiva');
+    const originalDir = path.join(destination,'originais');
+    const output = path.join(destination,'cortes');
+    await fs.mkdir(originalDir,{recursive:true});
+    await fs.mkdir(output,{recursive:true});
+    const copy = path.join(originalDir,id+'_trecho_0.mp4');
+    const audio = path.join(originalDir,id+'_audio.wav');
+    const files = [copy,audio,...['mp4','srt','jpg'].map(ext => path.join(output,'corte.'+ext))];
+    for (const file of files) await fs.writeFile(file,'temporário');
+    store.save({id,version:1,archive:destination,video,audioFile:audio,input:{localVideo:video},meta:{title:'Limpeza'},
+      proposals:[{id:0,sourceVideo:copy}],completed:[{name:'corte.mp4'}]});
+    assert.equal((await api('/api/projects/delete',{id,deleteFiles:true})).status,200);
+    for (const file of files) await assert.rejects(fs.access(file),{code:'ENOENT'});
+    assert.ok((await fs.stat(video)).isFile());
   });
 
   await t.test('salva a composição, gera miniatura e exporta webcam e gameplay nas posições editadas',async () => {
@@ -1204,7 +1346,52 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.match(adjustedCaptions,/00:00:01,500 --> 00:00:02,500/);
   });
 
-  await t.test('alinha sob demanda e em lote apenas os cortes selecionados no WhisperX',async () => {
+  await t.test('preenche a descrição com falas verificadas mesmo com Ollama offline ou resposta inválida',async () => {
+    const publicationId = randomUUID();
+    const proposal = {id:0,start:0,end:9,selected:true};
+    const speech = [{start:1,end:3,text:'Nós não ganhamos a partida.'},{start:4,end:7,text:'O placar terminou empatado.'}];
+    store.save({version:1,id:publicationId,archive:path.join(root,'publicação'),video,segments:speech,captionSegments:speech,
+      meta:{title:'Publicação'},sourceDuration:50,captionTiming:2,input:{localVideo:video,horizontal:true,reviewBeforeExport:true,
+      duration:10,count:1,ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}},proposals:[proposal],completed:[],diagnostics:{}});
+    await api('/api/projects/open',{id:publicationId});
+    await state('review');
+    assert.equal((await api('/api/projects/export',{id:publicationId,clips:[proposal]})).status,200);
+    const {result} = await state('done');
+    try {
+      for (const variant of ['offline','invalid','contrary','valid']) {
+        mode = 'publication-'+variant;
+        const generated = await api('/api/clip-publication-text',{projectId:publicationId,name:result.clips[0].name});
+        assert.equal(generated.status,200,generated.error);
+        assert.equal(generated.fromModel,variant === 'valid');
+        assert.equal(generated.title,variant === 'contrary' ? 'Trecho da live · 0:00' : '“Nós não ganhamos a partida.”');
+        assert.match(generated.description,variant === 'valid' ? /terminou empatado/ : /não ganhamos a partida/);
+      }
+    } finally { mode = 'regular'; }
+  });
+
+  await t.test('gera lotes de 1, 3, 5 ou 10 cortes sem substituir o corte anterior',async () => {
+    const speech = Array.from({length:24},(_,index) => ({start:index*54,end:index*54+18,text:'Cena '+index+'. O momento terminou bem.'}));
+    mode = 'additional-batch';
+    try {
+      for (const count of [1,3,5,10]) {
+        const batchId = randomUUID();
+        const original = {id:0,start:0,end:18,title:'Título revisado',selected:true,suggestedStart:0,suggestedEnd:18,manualBounds:false};
+        store.save({version:1,id:batchId,archive,video,meta:{title:'Lotes',duration:1300},
+          sourceDuration:1300,segments:speech,proposals:[original],completed:[],diagnostics:{},
+          input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+        await api('/api/projects/open',{id:batchId});
+        const {draft:before} = await state('review');
+        assert.equal((await api('/api/projects/add-cut',{id:batchId,clips:[],count:2})).status,400);
+        assert.equal((await api('/api/projects/add-cut',{id:batchId,clips:[original],count})).status,202);
+        const {draft} = await state('review');
+        assert.equal(draft.clips.length,1+count,draft.notice);
+        assert.deepEqual(draft.clips[0],before.clips[0]);
+        assert.equal(new Set(draft.clips.map(clip=>clip.start)).size,1+count);
+      }
+    } finally { mode = 'regular'; }
+  });
+
+  await t.test('transcreve sob demanda e em lote apenas os cortes selecionados no WhisperX',async () => {
     const alignmentId = randomUUID();
     const destination = path.join(root,'alinhamento seletivo');
     const raw = [{id:0,start:0,end:4,selected:true},{id:1,start:5,end:9,selected:true},
@@ -1212,7 +1399,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:alignmentId,archive:destination,video,sourceDuration:50,
       captionTiming:2,meta:{title:'Tempos seletivos'},segments,
       input:{localVideo:video,reviewBeforeExport:true,duration:4,count:4,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{preciseCaptions:true,preciseScope:'selected'}},
+        ai:{provider:'ollama',model:'qwen3.5:4b'},whisperX:true,enhancements:{preciseCaptions:false}},
       proposals:raw,completed:[],diagnostics:{}});
     const oldPython = process.env.CORTES_CLIPSAI_PYTHON;
     const processModule = require('./video-process');
@@ -1223,9 +1410,11 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       if (exe !== process.execPath || !args.includes('--jobs')) return runTool(toolsDir,exe,args,...rest);
       const jobs = JSON.parse(await fs.readFile(args[args.indexOf('--jobs')+1],'utf8'));
       invocationSizes.push(jobs.length);
-      for (const job of jobs) {
+      for (const [index,job] of jobs.entries()) {
+        assert.equal(job.recognize,true);
         assert.ok((await fs.stat(job.input)).size > 0);
-        await fs.writeFile(job.output,JSON.stringify({device:'CPU',words:[{start:.2,end:.9,text:'Alinhada'}]}));
+        const words = jobs.length > 1 && index === 0 ? [] : [{start:.2,end:.9,text:'Alinhada'}];
+        await fs.writeFile(job.output,JSON.stringify({device:'CPU',words}));
       }
     };
     try {
@@ -1233,15 +1422,17 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       await api('/api/projects/open',{id:alignmentId});
       assert.equal((await state('review')).draft.whisperAlignment,true);
       assert.deepEqual(invocationSizes,[]);
-      assert.equal((await api('/api/projects/align-captions',{id:alignmentId,clipId:0,from:0,to:4})).status,200);
+      assert.equal((await api('/api/projects/align-captions',{id:alignmentId,clipId:0,from:0,to:4,recognize:true})).status,200);
       assert.deepEqual(invocationSizes,[1]);
       assert.equal((await api('/api/projects/export',{id:alignmentId,clips:raw})).status,200);
       const {result} = await state('done');
       assert.deepEqual(invocationSizes,[1,2]);
       assert.deepEqual(result.clips.map(clip => clip.proposalId),[0,1,2]);
+      assert.ok(result.clips.every(clip => clip.captionEngine === 'WhisperX'));
       for (const clip of result.clips) {
         const text = await fs.readFile(path.join(result.output,clip.name.replace(/\.mp4$/,'.srt')),'utf8');
-        assert.match(text,/00:00:00,200 --> 00:00:00,900[\r\n]+Alinhada/);
+        if (clip.proposalId === 1) assert.equal(text.trim(),'');
+        else assert.match(text,/00:00:00,200 --> 00:00:00,900[\r\n]+Alinhada/);
       }
     } finally {
       processModule.runTool = runTool;

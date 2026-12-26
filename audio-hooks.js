@@ -25,7 +25,7 @@ function parseWavDataOffset(header) {
  * @param {string} wavPath
  * @returns {Promise<Array<{second:number, rms:number, peak:number, burst:number}>>}
  */
-async function scanWavEnergy(wavPath) {
+async function scanWavEnergy(wavPath, signal) {
   const fd = await fs.promises.open(wavPath, 'r');
   try {
     const header = Buffer.alloc(4096);
@@ -65,6 +65,7 @@ async function scanWavEnergy(wavPath) {
     };
 
     while (true) {
+      signal?.throwIfAborted();
       const { bytesRead: n } = await fd.read(buf, 0, buf.length, filePos);
       if (n <= 1) break;
       filePos += n;
@@ -85,11 +86,21 @@ async function scanWavEnergy(wavPath) {
         if (sampleCount === SAMPLE_RATE) flushSecond();
       }
     }
-    if (sampleCount >= SAMPLE_RATE / 4) flushSecond();
+    if (sampleCount > 0) flushSecond();
     return seconds;
   } finally {
     await fd.close();
   }
+}
+
+function hasAudibleSamples(energy) {
+  const audible = [0];
+  for (const {peak} of energy) audible.push(audible.at(-1) + Number(peak >= 0.0005));
+  return ({start,end}) => {
+    const first = Math.max(0,Math.floor(start));
+    const last = Math.min(energy.length,Math.ceil(end));
+    return last > first && audible[last] > audible[first];
+  };
 }
 
 /**
@@ -100,7 +111,7 @@ async function scanWavEnergy(wavPath) {
  * @returns {Promise<Array<{start:number, end:number, peakTime:number, score:number}>>}
  */
 async function findAudioHooks(wavPath, options = {}) {
-  const features = await scanWavEnergy(wavPath);
+  const features = options.energy ?? await scanWavEnergy(wavPath);
   const totalSeconds = Math.max(features.length, Math.floor(Number(options.duration) || 0));
   if (!features.length || totalSeconds < 10) return [];
 
@@ -182,4 +193,4 @@ async function findAudioHooks(wavPath, options = {}) {
   return merged;
 }
 
-module.exports = { findAudioHooks, scanWavEnergy };
+module.exports = { findAudioHooks, scanWavEnergy, hasAudibleSamples };

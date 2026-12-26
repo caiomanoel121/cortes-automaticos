@@ -210,3 +210,61 @@
   .editor-workbench { grid-template-columns:minmax(0,1fr); grid-template-areas:"player" "timeline" "properties" "library"; }
   .editor-properties { height:auto; max-height:410px; }
 }
+
+/* Editing workspace */
+#draft-review[data-mode="edit"] {
+  --edit-app:#101417; --edit-panel:#171e22; --edit-line:#324146;
+  --edit-ink:#eaf1f0; --edit-muted:#a7b6b5; --edit-accent:#75d7bd; --edit-accent-ink:#082a22;
+}
+#app-shell:has(#draft-review[data-mode="edit"]:not(.hidden)) .workspace-main { background:#101417; }
+#draft-review[data-mode="edit"] .editor-workbench {
+  --panel-height:clamp(345px,53vh,590px);
+  grid-template-columns:clamp(167px,19vw,255px) minmax(0,1fr) clamp(225px,26vw,350px);
+  gap:10px;
+}
+#draft-review[data-mode="edit"] .editor-library,
+#draft-review[data-mode="edit"] .editor-monitor,
+#draft-review[data-mode="edit"] .editor-properties,
+#draft-review[data-mode="edit"] .clip-timeline { box-shadow:0 2px 4px #0003; }
+#draft-review[data-mode="edit"] .clip-player,
+#app-shell #draft-review[data-mode="edit"] #draft-video { background:#090e11; }
+#app-shell #draft-review[data-mode="edit"] .primary:hover { background:#97e2d0; }
+#app-shell #draft-review[data-mode="edit"] #draft-cuts .clip-card-open[aria-pressed="true"] { background:#24463f; }
+#draft-review[data-mode="edit"] .editor-tabs { gap:3px; padding:5px; }
+#draft-review[data-mode="edit"] .editor-tabs button {
+  min-height:32px; border:1px solid transparent; border-radius:5px;
+}
+#draft-review[data-mode="edit"] .editor-tabs button[aria-selected="true"] { border-color:#527f70; background:#263b36; color:#dcfff5; }
+#draft-review[data-mode="edit"] .timeline-heading { background:#1a2529; }
+#draft-review[data-mode="edit"] .timeline-tools button { min-height:31px; }
+#draft-review[data-mode="edit"] .clip-track-lane[data-lane="gameplay"] span { background:#274e45; }
+#draft-review[data-mode="edit"] .clip-track-lane[data-lane="webcam"] span { background:#295071; }
+#draft-review[data-mode="edit"] .clip-track-lane[data-lane="captions"] span { background:#72512f; }
+.editor-add-cuts { display:grid; grid-template-columns:minmax(64px,1fr) minmax(73px,1.15fr); gap:6px; margin-top:9px; }
+#app-shell .editor-add-cuts #draft-add-cut,.editor-add-cuts select { margin:0; min-width:0; font-size:12px; }
+.editor-add-cuts select { padding:4px; }
+.editor-publish-title { display:grid; gap:5px; margin-bottom:10px; }
+.clip-editor-reason blockquote { margin:0; padding-left:8px; border-left:2px solid #548677; color:#c6e3db; font-size:12px; }
+#clip-audio-wave { position:absolute; height:100%; pointer-events:none; }
+#app-shell .clip-layer-timing {
+  position:absolute; top:2px; bottom:2px; height:auto; min-height:0;
+  padding:2px 8px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; touch-action:none;
+  text-align:left; font-size:11px; cursor:grab; background:#61528a; color:#fff; border:1px solid #8e7fc1; border-radius:4px;
+}
+#app-shell .clip-layer-timing[aria-pressed="true"] { border-color:#f0d9ff; background:#7054a0; z-index:1; }
+.clip-layer-timing i { position:absolute; inset-block:0; width:7px; background:#f1d6ff4a; cursor:ew-resize; }
+.clip-layer-timing [data-timing-edge="start"] { left:0; }
+.clip-layer-timing [data-timing-edge="end"] { right:0; }
+@media (max-width:930px) {
+  #draft-review[data-mode="edit"] .editor-workbench {
+    grid-template-columns:minmax(0,1fr) minmax(210px,.85fr);
+    grid-template-areas:"player properties" "timeline timeline" "library library";
+  }
+  #draft-review[data-mode="edit"] .editor-library { height:auto; max-height:250px; }
+}
+@media (max-width:660px) {
+  #draft-review[data-mode="edit"] .editor-workbench {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"player" "timeline" "properties" "library";
+  }
+}

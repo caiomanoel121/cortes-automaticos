@@ -362,6 +362,9 @@ function showResults(result, focusName) {
   publishStatus.textContent = publishPrompt;
   trashUnsavedButton.disabled = !result.clips.some(clip => !clip.saved);
   const summary = $('#result-summary');
+  const whisperCount = result.clips.filter(clip => clip.captionEngine === 'WhisperX').length;
+  if (whisperCount) summary.textContent += ' · WhisperX em '+whisperCount+' corte(s)';
+  if (result.captionFallback) summary.textContent += ' · '+result.captionFallback;
   if (!hasClips) summary.textContent = 'Nenhum corte ficou neste projeto.';
   const learnedCaptions = result.clips.reduce((sum,clip) => sum + (clip.learnedCaptions || 0),0);
   if (learnedCaptions) summary.textContent += ' · Correções de legenda aprendidas: ' + learnedCaptions + '.';
@@ -434,6 +437,29 @@ function releaseSourcePreview() {
   }
 }
 
+function reviewSourceBounds() {
+  const clip = reviewResult?.clips[selectedClipIndex];
+  return reviewResult?.hasFullVideo === false
+    ? {start:clip?.sourceOffset ?? 0,end:clip?.sourceEnd ?? 0}
+    : {start:0,end:reviewResult?.sourceDuration ?? 0};
+}
+
+function reviewSourceTime() { return reviewSourceBounds().start + sourcePreview.currentTime; }
+
+function seekReviewSource(time) {
+  if (sourcePreview.readyState < 1) return;
+  const {start,end} = reviewSourceBounds();
+  const max = Number.isFinite(sourcePreview.duration) ? Math.min(end,start+sourcePreview.duration) : end;
+  sourcePreview.currentTime = Math.max(0,Math.min(max,time)-start);
+}
+
+function updateReviewPreviewLabel() {
+  const hasFullVideo = reviewResult?.hasFullVideo !== false;
+  reviewPreviewMode.querySelector('[value="full"]').textContent = hasFullVideo ? 'Vídeo completo' : 'Trecho com contexto';
+  $('#play-review-bounds').textContent = reviewPreviewMode.value === 'clip' ? 'Assistir trecho' :
+    hasFullVideo ? 'Assistir vídeo completo' : 'Assistir trecho com contexto';
+}
+
 function showBoundsEditor() {
   const project = reviewResult;
   const clip = project?.clips[selectedClipIndex];
@@ -443,37 +469,36 @@ function showBoundsEditor() {
   endInput.value = clip ? formatBound(clip.end) : '';
   boundsStatus.textContent = clip && boundsPending?.name === clip.name ? 'Exportando o corte ajustado…' : '';
   setBoundsButtons();
-  if (boundsPanel.open && clip && project.sourceDuration) {
-    const clipParam = clip.sourceOffset != null && clip.id != null ? '&clip=' + encodeURIComponent(clip.id) : '';
-    const url = '/api/review/original?id=' + encodeURIComponent(project.id) + clipParam;
-    const seekTime = Math.max(0, clip.start - (clip.sourceOffset || 0));
-    if (sourcePreview.getAttribute('src') !== url) {
-      sourcePreview.src = url;
-    } else if (sourcePreview.readyState >= 1) {
-      sourcePreview.currentTime = Math.min(seekTime,sourcePreview.duration || seekTime);
-    }
-  }
+  updateReviewPreviewLabel();
+  if (boundsPanel.open && clip && project.sourceDuration && clip.previewAvailable !== false) {
+    const clipParam = project.hasFullVideo === false ? '&clip='+encodeURIComponent(clip.proposalId ?? clip.id) : '';
+    const url = '/api/review/original?id='+encodeURIComponent(project.id)+clipParam;
+    if (sourcePreview.getAttribute('src') !== url) sourcePreview.src = url;
+    else seekReviewSource(clip.start);
+  } else releaseSourcePreview();
 }
 
 function setBoundsButtons() {
   const pending = Boolean(boundsPending);
-  $('#save-review-bounds').disabled = pending;
+  const available = reviewResult?.clips[selectedClipIndex]?.previewAvailable !== false;
+  $('#save-review-bounds').disabled = pending || !available;
   $('#cancel-review-bounds').classList.toggle('hidden', !pending);
   $('#cancel-review-bounds').disabled = Boolean(boundsPending?.cancelling);
   startInput.readOnly = endInput.readOnly = pending;
-  $('#mark-review-start').disabled = $('#mark-review-end').disabled = pending;
-  const duration = reviewResult?.sourceDuration;
-  $('#review-extend-start').disabled = pending || !duration || !(parseBound(startInput.value) > 0);
-  $('#review-extend-end').disabled = pending || !duration || !(parseBound(endInput.value) < duration);
+  $('#mark-review-start').disabled = $('#mark-review-end').disabled = pending || !available;
+  const media = reviewSourceBounds();
+  $('#review-extend-start').disabled = pending || !available || !(parseBound(startInput.value) > media.start);
+  $('#review-extend-end').disabled = pending || !available || !(parseBound(endInput.value) < media.end);
 }
 
 function selectedBounds() {
   const start = parseBound(startInput.value), end = parseBound(endInput.value);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start < 1 || end > reviewResult.sourceDuration + 0.005) {
-    boundsStatus.textContent = 'Escolha início e fim dentro do vídeo original, com pelo menos um segundo de duração.';
+  const media = reviewSourceBounds();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < media.start || end - start < 1 || end > media.end + 0.005) {
+    boundsStatus.textContent = 'Escolha início e fim dentro do vídeo disponível, com pelo menos um segundo de duração.';
     return null;
   }
-  return {start,end:Math.min(end,reviewResult.sourceDuration)};
+  return {start,end:Math.min(end,media.end)};
 }
 
 boundsPanel.addEventListener('toggle',()=> {
@@ -482,7 +507,7 @@ boundsPanel.addEventListener('toggle',()=> {
 });
 sourcePreview.addEventListener('loadedmetadata',()=> {
   const start = parseBound(startInput.value);
-  if (reviewPreviewMode.value === 'clip' && Number.isFinite(start) && start <= sourcePreview.duration) sourcePreview.currentTime = start;
+  if (reviewPreviewMode.value === 'clip' && Number.isFinite(start)) seekReviewSource(start);
 });
 sourcePreview.addEventListener('error',()=> {
   if (sourcePreview.hasAttribute('src')) boundsStatus.textContent = 'A prévia do original não abriu. Ainda é possível digitar os tempos.';
@@ -491,13 +516,11 @@ function limitReviewSourceToClip() {
   if (reviewPreviewMode.value !== 'clip' || previewLimit !== null) return;
   const bounds = selectedBounds();
   if (!bounds) { sourcePreview.pause(); return; }
-  if (sourcePreview.currentTime < bounds.start || sourcePreview.currentTime >= bounds.end-0.025) {
-    sourcePreview.currentTime = bounds.start;
-  }
+  if (reviewSourceTime() < bounds.start || reviewSourceTime() >= bounds.end-0.025) seekReviewSource(bounds.start);
   if (!sourcePreview.paused) previewLimit = bounds.end;
 }
 reviewPreviewMode.onchange = () => {
-  $('#play-review-bounds').textContent = reviewPreviewMode.value === 'full' ? 'Assistir vídeo completo' : 'Assistir trecho';
+  updateReviewPreviewLabel();
   previewLimit = null;
   limitReviewSourceToClip();
 };
@@ -506,11 +529,11 @@ sourcePreview.addEventListener('play',() => {
   limitReviewSourceToClip();
 });
 sourcePreview.addEventListener('timeupdate',() => {
-  if (sourcePreview.paused || previewLimit === null || sourcePreview.currentTime < previewLimit) return;
+  if (sourcePreview.paused || previewLimit === null || reviewSourceTime() < previewLimit) return;
   const end = previewLimit;
   previewLimit = null;
   sourcePreview.pause();
-  sourcePreview.currentTime = end;
+  seekReviewSource(end);
 });
 function rewriteReviewBound(input,seconds) {
   sourcePreview.pause();
@@ -521,7 +544,8 @@ function rewriteReviewBound(input,seconds) {
 function extendReviewBounds(field,seconds) {
   const bounds = selectedBounds();
   if (!bounds || boundsPending) return;
-  const limit = Math.max(0,Math.min(reviewResult.sourceDuration,bounds[field]+seconds));
+  const media = reviewSourceBounds();
+  const limit = Math.max(media.start,Math.min(media.end,bounds[field]+seconds));
   rewriteReviewBound(field === 'start' ? startInput : endInput,limit);
   boundsStatus.textContent = '';
 }
@@ -532,7 +556,7 @@ for (const [field,input] of [['start',startInput],['end',endInput]]) {
     setBoundsButtons();
   });
   $('#mark-review-' + field).onclick = () => {
-    if (sourcePreview.readyState >= 1) rewriteReviewBound(input,sourcePreview.currentTime);
+    if (sourcePreview.readyState >= 1) rewriteReviewBound(input,reviewSourceTime());
   };
   $('#review-extend-' + field).onclick = () => extendReviewBounds(field,field === 'start' ? -5 : 5);
 }
@@ -543,7 +567,7 @@ $('#play-review-bounds').addEventListener('click',()=> {
   if (!whole && !bounds) return;
   $('#clip-preview').pause();
   previewLimit = bounds?.end ?? null;
-  sourcePreview.currentTime = bounds?.start ?? 0;
+  seekReviewSource(bounds?.start ?? reviewSourceBounds().start);
   sourcePreview.play().catch(()=> { boundsStatus.textContent = 'Não foi possível assistir ao trecho do original.'; });
 });
 
@@ -793,8 +817,8 @@ function showPublishDraft() {
   publishDescription.value = draft?.description || '';
   publishTitle.readOnly = publishDescription.readOnly = generating;
   generatePublishText.disabled = !draft || Boolean(pendingPublishDraft);
-  generatePublishText.textContent = pendingPublishDraft ? 'Gerando…' : draft?.generated ? 'Gerar novamente' : 'Gerar texto com IA local';
-  publishTextStatus.textContent = generating ? 'Gerando título e descrição no Ollama…' : draft?.status || '';
+  generatePublishText.textContent = pendingPublishDraft ? 'Gerando…' : draft?.generated ? 'Gerar novamente' : 'Gerar título e descrição';
+  publishTextStatus.textContent = generating ? 'Preparando o texto a partir da fala do corte…' : draft?.status || '';
   updatePublishCopyButtons();
 }
 
@@ -826,7 +850,7 @@ generatePublishText.addEventListener('click', async () => {
   showPublishDraft();
   try {
     const draftText = await api('/api/clip-publication-text', {projectId, name:clip.name});
-    Object.assign(draft, {title:draftText.title, description:draftText.description, generated:true, status:'Texto gerado pela IA local. Revise antes de publicar.'});
+    Object.assign(draft, {title:draftText.title, description:draftText.description, generated:true, status:'Confira o título e a descrição antes de publicar.'});
   } catch (error) {
     draft.status = error.message || 'Não foi possível gerar o texto.';
   } finally {
@@ -907,7 +931,7 @@ $('#create-form').addEventListener('submit', async event => {
     releaseSourcePreview();
     draftVideo.pause();
     await flushCaptionDrafts();
-    await api('/api/generate', { ...source, standardCaptions, duration, durationMode, count: requestedCutCount(), burnSubtitles: burnOnExport.checked, reviewBeforeExport: !autoExport.checked, ...window.cortesSimple?.options() });
+    await api('/api/generate', { ...source, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !autoExport.checked, ...window.cortesSimple?.options() });
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
     stopPolling();
@@ -1027,7 +1051,28 @@ cancelButton.addEventListener('click', async () => {
     toast(error.message);
   }
 });
-window.cortesSecure.onUpdateReady(version => toast('Versão '+version+' pronta. O app atualizará ao fechar.'));
+const checkAppUpdate = $('#check-app-update');
+let lastReadyUpdate;
+function showAppUpdate({phase,version,percent,currentVersion}) {
+  const descriptions = {
+    idle:'As atualizações são verificadas automaticamente.',
+    unavailable:'Atualizações automáticas disponíveis no app instalado pelo .exe.',
+    checking:'Consultando o GitHub…',
+    current:'Você está na versão mais recente.',
+    download:'Baixando a versão '+version+'… '+percent+'%',
+    ready:'Versão '+version+' baixada. A instalação será feita ao fechar o app.',
+    error:'A consulta ou o download falhou. Tente novamente.'
+  };
+  $('#app-update-status').textContent = 'Versão '+currentVersion+' · '+descriptions[phase];
+  checkAppUpdate.disabled = ['checking','download','ready','unavailable'].includes(phase);
+  if (phase === 'ready' && lastReadyUpdate !== version) {
+    lastReadyUpdate = version;
+    toast(descriptions.ready);
+  }
+}
+window.cortesSecure.onAppUpdateStatus(showAppUpdate);
+window.cortesSecure.appUpdateStatus().then(showAppUpdate).catch(error => toast(error.message));
+checkAppUpdate.onclick = () => window.cortesSecure.checkForAppUpdate().then(showAppUpdate).catch(error => toast(error.message));
 
 window.cortesSecure.onClipSave(({projectId, name, state}) => {
   if (reviewResult?.id !== projectId) return;

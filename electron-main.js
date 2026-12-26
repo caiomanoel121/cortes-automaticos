@@ -22,6 +22,10 @@ let storageSettings = null;
 let probingWhisperVulkan = false;
 let startupWindow;
 let updater;
+let updateCheck;
+let lastUpdateCheck = 0;
+let preparingTools = false;
+let updateState = {phase:'idle'};
 const sessionToken = crypto.randomBytes(32).toString('hex');
 globalThis.CORTES_SESSION_TOKEN = sessionToken;
 
@@ -491,7 +495,9 @@ function createWindow(port) {
   mainWindow.loadURL(`http://127.0.0.1:${port}`);
   startupWindow?.destroy();
   startupWindow = null;
-  startAppUpdates();
+  mainWindow.on('focus',() => {
+    if (Date.now()-lastUpdateCheck >= 10*60*1000) checkAppUpdates();
+  });
   const origin = 'http://127.0.0.1:' + port;
   const contents = mainWindow.webContents;
   const browserSession = contents.session;
@@ -530,16 +536,32 @@ async function appToolsDirectory() {
   const supplied = path.join(process.resourcesPath,'tools');
   if (fs.existsSync(path.join(supplied,'ffmpeg.exe'))) return supplied;
   const directory = path.join(app.getPath('userData'),'componentes');
-  const ready = ['ffmpeg.exe','ffprobe.exe','ffplay.exe','yt-dlp.exe','node.exe','models/ggml-base.bin','whisper/whisper-cli.exe']
-    .every(file => fs.existsSync(path.join(directory,file)));
+  const model = fs.statSync(path.join(directory,'models','ggml-base.bin'),{throwIfNoEntry:false});
+  const ready = model?.size === 147951465 &&
+    ['ffmpeg.exe','ffprobe.exe','ffplay.exe','yt-dlp.exe','node.exe'].every(file => fs.existsSync(path.join(directory,file))) &&
+    ['whisper/whisper-cli.exe','whisper/Release/whisper-cli.exe'].some(file => fs.existsSync(path.join(directory,file)));
   if (!ready) {
     startupWindow = new BrowserWindow({width:520,height:200,resizable:false,closable:false,autoHideMenuBar:true,
       title:'Cortes Automáticos',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
     const html = '<!doctype html><meta charset="utf-8"><style>body{font:16px Segoe UI,sans-serif;background:#181722;color:#f0edf9;margin:26px}h1{font-size:21px}progress{width:100%}</style><h1>Preparando o Cortes Automáticos</h1><progress aria-label="Instalando dependências"></progress><p id="step">Baixando os componentes do primeiro uso…</p>';
     await startupWindow.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));
-    await runToolsSetup('setup.ps1',directory,line => {
-      startupWindow?.webContents.executeJavaScript('document.getElementById("step").textContent='+JSON.stringify(line)).catch(() => {});
-    });
+    preparingTools = true;
+    try {
+      for (;;) {
+        try {
+          await runToolsSetup('setup.ps1',directory,line => {
+            startupWindow?.webContents.executeJavaScript('document.getElementById("step").textContent='+JSON.stringify(line)).catch(() => {});
+          });
+          break;
+        } catch (error) {
+          const {response} = await dialog.showMessageBox(startupWindow,{
+            type:'error',title:'Cortes Automáticos',message:'O download de um componente foi interrompido.',
+            detail:error.message,buttons:['Tentar novamente','Fechar'],defaultId:0,cancelId:1
+          });
+          if (response !== 0) { app.quit(); return null; }
+        }
+      }
+    } finally { preparingTools = false; }
   }
   for (const file of fs.readdirSync(supplied).filter(name => name.endsWith('.py'))) {
     fs.copyFileSync(path.join(supplied,file),path.join(directory,file));
@@ -547,18 +569,49 @@ async function appToolsDirectory() {
   return directory;
 }
 
+function updateStatus() {
+  return {...updateState,currentVersion:app.getVersion()};
+}
+
+function reportUpdate(phase,details = {}) {
+  updateState = {phase,...details};
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:update-status',updateStatus());
+}
+
+function checkAppUpdates() {
+  if (!updater || updateState.phase === 'ready') return Promise.resolve(updateStatus());
+  if (updateCheck) return updateCheck;
+  lastUpdateCheck = Date.now();
+  updateCheck = Promise.resolve().then(() => updater.checkForUpdates())
+    .catch(error => {
+      console.warn('Atualização do app:',error.message);
+      reportUpdate('error');
+    }).then(updateStatus)
+    .finally(() => { updateCheck = undefined; });
+  return updateCheck;
+}
+
+ipcMain.handle('app:update', (event,action) => {
+  if (event.sender !== mainWindow?.webContents) throw new Error('Abra o Cortes Automáticos.');
+  return action === 'check' ? checkAppUpdates() : updateStatus();
+});
+
 function startAppUpdates() {
-  if (updater || !app.isPackaged || !fs.existsSync(path.join(process.resourcesPath,'app-update.yml'))) return;
-  updater = require('electron-updater').autoUpdater;
+  if (updater) return;
+  if (!app.isPackaged) { reportUpdate('unavailable'); return; }
+  const electronUpdater = require('electron-updater');
+  updater = fs.existsSync(path.join(process.resourcesPath,'app-update.yml')) ? electronUpdater.autoUpdater :
+    new electronUpdater.NsisUpdater({provider:'github',owner:'caiomanoel121',repo:'cortes-automaticos'});
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
-  updater.on('update-downloaded',({version}) => {
-    mainWindow?.webContents.send('app:update-ready',version);
-  });
-  const check = () => updater.checkForUpdates().catch(error => console.warn('Atualização do app:',error.message));
-  updater.on('error',() => {});
-  setTimeout(check,5000).unref();
-  setInterval(check,6*60*60*1000).unref();
+  updater.on('checking-for-update',() => reportUpdate('checking'));
+  updater.on('update-not-available',() => reportUpdate('current'));
+  updater.on('update-available',({version}) => reportUpdate('download',{version,percent:0}));
+  updater.on('download-progress',({percent}) => reportUpdate('download',{version:updateState.version,percent:Math.round(percent)}));
+  updater.on('update-downloaded',({version}) => reportUpdate('ready',{version}));
+  updater.on('error',() => reportUpdate('error'));
+  setTimeout(checkAppUpdates,2500).unref();
+  setInterval(checkAppUpdates,30*60*1000).unref();
 }
 
 app.whenReady().then(async () => {
@@ -585,7 +638,10 @@ app.whenReady().then(async () => {
   activateEnvironment(advancedAiDir);
   activateTalkNet(advancedAiDir);
   process.env.CORTES_APP_DATA = dataRoot;
-  process.env.CORTES_TOOLS_DIR = await appToolsDirectory();
+  startAppUpdates();
+  const toolsDirectory = await appToolsDirectory();
+  if (!toolsDirectory) return;
+  process.env.CORTES_TOOLS_DIR = toolsDirectory;
   process.env.CORTES_PORT = '0';
   process.env.CORTES_EMBEDDED = '1';
   localServer = require(path.join(app.getAppPath(), 'server.js'));
@@ -620,7 +676,7 @@ app.on('second-instance',showMainWindow);
 
 let finishingReviewOnQuit = false;
 app.on('before-quit', event => {
-  if (updater) updater.autoInstallOnAppQuit = !localServer?.isBusy?.() && !setupStage && !probingWhisperVulkan;
+  if (updater) updater.autoInstallOnAppQuit = !localServer?.isBusy?.() && !setupStage && !probingWhisperVulkan && !preparingTools;
   if (!finishingReviewOnQuit && localServer?.hasPendingOriginal()) {
     event.preventDefault();
     finishingReviewOnQuit = true;

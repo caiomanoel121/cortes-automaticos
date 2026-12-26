@@ -26,17 +26,11 @@
   $('#create-title').nextElementSibling.textContent = 'Cole o link da live. A IA acha os melhores momentos e monta os cortes.';
 
   const count = $('#clip-count');
-  const picker = make('div', {className: 'count-picker'});
-  const chips = ['3', '5', '8'].map(value => {
-    const chip = make('button', {type: 'button', textContent: value});
-    chip.onclick = () => { count.value = value; count.dispatchEvent(new Event('change', {bubbles: true})); };
-    return chip;
-  });
-  const sync = () => chips.forEach(chip => chip.setAttribute('aria-pressed', String(chip.textContent === count.value)));
-  count.addEventListener('change', sync);
-  picker.append(make('span', {textContent: 'Quantos cortes'}), ...chips);
-  $('.create-footer').before(picker);
-  sync();
+  const saved = document.cookie.match(/(?:^|; )cortesCount=([^;]+)/)?.[1];
+  if ([...count.options].some(option => option.value === saved)) count.value = saved;
+  count.addEventListener('change', () => { document.cookie = 'cortesCount=' + count.value + '; max-age=31536000; path=/; SameSite=Strict'; });
+  const countLabel = document.querySelector('label[for="clip-count"]');
+  if (countLabel) countLabel.textContent = 'Quantos cortes';
 
   const state = {layout: 'full', corner: 'tl', captionStyle: 'clean', hook: false, cover: true, audioFirst: true, openEditor: true};
   const group = (label, key, items) => {

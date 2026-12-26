@@ -1,0 +1,37 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {createHash} = require('node:crypto');
+const {load} = require('js-yaml');
+const {version,build} = require('../package.json');
+
+const output = path.resolve(process.argv[2] || 'release');
+const resources = path.join(output,'win-unpacked','resources');
+const name = 'CortesAutomaticos-Setup-'+version+'.exe';
+const setup = path.join(output,name);
+const stat = fs.statSync(setup);
+const feed = load(fs.readFileSync(path.join(resources,'app-update.yml'),'utf8'));
+const manifest = load(fs.readFileSync(path.join(output,'latest.yml'),'utf8'));
+const entry = manifest.files?.find(file => file.url === name);
+assert.equal(feed.provider,build.publish.provider);
+assert.equal(feed.owner,build.publish.owner);
+assert.equal(feed.repo,build.publish.repo);
+assert.equal(manifest.version,version);
+assert.equal(manifest.path,name);
+assert.ok(entry,'Instalador ausente no manifesto.');
+assert.equal(entry.size,stat.size);
+assert.ok(fs.statSync(setup+'.blockmap').size > 0,'Blockmap vazio.');
+assert.equal(fs.statSync(path.join(resources,'tools','models','ggml-base.bin')).size,147951465);
+
+const hash = createHash('sha512');
+fs.createReadStream(setup).on('error',error => {throw error;})
+  .on('data',buffer => hash.update(buffer))
+  .on('end',() => {
+    const checksum = hash.digest('base64');
+    assert.equal(entry.sha512,checksum);
+    assert.equal(manifest.sha512,checksum);
+    console.log('Instalador, manifesto, modelo incluído e configuração de atualização conferidos para '+version+'.');
+  });
+

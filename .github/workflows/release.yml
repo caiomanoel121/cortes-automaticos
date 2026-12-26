@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v[0-9]*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,25 +26,45 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'A tag deve corresponder à versão do package.json.' }
+          if ($env:GITHUB_REF -ne "refs/tags/v$version") { throw 'Use a tag da versão do package.json.' }
       - run: npm ci
-      - name: Preparar ferramentas para os testes
+      - name: Preparar ferramentas para os testes e o instalador
         shell: pwsh
         run: .\setup.ps1
       - run: npm test
       - run: npm run dist:win
+      - name: Conferir o instalador e a atualização
+        run: node scripts/validate-windows-release.js
       - name: Publicar release e atualização
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
           $setup = "release/CortesAutomaticos-Setup-$version.exe"
           $assets = @($setup,"$setup.blockmap",'release/latest.yml')
-          foreach ($asset in $assets) {
-            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Artefato ausente: $asset" }
+          $current = gh release view $tag --json isDraft,isPrerelease,assets 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $release = $current | ConvertFrom-Json
+            if ($release.isPrerelease) { throw "A release $tag está marcada como prévia." }
+            if (-not $release.isDraft) {
+              foreach ($asset in $assets) {
+                $published = $release.assets | Where-Object name -eq (Split-Path -Leaf $asset)
+                if (-not $published -or $published.size -le 0) {
+                  throw "A release publicada está incompleta. Publique uma nova versão com os três arquivos de atualização."
+                }
+              }
+              Write-Host "A release $tag já está publicada com os três artefatos."
+              exit 0
+            }
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            $notes = "release-notes/$version.md"
+            $notesArgs = if (Test-Path -LiteralPath $notes) { @('--notes-file',$notes) } else { @('--generate-notes') }
+            gh release create $tag @assets --verify-tag --draft --title "Cortes Automáticos $version" @notesArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          gh release view $env:GITHUB_REF_NAME --json tagName 2>$null
-          if ($LASTEXITCODE -eq 0) { exit 0 }
-          gh release create $env:GITHUB_REF_NAME @assets --verify-tag --generate-notes --title "Cortes Automáticos $version"
+          gh release edit $tag --draft=false --latest
           exit $LASTEXITCODE

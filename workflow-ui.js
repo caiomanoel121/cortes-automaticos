@@ -71,6 +71,7 @@
         duration:Number($('#clip-duration').value) || 45,
         durationMode:$('#clip-duration').value,
         count:requestedCutCount(),
+        whisperX:$('#whisperx-auto').checked,
         downloadResolution:Number($('#download-resolution').value),
         burnSubtitles:$('#burn-on-export').checked,
         standardCaptions:selected.preciseCaptions && !['groq-large-v3','deepgram-nova-3'].includes(selected.transcriptionModel) && !state.installed,
@@ -159,7 +160,7 @@
     progress.textContent = 'Alinhando os tempos deste corte…';
     try {
       await flushCaptionDrafts();
-      await api('/api/projects/align-captions',selection);
+      await api('/api/projects/align-captions',{...selection,recognize:true});
       if (draftProject?.id !== selection.id || clip !== selectedDraft()) return;
       await refreshDraftCaptions();
       progress.textContent = 'Tempos alinhados com WhisperX.';
