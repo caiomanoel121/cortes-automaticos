@@ -600,8 +600,22 @@ function startAppUpdates() {
   if (updater) return;
   if (!app.isPackaged) { reportUpdate('unavailable'); return; }
   const electronUpdater = require('electron-updater');
-  updater = fs.existsSync(path.join(process.resourcesPath,'app-update.yml')) ? electronUpdater.autoUpdater :
-    new electronUpdater.NsisUpdater({provider:'github',owner:'caiomanoel121',repo:'cortes-automaticos'});
+  if (fs.existsSync(path.join(process.resourcesPath,'app-update.yml'))) {
+    updater = electronUpdater.autoUpdater;
+  } else {
+    const fallback = path.join(app.getPath('userData'),'update-feed.json');
+    try {
+      writeAtomicJson(fallback,{provider:'github',owner:'caiomanoel121',repo:'cortes-automaticos',
+        updaterCacheDirName:'cortes-automaticos-updater'});
+      updater = new electronUpdater.NsisUpdater();
+      updater.updateConfigPath = fallback;
+    } catch (error) {
+      console.warn('Atualização do app:',error.message);
+      reportUpdate('error');
+      return;
+    }
+  }
+  updater.disableWebInstaller = true;
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.on('checking-for-update',() => reportUpdate('checking'));
