@@ -1421,13 +1421,26 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const processModule = require('./video-process');
     const runTool = processModule.runTool;
     const invocationSizes = [];
+    const subtitleTools = require('./subtitle-tools');
+    const prepareModel = subtitleTools.prepareModel;
+    const requested = [];
+    subtitleTools.prepareModel = async (dir,id) => {
+      requested.push(id);
+      return path.join(tools,'models','ggml-large-v3.bin');
+    };
     process.env.CORTES_CLIPSAI_PYTHON = process.execPath;
     processModule.runTool = async (toolsDir,exe,args,...rest) => {
+      if (args.includes('-oj') && args.includes('-of')) {
+        const base = args[args.indexOf('-of')+1];
+        const segments = requested.length === 2 ? [] : [{start:.1,end:1,text:'Alinhada'}];
+        await fs.writeFile(path.resolve(rest[3] || process.cwd(),base+'.json'),JSON.stringify({segments}));
+        return;
+      }
       if (exe !== process.execPath || !args.includes('--jobs')) return runTool(toolsDir,exe,args,...rest);
       const jobs = JSON.parse(await fs.readFile(args[args.indexOf('--jobs')+1],'utf8'));
       invocationSizes.push(jobs.length);
       for (const [index,job] of jobs.entries()) {
-        assert.equal(job.recognize,true);
+        assert.equal(JSON.parse(await fs.readFile(job.segments,'utf8')).length,jobs.length > 1 && index === 0 ? 0 : 1);
         assert.ok((await fs.stat(job.input)).size > 0);
         const words = jobs.length > 1 && index === 0 ? [] : [{start:.2,end:.9,text:'Alinhada'}];
         await fs.writeFile(job.output,JSON.stringify({device:'CPU',words}));
@@ -1443,6 +1456,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       assert.equal((await api('/api/projects/export',{id:alignmentId,clips:raw})).status,200);
       const {result} = await state('done');
       assert.deepEqual(invocationSizes,[1,2]);
+      assert.deepEqual(requested,['large-v3','large-v3','large-v3']);
       assert.deepEqual(result.clips.map(clip => clip.proposalId),[0,1,2]);
       assert.ok(result.clips.every(clip => clip.captionEngine === 'WhisperX'));
       for (const clip of result.clips) {
@@ -1451,6 +1465,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         else assert.match(text,/00:00:00,200 --> 00:00:00,900[\r\n]+Alinhada/);
       }
     } finally {
+      subtitleTools.prepareModel = prepareModel;
       processModule.runTool = runTool;
       if (oldPython === undefined) delete process.env.CORTES_CLIPSAI_PYTHON;
       else process.env.CORTES_CLIPSAI_PYTHON = oldPython;

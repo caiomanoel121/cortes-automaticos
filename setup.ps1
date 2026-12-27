@@ -100,23 +100,6 @@ try {
         New-Item -ItemType Directory -Path $whisper -Force | Out-Null
         Get-ChildItem -LiteralPath $cli.Directory.FullName -File | Copy-Item -Destination $whisper -Force
     }
-    $models = Join-Path $tools 'models'
-    $model = Join-Path $models 'ggml-base.bin'
-    if (-not (Test-Path -LiteralPath $model -PathType Leaf) -or (Get-Item -LiteralPath $model).Length -ne 147951465) {
-        $file = Join-Path $staging 'ggml-base.bin'
-        $digest = '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe'
-        $bundled = Join-Path $InstallRoot 'tools\models\ggml-base.bin'
-        if ((Test-Path -LiteralPath $bundled -PathType Leaf) -and
-            (Get-FileHash -LiteralPath $bundled -Algorithm SHA256).Hash -eq $digest) {
-            Write-Output 'Preparando o modelo de transcrição incluído no instalador…'
-            Copy-Item -LiteralPath $bundled -Destination $file
-        } else {
-            Write-Output 'Baixando o modelo de transcrição…'
-            Save-CheckedFile 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin' $file $digest
-        }
-        New-Item -ItemType Directory -Path $models -Force | Out-Null
-        Move-Item -LiteralPath $file -Destination $model -Force
-    }
     Write-Output 'Componentes prontos.'
 } finally {
     $resolved = Get-Item -LiteralPath $staging

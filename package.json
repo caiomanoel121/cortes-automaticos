@@ -86,11 +86,7 @@
           "*.py"
         ]
       },
-      {
-        "from": "tools/models/ggml-base.bin",
-        "to": "tools/models/ggml-base.bin"
-      },
-      {
+        {
         "from": "setup.ps1",
         "to": "setup.ps1"
       },

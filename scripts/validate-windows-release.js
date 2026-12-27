@@ -23,7 +23,7 @@ assert.equal(manifest.path,name);
 assert.ok(entry,'Instalador ausente no manifesto.');
 assert.equal(entry.size,stat.size);
 assert.ok(fs.statSync(setup+'.blockmap').size > 0,'Blockmap vazio.');
-assert.equal(fs.statSync(path.join(resources,'tools','models','ggml-base.bin')).size,147951465);
+assert.ok(fs.existsSync(path.join(resources,'tools','clipsai_transcribe.py')));
 
 const hash = createHash('sha512');
 fs.createReadStream(setup).on('error',error => {throw error;})
@@ -32,6 +32,6 @@ fs.createReadStream(setup).on('error',error => {throw error;})
     const checksum = hash.digest('base64');
     assert.equal(entry.sha512,checksum);
     assert.equal(manifest.sha512,checksum);
-    console.log('Instalador, manifesto, modelo incluído e configuração de atualização conferidos para '+version+'.');
+    console.log('Instalador, manifesto, alinhador e configuração de atualização conferidos para '+version+'.');
   });
 

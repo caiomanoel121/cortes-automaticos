@@ -16,3 +16,6 @@
 #app-shell.simple-mode .simple-toggle { display:flex; justify-content:space-between; margin:16px 0 0; }
 #app-shell.simple-mode .simple-toggle input { width:20px; height:20px; }
 #app-shell.simple-mode .simple-request { box-sizing:border-box; width:100%; margin-top:16px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--input); color:var(--ink); font:inherit; }
+
+.cut-extras { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); }
+.cut-extras summary { cursor:pointer; font-weight:600; }

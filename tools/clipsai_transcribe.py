@@ -65,7 +65,6 @@ def aligned_words(result):
 class Aligner:
     def __init__(self, prefer_gpu, threads):
         self.models = {}
-        self.recognizers = {}
         self.threads = threads
         self.devices = [('cpu', 'CPU')]
         if prefer_gpu:
@@ -88,38 +87,11 @@ class Aligner:
                     self.devices.remove((device, label))
                     self.models.pop(device, None)
 
-    def recognize(self, audio):
-        from whisperx import load_model
-
-        # CTranslate2 uses CUDA or CPU. The separate aligner can also use other PyTorch devices.
-        choices = [device for device, _ in self.devices if device in ('cpu', 'cuda')]
-        for device in choices:
-            try:
-                if device not in self.recognizers:
-                    self.recognizers[device] = load_model(
-                        'small', device, compute_type='float16' if device == 'cuda' else 'int8',
-                        language='pt', vad_method='silero', threads=self.threads,
-                        asr_options={'repetition_penalty': 1.14, 'no_repeat_ngram_size': 7})
-                return self.recognizers[device].transcribe(audio, batch_size=4, language='pt')['segments']
-            except (RuntimeError, NotImplementedError, ValueError) as error:
-                if device == 'cpu':
-                    raise
-                print(f'WhisperX: reconhecimento na GPU indisponível. {error}', file=sys.stderr)
-                self.recognizers.pop(device, None)
-                self.devices = [(key, label) for key, label in self.devices if key != device]
-                torch.cuda.empty_cache()
-
     def align_file(self, job):
         audio = read_audio(job['input'])
         method = 'alignment'
-        if job.get('recognize'):
-            if audio.size and numpy.max(numpy.abs(audio)) >= 0.0005:
-                words, device, method = self.recognize_and_align(audio, job)
-            else:
-                words, device, method = [], 'CPU', 'silence'
-        else:
-            with open(job['segments'], encoding='utf-8') as source:
-                words, device = self.timed(clean_segments(json.load(source)), audio)
+        with open(job['segments'], encoding='utf-8') as source:
+            words, device = self.timed(clean_segments(json.load(source)), audio)
         with open(job['output'], 'w', encoding='utf-8') as output:
             json.dump({'words': words, 'device': device, 'method': method}, output, ensure_ascii=False)
 
@@ -129,31 +101,6 @@ class Aligner:
         result, device = self.align_audio(segments, audio)
         return aligned_words(result), device
 
-    def recognize_and_align(self, audio, job):
-        original = clean_segments(self.recognize(audio))
-        with open(job['segments'], encoding='utf-8') as source:
-            reference = clean_segments(json.load(source))
-        reference_words = tokens(' '.join(part['text'] for part in reference))
-        recognized = []
-        for segment in original:
-            loop = loop_phrase(segment['text'])
-            if not loop:
-                recognized.append(segment)
-                continue
-            repeated = loop * 4
-            local = tokens(' '.join(part['text'] for part in reference
-                                    if part['start'] < segment['end'] and part['end'] > segment['start']))
-            if any(local[i:i + len(repeated)] == repeated for i in range(len(local) - len(repeated) + 1)):
-                recognized.append(segment)
-        recovered = len(recognized) < len(original)
-        sparse = speech_words(recognized) < 0.55 * len(reference_words)
-        if job.get('referenceQuality') and len(reference_words) >= 10 and (recovered or sparse):
-            alternative = [segment for segment in reference if not loop_phrase(segment['text'])]
-            words, device = self.timed(alternative, audio)
-            if len(words) >= max(5, 0.55 * speech_words(alternative)):
-                return words, device, 'source-transcript'
-        words, device = self.timed(recognized, audio)
-        return words, device, 'whisperx-cleaned' if recovered else 'whisperx'
 
 
 def main():

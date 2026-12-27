@@ -8,12 +8,13 @@ const { setTimeout: delay } = require('node:timers/promises');
 const MODEL_BASE = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/';
 const GROQ_CAPTIONS = 'groq-large-v3';
 const DEEPGRAM_CAPTIONS = 'deepgram-nova-3';
-const MODEL_RATE = 8 * 1024 * 1024;
+const MODEL_RATE = 32 * 1024 * 1024;
 const models = new Map([
-  ['small', { label: 'Whisper Small', file: 'ggml-small-q5_1.bin', limit: 200_000_000, hash: 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb' }],
-  ['medium', { label: 'Whisper Medium', file: 'ggml-medium-q5_0.bin', limit: 560_000_000, hash: '19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f' }],
-  ['turbo', { label: 'Whisper Large-v3 Turbo', file: 'ggml-large-v3-turbo-q5_0.bin', limit: 590_000_000, hash: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2', base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/98aa99a/' }],
-  ['parakeet', { label: 'Parakeet v3', file: 'ggml-parakeet-tdt-0.6b-v3-q8_0.bin', limit: 680_000_000, hash: '4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e', base:'https://huggingface.co/ggml-org/parakeet-GGUF/resolve/1a5397e/' }],
+  ['large-v3', {
+    label: 'Whisper Large-v3 completo', file: 'ggml-large-v3.bin', limit: 3095033483,
+    hash: '64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2',
+    base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/'
+  }],
   [GROQ_CAPTIONS, { label:'Groq · Whisper Large-v3' }],
   [DEEPGRAM_CAPTIONS, { label:'Deepgram · Nova-3' }],
 ]);
@@ -41,7 +42,7 @@ async function prepareModel(dir, modelId, signal, update) {
   }
 
   const temp = file + '.' + crypto.randomUUID() + '.part';
-  const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
+  const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(modelId === "large-v3" ? 3600000 : 180000)]);
   try {
     update('Baixando ' + model.label + '…', 0);
     const response = await fetch((model.base || MODEL_BASE) + model.file, { signal: downloadSignal });
@@ -144,7 +145,7 @@ function repairWordTiming(words, reference) {
     return parts.map(key => ({key,index,...word}));
   });
   const a = keys(words), b = keys(reference);
-  const windows = [];
+
   const adjusted = words.map(word=>({...word}));
   for (let i=0;i<a.length-1;i++) {
     const matches = [];
@@ -179,36 +180,17 @@ function repairWordTiming(words, reference) {
       }
       continue;
     }
-    const start = Math.min(a[i].start,b[j].start)-.7;
-    let end = Math.max(a[i+count-1].end,b[j+count-1].end)+.1;
-    // Finish the utterance at a shared pause instead of splicing mid-sentence.
-    for (const word of reference) {
-      if (word.start > end+.65 || word.start > start+22) break;
-      end = Math.max(end,word.end);
+    // Only adjust matching words. Never insert text from another recognizer.
+    for (let k=0;k<count;k++) {
+      const index = a[i+k].index;
+      if (token(words[index].text) !== b[j+k].key) continue;
+      adjusted[index].start = b[j+k].start;
+      adjusted[index].end = b[j+k].end;
     }
-    for (const word of words) {
-      if (word.start < end && word.end > end) end = word.end;
-    }
-    if (shift > 2) {
-      // Resume WhisperX at the next phrase recognized by both decoders.
-      const anchor = b.find((word,k)=>word.start >= end && word.start < end+6 &&
-        a.some((original,n)=>Math.abs(original.start-word.start)<.25 &&
-          original.key===word.key && a[n+1] && a[n+1].key===b[k+1]?.key));
-      if (anchor) {
-        end = anchor.end;
-        for (const word of reference) {
-          if (word.start > end+.45 || word.start > anchor.start+5) break;
-          end = Math.max(end,word.end);
-        }
-      }
-    }
-    windows.push({start,end});
   }
-  if (!windows.length && adjusted.every((w,i)=>w.start===words[i].start)) return words;
-  const inside = word => windows.some(({start,end}) => word.start >= start && word.start < end);
-  const result = [...adjusted.filter(word=>!inside(word)),...reference.filter(inside)].sort((x,y)=>x.start-y.start);
-  return result.map((word,i)=>({...word,end:Math.min(Math.max(word.end,word.start+.04),result[i+1]?.start ?? Infinity)}))
-    .filter(word=>word.end>word.start);
+  // Reject shifts that would reorder or erase speech.
+  if (adjusted.some((word,i)=>word.start>=word.end || (i && word.start<=adjusted[i-1].start))) return words;
+  return adjusted.map((word,i)=>({...word,end:Math.min(word.end,adjusted[i+1]?.start ?? Infinity)}));
 }
 
 

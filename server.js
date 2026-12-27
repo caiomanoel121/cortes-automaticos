@@ -6,7 +6,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, repairWordTiming, groupCaptionWords } = require('./subtitle-tools');
+const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords } = require('./subtitle-tools');
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue} = require('./project-queue');
@@ -350,7 +350,6 @@ function whisperPath() {
   ];
   return candidates.find(fs.existsSync) || 'whisper-cli';
 }
-function modelPath() { return path.join(TOOLS, 'models', 'ggml-base.bin'); }
 function json(res, code, value) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
@@ -379,8 +378,7 @@ async function probeWhisperVulkan(folder) {
   if (!fs.existsSync(executable) || !fs.existsSync(path.join(folder, 'ggml-vulkan.dll'))) {
     throw new Error('O pacote Vulkan está incompleto. Reinstale a versão atualizada do Cortes Automáticos.');
   }
-  const model = modelPath();
-  if (!fs.existsSync(model)) throw new Error('O modelo Whisper base está ausente. Reinstale o aplicativo.');
+  const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',new AbortController().signal,()=>{});
   const temp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cortes-vulkan-probe-'));
   const probe = { controller: new AbortController() };
   const timeout = setTimeout(() => {
@@ -1748,7 +1746,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         await runVideo(tool('ffmpeg'), ['-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio]);
       }
       const selectedModel = enhancements.transcriptionModel;
-      const modelId = captionModels.has(selectedModel) ? selectedModel : 'small';
+      const modelId = captionModels.has(selectedModel) ? selectedModel : 'large-v3';
       const modelLabel = captionModels.get(modelId).label;
       const threads = processingThreads();
       update('transcribe', 'Preparando ' + modelLabel + '…', 59);
@@ -1955,7 +1953,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
     }
     record.diagnostics.exportPreparation = (record.diagnostics.exportPreparation || 0) + Math.round(performance.now()-preparedAt);
-    const whisperXAuto = input.whisperX === true;
+    const whisperXAuto = input.whisperX === true || Boolean(whisperXExecutable() && input.burnSubtitles);
     const selectedTiming = (whisperXAuto || (enhancements.preciseCaptions && enhancements.preciseScope === 'selected' &&
       !cloudCaptionProvider(enhancements.transcriptionModel))) && whisperXExecutable();
     const captionFallback = whisperXAuto && !selectedTiming ? 'WhisperX indisponível. Foram usadas as legendas da transcrição.' : undefined;
@@ -2530,7 +2528,20 @@ function projectDiagnostic(record,phase) {
   ].filter(Boolean).join('\n');
 }
 
+function repeatedVoiceTranscript(cues) {
+  const lines = cues.map(cue=>cue.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()).filter(Boolean);
+  if (lines.length > 1 && new Set(lines).size === 1) return true;
+  const words = lines.join(' ').split(' ');
+  for (let width=1;width<=4;width++) {
+    const tail = words.slice(-width).join(' ');
+    if (words.length >= width*3 && words.slice(-width*3).join(' ') === [tail,tail,tail].join(' ')) return true;
+  }
+  return filterRecognitionLoops(cues).discarded.length > 0;
+}
+
 async function compareDraftCaptions(res,project,clip,bounds,modelId) {
+  const isolate = modelId === 'large-voice';
+  if (isolate) modelId = 'large-v3';
   if (subtitleJob || waveformTask || adjustmentJob) return json(res,409,{error:'Aguarde o trabalho em andamento.'});
   const modelChoice = captionModels.get(modelId), cloud = cloudCaptionProvider(modelId);
   if (!modelChoice) return json(res,400,{error:'Escolha um modelo de legenda.'});
@@ -2552,6 +2563,15 @@ async function compareDraftCaptions(res,project,clip,bounds,modelId) {
     const started = performance.now();
     await run(tool('ffmpeg'),['-v','error','-y','-ss',String(Math.max(0,bounds.start-media.start)),'-i',media.file,
       '-t',String(bounds.end-bounds.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',audio],null,null,task);
+    let speech = audio;
+    if (isolate) {
+      const python = whisperXExecutable();
+      if (!python) throw new Error('Para isolar a voz, instale o ambiente WhisperX em Configurações.');
+      update('Separando a voz com Demucs…');
+      speech = path.join(scratch,'voz.wav');
+      await run(python,['-B',path.join(TOOLS,'voice_track.py'),audio,speech],null,null,task);
+      signal.throwIfAborted();
+    }
     update('Transcrevendo o corte com ' + modelChoice.label + '…');
     let cues;
     if (cloud) {
@@ -2559,7 +2579,7 @@ async function compareDraftCaptions(res,project,clip,bounds,modelId) {
     } else if (modelId === 'parakeet') {
       cues = (await transcribeParakeet(model,audio,threads,task,p => {task.percent=p;})).phrases;
     } else {
-      await transcribeWithOptionalGpu(model,audio,base,['-l','pt','-t',String(threads),'-oj'],null,task,videoEnhancementOptions());
+      await transcribeWithOptionalGpu(model,speech,base,['-l','pt','-t',String(threads),'-oj'],null,task,videoEnhancementOptions());
       cues = segmentArray(JSON.parse(fs.readFileSync(base+'.json','utf8')));
     }
     signal.throwIfAborted();
@@ -2569,9 +2589,12 @@ async function compareDraftCaptions(res,project,clip,bounds,modelId) {
       const start = bounds.start+cue.start, end = Math.min(bounds.end,bounds.start+cue.end);
       return end > start ? [{start,end,text:cue.text}] : [];
     })};
+    if (isolate && repeatedVoiceTranscript(candidate.cues)) {
+      throw new Error('A voz isolada gerou repetições. Mantivemos a legenda atual.');
+    }
     project.captionCandidate = {token,clipId:clip.id,candidate};
     const text = formatSrt(candidate.cues.map(cue => ({...cue,start:cue.start-bounds.start,end:cue.end-bounds.start})));
-    return json(res,200,{token,text,model:modelChoice.label,seconds:(performance.now()-started)/1000});
+    return json(res,200,{token,text,model:isolate ? "Whisper Large-v3 · voz isolada" : modelChoice.label,seconds:(performance.now()-started)/1000});
   } catch(error) {
     if (!res.destroyed) return json(res,signal.aborted ? 409 : 502,{error:error.message});
   } finally {
@@ -2623,9 +2646,17 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
     const files = {input:prefix+'.wav',segments:prefix+'.segments.json',output:prefix+'.words.json'};
     await run(tool('ffmpeg'),['-v','error','-y','-ss',String(Math.max(0,clip.start-media.start)),'-i',media.file,
       '-t',String(clip.end-clip.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',files.input],null,null,task);
-    fs.writeFileSync(files.segments,JSON.stringify(speech),'utf8');
-    const referenceQuality = ['turbo','medium','parakeet'].includes(record.input.enhancements?.transcriptionModel);
-    jobs.push({clip,files:{...files,recognize,referenceQuality}});
+    let segments = speech;
+    if (recognize) {
+      const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',signal,
+        message => { task.message = message; });
+      const output = prefix+'.large';
+      await transcribeWithOptionalGpu(model,files.input,output,['-l','pt','-t',String(processingThreads()),'-oj'],
+        null,task,videoEnhancementOptions());
+      segments = segmentArray(JSON.parse(fs.readFileSync(output+'.json','utf8')));
+    }
+    fs.writeFileSync(files.segments,JSON.stringify(segments),'utf8');
+    jobs.push({clip,files,silent:recognize && !segments.length});
   }
   const aligned = new Map();
   if (!jobs.length) return aligned;
@@ -2638,23 +2669,12 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
     signal.throwIfAborted();
     console.warn('WhisperX por corte:',error.message);
   }
-  for (const {clip,files} of jobs) {
+  for (const {clip,files,silent} of jobs) {
     try {
       const parsed = JSON.parse(fs.readFileSync(files.output,'utf8'));
-      const verifier = path.join(DATA,'caption-models',captionModels.get('parakeet').file);
-      if (recognize && clip.end-clip.start <= 90 && fs.existsSync(verifier) &&
-          parsed.words?.some(word=>word.end-word.start>1.3)) {
-        try {
-          const second = await transcribeParakeet(verifier,files.input,processingThreads(),task,()=>{});
-          parsed.words = repairWordTiming(parsed.words,second.words);
-        } catch (error) {
-          signal.throwIfAborted();
-          console.warn('Conferência de sincronização:',error.message);
-        }
-      }
       const words = segmentArray({segments:parsed.words}).map(word => ({...word,start:word.start+clip.start,
         end:Math.min(clip.end,word.end+clip.start)})).filter(word => word.end > word.start);
-      if (words.length || recognize && Array.isArray(parsed.words) && parsed.words.length === 0) {
+      if (words.length || silent) {
         const cues = record.input.enhancements.wordCaptions
           ? subtitleCues(words,clip,null,true,true).map(cue => ({...cue,start:cue.start+clip.start,end:cue.end+clip.start}))
           : groupCaptionWords(words);
@@ -3959,7 +3979,7 @@ const server = http.createServer(async (req,res) => {
   if (url.pathname.startsWith('/api/projects/')) return handleProjects(req,res,url.pathname.slice('/api/projects/'.length),url.searchParams);
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const available = ['yt-dlp','ffmpeg'].map(n => ({ name:n, ok: fs.existsSync(path.join(TOOLS, n + '.exe')) })).every(x => x.ok)
-      && fs.existsSync(whisperPath()) && fs.existsSync(modelPath());
+      && fs.existsSync(whisperPath());
     if (job?.phase === 'ai_setup') {
       job.message = ollamaSetup.message || 'Preparando a IA local…';
       job.percent = ollamaSetup.percent || 0;

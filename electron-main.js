@@ -5,7 +5,6 @@ const { execFile, spawn } = require('node:child_process');
 const { app, BrowserWindow, clipboard, dialog, shell, ipcMain, safeStorage } = require('electron');
 const {profileName} = require('./review-preferences');
 const {writeAtomicJson} = require('./project-store');
-const {models: captionModels} = require('./subtitle-tools');
 const { createYoutubeBrowserSession } = require('./youtube-browser');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -270,7 +269,7 @@ function defaultStorageSettings() {
     videosDir: path.join(app.getPath('videos'), 'Cortes Automáticos'),
     trashOriginal: false,
     aiPerformance: { profile: 'balanced', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
-    videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: false, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'auto', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
+    videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: false, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
   };
 }
 function readStorageSettings() {
@@ -279,6 +278,8 @@ function readStorageSettings() {
   try { saved = JSON.parse(fs.readFileSync(storageSettingsFile, 'utf8')); } catch {}
   const defaults = defaultStorageSettings();
   storageSettings = { ...defaults, ...saved, trashOriginal:saved.trashOriginal === true, aiPerformance: { ...defaults.aiPerformance, ...(saved.aiPerformance || {}) }, videoEnhancements: { ...defaults.videoEnhancements, ...(saved.videoEnhancements || {}) } };
+  storageSettings.videoEnhancements.transcriptionModel = 'large-v3';
+  storageSettings.videoEnhancements.preciseCaptions = false;
   if (saved.videoEnhancements?.speakerReframe === true && !saved.videoEnhancements.speakerEngine) {
     storageSettings.videoEnhancements.speakerEngine = 'clipsai';
   }
@@ -427,7 +428,7 @@ ipcMain.handle('video-enhancements:save', (_event, value) => {
     throw new Error('Selecione a pasta que contém whisper-cli.exe e ggml-vulkan.dll.');
   }
   const saved = readStorageSettings();
-  saved.videoEnhancements = { ...saved.videoEnhancements, learnFromCuts:value?.learnFromCuts === true,semanticMemory:value?.semanticMemory === true,useTrainedRanker:value?.useTrainedRanker !== false,memoryProfile:profileName(value?.memoryProfile), diverse:value?.diverse === true, whisperVulkan:value?.whisperVulkan === true,vulkanDir, sceneSnap: value?.sceneSnap === true, trimPauses: value?.trimPauses === true, wordCaptions: value?.wordCaptions === true,recognitionCleanup:value?.recognitionCleanup !== false, preciseCaptions:value?.preciseCaptions===true,preciseScope:value?.preciseScope === 'full' ? 'full' : 'selected',downloadResolution:[720,1080,1440].includes(Number(value?.downloadResolution)) ? Number(value.downloadResolution) : 0, transcriptionModel:captionModels.has(value?.transcriptionModel) ? value.transcriptionModel : 'auto', framing, speakerReframe:value?.speakerReframe===true, speakerEngine:value?.speakerEngine==='clipsai'?'clipsai':'talknet', pythonPath, advancedAiDir:path.resolve(advancedAiDir), autoPython:value?.autoPython!==false };
+  saved.videoEnhancements = { ...saved.videoEnhancements, learnFromCuts:value?.learnFromCuts === true,semanticMemory:value?.semanticMemory === true,useTrainedRanker:value?.useTrainedRanker !== false,memoryProfile:profileName(value?.memoryProfile), diverse:value?.diverse === true, whisperVulkan:value?.whisperVulkan === true,vulkanDir, sceneSnap: value?.sceneSnap === true, trimPauses: value?.trimPauses === true, wordCaptions: value?.wordCaptions === true,recognitionCleanup:value?.recognitionCleanup !== false, preciseCaptions:value?.preciseCaptions===true,preciseScope:value?.preciseScope === 'full' ? 'full' : 'selected',downloadResolution:[720,1080,1440].includes(Number(value?.downloadResolution)) ? Number(value.downloadResolution) : 0, transcriptionModel:'large-v3', framing, speakerReframe:value?.speakerReframe===true, speakerEngine:value?.speakerEngine==='clipsai'?'clipsai':'talknet', pythonPath, advancedAiDir:path.resolve(advancedAiDir), autoPython:value?.autoPython!==false };
   fs.writeFileSync(storageSettingsFile, JSON.stringify(saved, null, 2), 'utf8');
   storageSettings = saved;
   process.env.CORTES_VIDEO_ENHANCEMENTS = JSON.stringify(saved.videoEnhancements);
@@ -536,8 +537,7 @@ async function appToolsDirectory() {
   const supplied = path.join(process.resourcesPath,'tools');
   if (fs.existsSync(path.join(supplied,'ffmpeg.exe'))) return supplied;
   const directory = path.join(app.getPath('userData'),'componentes');
-  const model = fs.statSync(path.join(directory,'models','ggml-base.bin'),{throwIfNoEntry:false});
-  const ready = model?.size === 147951465 &&
+  const ready =
     ['ffmpeg.exe','ffprobe.exe','ffplay.exe','yt-dlp.exe','node.exe'].every(file => fs.existsSync(path.join(directory,file))) &&
     ['whisper/whisper-cli.exe','whisper/Release/whisper-cli.exe'].some(file => fs.existsSync(path.join(directory,file)));
   if (!ready) {
@@ -615,6 +615,8 @@ function startAppUpdates() {
       return;
     }
   }
+  // The Windows app can outlive the console that started it.
+  updater.logger = null;
   updater.disableWebInstaller = true;
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
@@ -699,3 +701,4 @@ app.on('before-quit', event => {
   }
   if (localServer?.listening) localServer.close();
 });
+

@@ -153,7 +153,7 @@
               <select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select>
               <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar automaticamente depois de gerar</span></label>
               <label class="subtitle-option"><input id="burn-on-export" type="checkbox" checked><span>Gravar as legendas no vídeo</span></label>
-              <label class="subtitle-option"><input id="whisperx-auto" type="checkbox" checked><span>Gerar legendas com WhisperX nos cortes escolhidos</span></label>
+              <input hidden type="checkbox" id="whisperx-auto">
               <label class="subtitle-option"><input id="create-trash-original" data-trash-original type="checkbox" disabled><span>Mover o vídeo baixado para a Lixeira após a revisão</span></label>
                 </div>
               </details>
@@ -346,7 +346,7 @@
               <summary>Corrigir legendas antes de exportar</summary>
               <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
                 <p id="draft-caption-status" role="status"></p>
-                <label class="draft-caption-burn"><input type="checkbox" id="draft-whisperx"> Usar WhisperX ao exportar os cortes escolhidos</label>
+                <input hidden type="checkbox" id="draft-whisperx">
                 <small id="draft-whisperx-status" role="status"></small>
                 <label for="draft-caption-style">Estilo da legenda</label>
                 <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa por palavra</option><option value="box">Branca com fundo escuro</option></select>
@@ -358,17 +358,12 @@
                 </div>
                 <small id="draft-caption-learning-status" role="status">A IA aprende trocas de palavras para futuras legendas do mesmo perfil.</small>
                 <details class="review-subtitles" id="draft-caption-compare-panel">
-                  <summary>Comparar com outro modelo</summary>
+                  <summary>Comparar com uma nova transcrição</summary>
                   <div class="subtitle-editor">
-                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Gerar legenda deste corte com WhisperX</button></div>
-                    <label for="draft-compare-model">Modelo para refazer o corte</label>
-                    <select id="draft-compare-model">
-                      <option value="small">Whisper Small</option><option value="medium">Whisper Medium</option>
-                      <option value="turbo">Whisper Large-v3 Turbo</option><option value="parakeet">Parakeet v3</option>
-                      <option value="groq-large-v3">Groq · Whisper Large-v3</option>
-                      <option value="deepgram-nova-3">Deepgram · Nova-3</option>
-                    </select>
-                    <small>As opções online enviam o áudio deste corte à API escolhida.</small>
+                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Alinhar a fala com WhisperX</button></div>
+                    <strong>WhisperX · Large-v3 completo</strong>
+                    <select hidden id="draft-compare-model"><option value="large-v3">WhisperX · Large-v3</option></select>
+                    
                     <div class="bounds-actions">
                       <button id="draft-compare-captions" type="button" class="secondary">Gerar comparação</button>
                       <button id="draft-cancel-captions" type="button" class="secondary" hidden>Cancelar</button>
@@ -584,12 +579,12 @@
                 <summary>Revisar legendas</summary>
                 <div class="subtitle-editor">
                   <div class="subtitle-editor-options">
-                    <label for="caption-model">Modelo em português</label>
+                    <strong>WhisperX · Large-v3 completo</strong>
                     <div class="subtitle-model-row">
-                      <select id="caption-model"><option value="small">Whisper Small</option><option value="medium">Whisper Medium · mais pesado</option><option value="turbo">Whisper Large-v3 Turbo · opcional</option><option value="parakeet">Parakeet v3 · CPU</option><option value="groq-large-v3">Whisper Large-v3 · API Groq</option><option value="deepgram-nova-3">Nova-3 · API Deepgram</option></select>
+                      <select hidden id="caption-model"><option value="large-v3">WhisperX · Large-v3</option></select>
                       <button type="button" id="retranscribe-cut" class="ai-action">Refazer legenda do corte</button>
                     </div>
-                    <small>Os modelos locais rodam no PC. Groq e Deepgram enviam o áudio do corte ao serviço escolhido.</small>
+                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). Instale o WhisperX para alinhar as palavras automaticamente na exportação.</small>
                   </div>
                   <details id="cue-editor" class="review-subtitles">
                     <summary>Editar por frase</summary>
@@ -708,18 +703,10 @@
           </div><div class="retention-note"><span>↗</span><div><b>Usa a faixa “Mais reproduzidos” do YouTube</b><small>Quando disponível no vídeo público, os picos ajudam a priorizar os cortes. Sem essa faixa, a IA continua analisando normalmente.</small></div></div></section>
             <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2><details class="video-enhancements" open><summary>Qualidade e enquadramento</summary>
               <div class="subtitle-editor-options">
-                <label for="transcription-model">Modelo para novos vídeos</label>
-                <select id="transcription-model">
-                  <option value="auto">Automático · Whisper Small</option>
-                  <option value="small">Whisper Small · português</option>
-                  <option value="medium">Whisper Medium · português</option>
-                  <option value="turbo">Whisper Large-v3 Turbo · português</option>
-                  <option value="parakeet">Parakeet v3 · CPU</option>
-                  <option value="groq-large-v3">Whisper Large-v3 · API Groq</option>
-                  <option value="deepgram-nova-3">Nova-3 · API Deepgram</option>
-                </select>
+                <strong>WhisperX · Large-v3 completo</strong>
+                <select hidden id="transcription-model"><option value="large-v3">WhisperX · Large-v3</option></select>
                 <small>Os modelos locais são baixados no primeiro uso. As opções online enviam o áudio ao provedor selecionado.</small>
-                <details id="groq-captions-settings" class="storage-settings">
+                <details hidden id="groq-captions-settings" class="storage-settings">
                   <summary>Configurar chave da Groq para legendas</summary>
                   <label for="groq-captions-key">Chave da API de transcrição</label>
                   <div class="token-row">
@@ -730,7 +717,7 @@
                   <small id="groq-captions-status" role="status"></small>
                   <p class="ai-detail"><a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave na Groq</a></p>
                 </details>
-                <details id="deepgram-captions-settings" class="storage-settings">
+                <details hidden id="deepgram-captions-settings" class="storage-settings">
                   <summary>Configurar chave da Deepgram para legendas</summary>
                   <label for="deepgram-captions-key">Chave da API de transcrição</label>
                   <div class="token-row">
@@ -741,7 +728,7 @@
                   <small id="deepgram-captions-status" role="status"></small>
                   <p class="ai-detail"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Abrir Deepgram</a></p>
                 </details>
-              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label><input id="word-captions" type="checkbox"><span><b>Legendas palavra a palavra</b><small>Cria linhas curtas de legenda; pode levar mais tempo na transcrição.</small></span></label><label><input id="precise-captions" type="checkbox"><span><b>Tempos precisos de cada palavra · avançado</b><small>Em modo local, usa o WhisperX e requer os componentes avançados. Nos modelos online, usa os tempos fornecidos pela API.</small></span></label><label>Quando alinhar com WhisperX <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
+              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label><input id="word-captions" type="checkbox"><span><b>Legendas palavra a palavra</b><small>Cria linhas curtas de legenda; pode levar mais tempo na transcrição.</small></span></label><input hidden type="checkbox" id="precise-captions"><label hidden>Quando alinhar com WhisperX <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
           <div class="clipsai-setup">
             <button type="button" id="enable-whisper-vulkan" class="ai-action">Ativar GPU Vulkan</button>
             <small>O app testa a GPU e salva a preferência automaticamente. Se o Vulkan falhar durante uma transcrição, o app usa a CPU.</small>

@@ -22,8 +22,8 @@
   panel.append(options, $('#youtube-session'), $('#video-queue'));
 
   document.body.classList.add('simple-mode');
-  $('#create-title').textContent = 'Novo pedido';
-  $('#create-title').nextElementSibling.textContent = 'Cole o link da live. A IA acha os melhores momentos e monta os cortes.';
+  $('#create-title').textContent = 'Criar cortes';
+  $('#create-title').nextElementSibling.textContent = 'Revise os cortes e as legendas antes de exportar.';
 
   const count = $('#clip-count');
   const saved = document.cookie.match(/(?:^|; )cortesCount=([^;]+)/)?.[1];
@@ -32,7 +32,7 @@
   const countLabel = document.querySelector('label[for="clip-count"]');
   if (countLabel) countLabel.textContent = 'Quantos cortes';
 
-  const state = {layout: 'full', corner: 'tl', captionStyle: 'clean', hook: false, cover: true, audioFirst: true, openEditor: true};
+  const state = {layout: 'full', corner: 'tl', captionStyle: 'clean', hook: false, cover: false, audioFirst: true, openEditor: true};
   const group = (label, key, items) => {
     const box = make('div', {className: 'choice-group'});
     const buttons = items.map(([value, text]) => {
@@ -52,34 +52,22 @@
   const corner = group('Onde a câmera aparece na live', 'corner', [['tl', '↖ Em cima'], ['tr', '↗ Em cima'], ['bl', '↙ Embaixo'], ['br', '↘ Embaixo']]);
   const layout = group('Layout', 'layout', [['split', 'Câmera em cima'], ['full', 'Tela cheia'], ['webcam', 'Só câmera']]);
   const caption = group('Legenda', 'captionStyle', [['clean', 'Branca'], ['bold', 'Destaque'], ['pink', 'Rosa por palavra'], ['gold', 'Amarela'], ['box', 'Com fundo']]);
-  const toggle = (text, key, onChange) => {
-    const label = make('label', {className: 'simple-toggle'});
-    const input = make('input', {type: 'checkbox', checked: state[key]});
-    input.onchange = () => { state[key] = input.checked; onChange?.(input.checked); };
-    label.append(make('span', {textContent: text}), input);
-    return label;
-  };
-  const request = make('textarea', {rows: 2, maxLength: 300, className: 'simple-request', placeholder: 'Algum pedido especial? (opcional)'});
-  $('.create-footer').before(
-    layout,
-    corner,
-    caption,
-    toggle('Modo rápido (ganchos no áudio primeiro)', 'audioFirst'),
-    toggle('Abrir no editor antes de exportar', 'openEditor', checked => { $('#auto-export').checked = !checked; }),
-    toggle('Gancho no topo', 'hook'),
-    toggle('Gerar capa de cada corte', 'cover'),
-    request
-  );
+  const auto = $('#auto-export');
+  auto.checked = false;
+  auto.closest('label').style.display = 'none';
+  const appearance = make('details',{className:'cut-extras'});
+  appearance.append(make('summary',{textContent:'Enquadramento e legenda'}),layout,corner,caption);
+  $('.create-footer').before(appearance);
   [corner, layout, caption].forEach(box => box.paint());
-  $('#auto-export').checked = !state.openEditor;
-  window.cortesSimple = {options: () => ({audioFirst: state.audioFirst, simple: {...state, request: request.value}})};
+
+  window.cortesSimple = {options: () => ({audioFirst: state.audioFirst, simple: {...state, request: ''}})};
   const dashboard = $('.workspace-nav [data-page="dashboard"]');
   dashboard.style.display = 'none';
   const performance = make('button', {type: 'button', className: 'secondary', textContent: 'Ver desempenho'});
   performance.onclick = () => window.cortesLayout.showPage('dashboard', {focus: true});
   panel.append(performance);
 
-  const more = make('button', {type: 'button', className: 'text-button', textContent: '⚙ Mais opções'});
+  const more = make('button', {type: 'button', className: 'text-button', textContent: 'Duração e quantidade'});
   more.onclick = () => window.cortesLayout.showPage('settings', {section: 'cuts', focus: true});
   $('.create-footer').after(more);
 
@@ -141,3 +129,4 @@
   };
   $('#rail-open-folder').after(supportBtn);
 })();
+

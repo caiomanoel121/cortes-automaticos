@@ -1336,6 +1336,7 @@ async function loadVideoEnhancements() {
     $('#precise-scope').value = videoEnhancements.preciseScope || 'selected';
     $('#download-resolution').value = videoEnhancements.downloadResolution || 0;
     $('#transcription-model').value = videoEnhancements.transcriptionModel || 'auto';
+    if (videoEnhancements.transcriptionModel === 'large-v3') $('#caption-model').value = 'large-v3';
     if (videoEnhancements.transcriptionModel === 'groq-large-v3') $('#groq-captions-settings').open = true;
     window.cortesSecure.groqCaptionsKeyStatus().then(paintGroqCaptionsKey).catch(error => {
       $('#groq-captions-status').textContent = error.message;
