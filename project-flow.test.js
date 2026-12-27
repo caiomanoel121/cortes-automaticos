@@ -211,6 +211,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   globalThis.fetch = async (url,options) => {
     if (String(url).endsWith('/api/tags') && mode === 'publication-offline') return Response.json({}, {status:503});
     if (String(url).endsWith('/api/tags')) return Response.json({models:['qwen3.5:4b',...(['two-pass','max-two-pass'].includes(mode) ? ['qwen4:35b-a3b-q4_K_M'] : []),...(modelPulled ? [embeddingModel] : [])].map(name => ({name}))});
+    if (String(url).endsWith('/api/show')) return Response.json({capabilities:mode === 'publication-vision' ? ['vision'] : []});
     if (String(url).endsWith('/api/generate')) {
       unloaded.push(JSON.parse(options.body));
       return Response.json({done:true});
@@ -242,6 +243,12 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.ok(String(url).endsWith('/api/chat'));
     requests++;
     const payload = JSON.parse(options.body);
+    if (mode === 'publication-vision') {
+      assert.equal(payload.messages[1].images.length,5);
+      assert.ok(payload.messages[1].images.every(image => image.length > 100));
+      const frames = ['combat','combat','death','movement','movement'].map((label,index) => ({label,index}));
+      return Response.json({message:{content:JSON.stringify({frames,title:'Vitória por 10 a 0'})}});
+    }
     if (mode === 'publication-invalid') return Response.json({message:{content:'[inválido'}});
     if (mode === 'publication-contrary') {
       return Response.json({message:{content:JSON.stringify({title:'Ganhamos a partida.',description:'Vitória confirmada.'})}});
@@ -1366,6 +1373,15 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         assert.equal(generated.title,variant === 'contrary' ? 'Trecho da live · 0:00' : '“Nós não ganhamos a partida.”');
         assert.match(generated.description,variant === 'valid' ? /terminou empatado/ : /não ganhamos a partida/);
       }
+      mode = 'publication-vision';
+      const visual = await api('/api/clip-publication-text',{projectId:publicationId,name:result.clips[0].name});
+      assert.equal(visual.status,200,visual.error);
+      assert.equal(visual.grounding,'visual');
+      assert.equal(visual.title,'Combate, eliminação e volta ao jogo');
+      assert.match(visual.description,/tela de eliminação/);
+      assert.equal(visual.frames.length,5);
+      assert.ok(visual.frames[0].at < visual.frames.at(-1).at);
+      assert.equal(store.read(publicationId).result.clips[0].publication.title,visual.title);
     } finally { mode = 'regular'; }
   });
 

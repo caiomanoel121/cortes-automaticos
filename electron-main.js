@@ -342,9 +342,11 @@ ipcMain.handle('storage:browse', async (_event, currentPath) => {
   });
   return result.canceled ? null : result.filePaths[0];
 });
-ipcMain.handle('storage:save', async (_event, value) => {
+ipcMain.handle('storage:save', async (event, value) => {
+  if (event.sender !== mainWindow?.webContents) throw new Error('Abra as configurações do Cortes Automáticos.');
   if (localServer?.isBusy?.()) throw new Error('Espere o processamento atual terminar antes de alterar as pastas.');
-  const next = {...readStorageSettings()};
+  const before = readStorageSettings();
+  const next = {...before};
   for (const key of ['ollamaInstallDir', 'aiModelsDir', 'videosDir']) {
     const candidate = String(value?.[key] || '').trim();
     if (!path.isAbsolute(candidate) || candidate.length > 500) throw new Error('Escolha uma pasta válida para cada local.');
@@ -352,18 +354,16 @@ ipcMain.handle('storage:save', async (_event, value) => {
   }
   fs.mkdirSync(next.aiModelsDir, { recursive: true });
   fs.mkdirSync(next.videosDir, { recursive: true });
-  fs.mkdirSync(path.dirname(storageSettingsFile), { recursive: true });
-  fs.writeFileSync(storageSettingsFile, JSON.stringify(next, null, 2), 'utf8');
+  writeAtomicJson(storageSettingsFile,next);
   storageSettings = next;
-  process.env.OLLAMA_MODELS = next.aiModelsDir;
-  process.env.OLLAMA_INSTALL_DIR = next.ollamaInstallDir;
-  process.env.CORTES_VIDEOS_DIR = next.videosDir;
-  if (process.platform === 'win32') {
-    try { await runFile('reg.exe', ['add', 'HKCU\\Environment', '/v', 'OLLAMA_MODELS', '/t', 'REG_SZ', '/d', next.aiModelsDir, '/f']); }
-    catch { throw new Error('As pastas foram salvas, mas o Windows não conseguiu registrar o local dos modelos. Reinicie o app e tente salvar novamente.'); }
-  }
   localServer?.setStoragePaths?.(next);
-  return { ...next, ollamaRestartRequired: true, videosDirChanged: true };
+  const ollamaRestartRequired = next.aiModelsDir !== before.aiModelsDir;
+  let modelsRegistered = true;
+  if (process.platform === 'win32') {
+    try { await runFile('reg.exe',['add','HKCU\\Environment','/v','OLLAMA_MODELS','/t','REG_SZ','/d',next.aiModelsDir,'/f']); }
+    catch { modelsRegistered = false; }
+  }
+  return {...next,ollamaRestartRequired,modelsRegistered,videosDirChanged:next.videosDir !== before.videosDir};
 });
 ipcMain.handle('ai-performance:get', () => readStorageSettings().aiPerformance);
 ipcMain.handle('video-enhancements:get', () => readStorageSettings().videoEnhancements);

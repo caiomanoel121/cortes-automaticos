@@ -135,5 +135,85 @@ function groupCaptionWords(words) {
   return phrases;
 }
 
-module.exports = { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
+// Compare local phrases, never isolated words that may recur elsewhere in the clip.
+function repairWordTiming(words, reference) {
+  const token = text => text.toLowerCase().normalize('NFD').replace(/[^\p{L}\d]/gu,'');
+  const keys = list => list.flatMap((word,index) => {
+    const parts = word.text.split('-').map(token).filter(Boolean);
+    if (parts.length === 2 && /^(me|te|se|nos)$/.test(parts[1])) parts.reverse();
+    return parts.map(key => ({key,index,...word}));
+  });
+  const a = keys(words), b = keys(reference);
+  const windows = [];
+  const adjusted = words.map(word=>({...word}));
+  for (let i=0;i<a.length-1;i++) {
+    const matches = [];
+    for (let j=0;j<b.length-1;j++) {
+      if (a[i].key !== b[j].key || Math.abs(a[i].start-b[j].start)>8) continue;
+      let count = 1;
+      while (a[i+count] && b[j+count] && a[i+count].key === b[j+count].key &&
+             b[j+count].start-b[j+count-1].end < .75) count++;
+      if (count >= 2) matches.push({count,j});
+    }
+    matches.sort((x,y)=>y.count-x.count);
+    const best = matches[0];
+    if (!best || matches[1]?.count === best.count) continue;
+    const {j,count} = best;
+    const shift = Math.abs(a[i].start-b[j].start);
+    const stretched = a[i].end-a[i].start > 1.3;
+    const resumed = count >= 3 && a[i+count+2] && b[j+count+2] &&
+      a[i+count+1].key === b[j+count+1].key && a[i+count+2].key === b[j+count+2].key &&
+      b[j+count+2].end-b[j].start < 4;
+    if (!stretched && (count < 3 || (shift > 2 && count < 4 && !resumed))) continue;
+    if (stretched && shift > .5 && b[j].start < a[i].end) {
+      adjusted[a[i].index].start = b[j].start;
+      continue;
+    }
+    if (shift < .35) continue;
+    if (shift < .85 && count >= 3) {
+      const offset = b[j].start-a[i].start;
+      for (let k=a[i].index;k<words.length && words[k].start-a[i].start<3;k++) {
+        if (k>a[i].index && words[k].start-words[k-1].end>.7) break;
+        adjusted[k].start = Math.max(0,words[k].start+offset);
+        adjusted[k].end = Math.min(words.at(-1).end,words[k].end+offset);
+      }
+      continue;
+    }
+    const start = Math.min(a[i].start,b[j].start)-.7;
+    let end = Math.max(a[i+count-1].end,b[j+count-1].end)+.1;
+    // Finish the utterance at a shared pause instead of splicing mid-sentence.
+    for (const word of reference) {
+      if (word.start > end+.65 || word.start > start+22) break;
+      end = Math.max(end,word.end);
+    }
+    for (const word of words) {
+      if (word.start < end && word.end > end) end = word.end;
+    }
+    if (shift > 2) {
+      // Resume WhisperX at the next phrase recognized by both decoders.
+      const anchor = b.find((word,k)=>word.start >= end && word.start < end+6 &&
+        a.some((original,n)=>Math.abs(original.start-word.start)<.25 &&
+          original.key===word.key && a[n+1] && a[n+1].key===b[k+1]?.key));
+      if (anchor) {
+        end = anchor.end;
+        for (const word of reference) {
+          if (word.start > end+.45 || word.start > anchor.start+5) break;
+          end = Math.max(end,word.end);
+        }
+      }
+    }
+    windows.push({start,end});
+  }
+  if (!windows.length && adjusted.every((w,i)=>w.start===words[i].start)) return words;
+  const inside = word => windows.some(({start,end}) => word.start >= start && word.start < end);
+  const result = [...adjusted.filter(word=>!inside(word)),...reference.filter(inside)].sort((x,y)=>x.start-y.start);
+  return result.map((word,i)=>({...word,end:Math.min(Math.max(word.end,word.start+.04),result[i+1]?.start ?? Infinity)}))
+    .filter(word=>word.end>word.start);
+}
+
+
+module.exports = { repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
+
+
+
 

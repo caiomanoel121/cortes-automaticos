@@ -466,10 +466,10 @@ async function refreshDraftSpeech() {
 function updateDraftCaptionPreview() {
   const at = draftTime();
   const clip = draftProject?.clips[draftIndex];
-  const text = previewCues.filter(cue => cue.start <= at && at < cue.end)
-    .map(cue => clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original)
-    .filter(Boolean).join('\n');
-  window.cortesEditor?.previewCaption(text);
+  const active = previewCues.filter(cue => cue.start <= at && at < cue.end)
+    .map(cue => ({...cue,text:clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original}))
+    .filter(cue => cue.text);
+  window.cortesEditor?.previewCaption(active.map(cue => cue.text).join('\n'),active[0],at);
 }
 
 function pendingDraftCaptionEdits(clip) {

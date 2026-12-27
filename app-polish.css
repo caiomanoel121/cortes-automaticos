@@ -208,5 +208,13 @@
 .cue-words { display:flex; flex-wrap:wrap; gap:4px; }
 #app-shell .cue-words input[type="text"] { width:auto; max-width:100%; min-width:28px; }
 .clip-caption-on-frame[data-style="bold"] { font-size:1.16em; font-weight:800; }
+.clip-caption-on-frame[data-style="pink"], .clip-native-caption-frame[data-style="pink"] {
+  font-family:"Arial Narrow","Segoe UI",sans-serif;
+  font-size:1.13em;
+  font-weight:800;
+  color:white;
+  text-shadow:0 1px 3px black,0 0 2px black;
+}
+.caption-pink-active { color:#ff559f; }
 .clip-caption-on-frame[data-style="gold"] { color:#ffdf75; font-size:1.12em; font-weight:800; }
 .clip-caption-on-frame[data-style="box"] { width:fit-content; max-width:92%; margin-inline:auto; padding:3px 6px; background:#0a0a0ad4; border-radius:3px; }

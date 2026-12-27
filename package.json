@@ -1,6 +1,6 @@
 {
   "name": "cortes-automaticos",
-  "version": "0.4.17",
+  "version": "0.4.19",
   "private": true,
   "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
   "main": "electron-main.js",
@@ -36,7 +36,9 @@
       "clip-editor.css",
       "app-polish.css",
       "video-analysis.js",
+      "publication-context.js",
       "subtitle-tools.js",
+      "subtitle-highlight.js",
       "workflow-support.js",
       "project-queue.js",
       "groq-captions.js",
@@ -104,6 +106,7 @@
       "artifactName": "CortesAutomaticos-Setup-${version}.${ext}"
     },
     "nsis": {
+      "include": "build/installer.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

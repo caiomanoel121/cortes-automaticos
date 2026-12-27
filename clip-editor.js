@@ -1308,17 +1308,43 @@
       const selected = current.clips.filter(item => item.selected && !item.exported).length;
       $('#editor-cut-count').textContent = selected + (selected === 1 ? ' selecionado' : ' selecionados');
     },
-    previewCaption(text) {
+    previewCaption(text,cue,time) {
       updateTracks();
+      const pink = clip?.captionStyle === 'pink';
+      const horizontal = project && model.clipFormat(clip,project.horizontal) === 'horizontal';
+      const y = clip?.layout?.captionY;
+      const pinkY = y === .9 || y == null ? (horizontal ? .80 : .39) : y;
       const inCanvas = !stage.hidden;
       for (const [element,visible,bottom] of [
         [caption,inCanvas && !sourceMode && !pickingFace,model.captionBottom(project && model.clipFormat(clip,project.horizontal) === 'horizontal',clip?.faceTrack ? undefined : clip?.layout?.captionY)],
         [nativeCaption,!inCanvas,model.captionBottom(true)]
       ]) {
         element.hidden = !visible || !captionSwitch.checked || !text;
-        element.textContent = element.hidden ? '' : text;
+        if (pink && !element.hidden && cue) {
+          const words = cue.text.toLocaleUpperCase('pt-BR').split(/\s+/).filter(Boolean);
+          const available = (clip?.captionAlternative?.words || []).filter(word => word.start<cue.end && word.end>cue.start);
+          const clean = value => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+          const aligned = available.length === words.length &&
+            words.every((word,index) => clean(word) === clean(available[index].text));
+          const active = Math.min(words.length-1,aligned
+            ? Math.max(0,available.findLastIndex(word=>word.start<=time))
+            : Math.floor(words.length*(time-cue.start)/(cue.end-cue.start)));
+          const first = Math.floor(active/4)*4;
+          const line = words.slice(first,first+4);
+          const key = JSON.stringify([line,active-first]);
+          if (element.dataset.karaoke !== key) {
+            const highlight = document.createElement('span');
+            highlight.className = 'caption-pink-active';
+            highlight.textContent = line[active-first];
+            element.replaceChildren(line.slice(0,active-first).join(' ')+' ',highlight,' '+line.slice(active-first+1).join(' '));
+            element.dataset.karaoke = key;
+          }
+        } else {
+          delete element.dataset.karaoke;
+          element.textContent = element.hidden ? '' : text;
+        }
         element.dataset.style = clip?.captionStyle || 'clean';
-        element.style.setProperty('--caption-bottom',bottom*100 + '%');
+        element.style.setProperty('--caption-bottom',(pink ? 1-pinkY : bottom)*100 + '%');
       }
     }
   };

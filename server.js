@@ -6,15 +6,17 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords } = require('./subtitle-tools');
+const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, repairWordTiming, groupCaptionWords } = require('./subtitle-tools');
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue} = require('./project-queue');
 const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {toAss:highlightCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, writeAtomicJson } = require('./project-store');
 const {snapClipToScenes,relatedClips,filterRecognitionLoops,groundClip,spokenSentences,matchedSpeech} = require('./video-analysis');
 const {runTool,stopVideoProcess,createVideoEncoder} = require('./video-process');
+const {frameSchema,scenePrompt,describeScenes} = require('./publication-context');
 const {performanceMonitor} = require('./performance-monitor');
 const {rankingContext,downloadOptions,processingTotals} = require('./performance-plan');
 const {cutFeedbackStore,guideRanking,formatKey,sourceKey} = require('./cut-feedback');
@@ -495,7 +497,7 @@ async function transcribeParakeet(model,audio,threads,task,onProgress,checkpoint
       }
       for (const word of partWords) {
         const midpoint = offset + (word.start+word.end)/2;
-        const wordEnd = Math.min(duration,offset+word.end);
+        const wordEnd = Math.min(duration,offset+Math.max(word.end,word.start+.04));
         const wordStart = offset+word.start;
         if (midpoint >= start && midpoint < end && wordEnd > wordStart) {
           words.push({start:wordStart,end:wordEnd,text:word.text});
@@ -1119,7 +1121,13 @@ async function rankContextClips(segments, range, count, ai, onProgress, heatmap,
   return selectRankedClips(candidates,count,heatmap,0,ai,signal);
 }
 
-function subtitleFilter(file,horizontal,captionY,captionStyle) {
+function subtitleFilter(file,horizontal,captionY,captionStyle,words=[]) {
+  if (captionStyle === 'pink') {
+    const ass = file.replace(/\.srt$/i,'.ass');
+    const y = captionY === .9 ? undefined : captionY;
+    fs.writeFileSync(ass,highlightCaptions(fs.readFileSync(file,'utf8'),words,{horizontal,captionY:y}),'utf8');
+    return "subtitles='" + path.basename(ass) + "'";
+  }
   // O FFmpeg abre a legenda na pasta de trabalho. O nome do arquivo é gerado pelo app.
   const name = path.basename(file);
   const margin = Math.round(288*composition.captionBottom(horizontal,captionY));
@@ -1481,7 +1489,7 @@ async function downloadSelectiveClipSections({proposals,url,destDir,key,sourceOp
   }
 }
 
-async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,captionSegments,input,reviewedSrt,onReframe,onEncoder,projectId}) {
+async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,captionSegments,input,reviewedSrt,alignedWords,onReframe,onEncoder,projectId}) {
   const {enhancements} = input;
   const {start:clipStart,end:clipEnd} = localBounds(c,media);
   const clipVideo = media.file;
@@ -1495,6 +1503,13 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
   const horizontal = composition.clipFormat(c,input.horizontal) === 'horizontal';
   const faceTrack = horizontal ? null : c.faceTrack;
   const layout = horizontal || faceTrack ? null : composition.normalize(c.layout);
+  const words = burn && c.captionStyle === 'pink' ? (alignedWords || []).flatMap(word => keep.flatMap(range => {
+    const start = Math.max(range.start,word.start-c.start);
+    const end = Math.min(range.end,word.end-c.start);
+    return end > start ? [{text:word.text,start:(range.outputStart+start-range.start)/fx.speed,
+      end:(range.outputStart+end-range.start)/fx.speed}] : [];
+  })) : [];
+  const captionFilter = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle,words) : null;
   const ffmpeg = tool('ffmpeg');
   const preferences = processingPreferences();
   const fast = preferences.profile === 'fast';
@@ -1504,7 +1519,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
   const renderGraph = async (before,parts,picture,audio,maxDuration) => {
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
-    const subtitles = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle)+',' : '';
+    const subtitles = captionFilter ? captionFilter+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
     const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds) : '';
     if (audioFilters) {
@@ -1535,7 +1550,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
     if (useTalkNet) {
       const encode = videoArgs => runVideo(reframePython,['-B',path.join(TOOLS,'talknet_reframe.py'),
         '--input',wide,'--output',hasEffects ? reframed : mp4,'--ffmpeg',ffmpeg,'--framing',enhancements.framing,
-        '--threads',String(threads),...(burn && !hasEffects ? ['--subtitle-filter',subtitleFilter(srt,false,undefined,c.captionStyle)] : []),
+        '--threads',String(threads),...(burn && !hasEffects ? ['--subtitle-filter',captionFilter] : []),
         '--video-args',...videoArgs],line => {
         if (line.startsWith('TalkNet:')) onReframe?.(line);
       },null,burn ? path.dirname(srt) : undefined);
@@ -1548,7 +1563,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
     if (hasEffects) {
       await renderGraph(['-y','-i',reframed],['[0:v]scale=1080:1920,setsar=1[picture]','[0:a]anull[ac]'],'[picture]','[ac]',seconds);
     } else if (burn) {
-      await render(['-y','-i',reframed,'-vf',subtitleFilter(srt,false,undefined,c.captionStyle)],
+      await render(['-y','-i',reframed,'-vf',captionFilter],
         ['-c:a','aac','-b:a','160k','-movflags','+faststart',mp4],path.dirname(srt));
     } else fs.copyFileSync(reframed,mp4);
   } else {
@@ -1985,7 +2000,8 @@ async function executeJob(input, videoJob, youtubeSession) {
       const reviewedSrt = record.captionTiming === 2 || captionEdits || c.captionTimes || captionAlternative || burnCaptions !== undefined
         ? exportDraftCaptions(record,{...c,captionEdits,captionAlternative},keep) : undefined;
       const renderStarted = performance.now();
-      const burnSubtitles = await renderClip({runVideo,signal,media:mediaByClip.get(c.id),folder,base,mp4,srt,c,keep,captionSegments,reviewedSrt,projectId:record.id,
+      const burnSubtitles = await renderClip({runVideo,signal,media:mediaByClip.get(c.id),folder,base,mp4,srt,c,keep,captionSegments,reviewedSrt,
+        alignedWords:captionAlternative?.words,projectId:record.id,
         input:{...input,burnSubtitles:burnCaptions ?? input.burnSubtitles},
         onEncoder:name => { record.diagnostics.videoEncoder = name; },
         onReframe:message => { if (message) videoJob.message = message; }});
@@ -2608,7 +2624,8 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
     await run(tool('ffmpeg'),['-v','error','-y','-ss',String(Math.max(0,clip.start-media.start)),'-i',media.file,
       '-t',String(clip.end-clip.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',files.input],null,null,task);
     fs.writeFileSync(files.segments,JSON.stringify(speech),'utf8');
-    jobs.push({clip,files:{...files,recognize}});
+    const referenceQuality = ['turbo','medium','parakeet'].includes(record.input.enhancements?.transcriptionModel);
+    jobs.push({clip,files:{...files,recognize,referenceQuality}});
   }
   const aligned = new Map();
   if (!jobs.length) return aligned;
@@ -2624,13 +2641,25 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
   for (const {clip,files} of jobs) {
     try {
       const parsed = JSON.parse(fs.readFileSync(files.output,'utf8'));
+      const verifier = path.join(DATA,'caption-models',captionModels.get('parakeet').file);
+      if (recognize && clip.end-clip.start <= 90 && fs.existsSync(verifier) &&
+          parsed.words?.some(word=>word.end-word.start>1.3)) {
+        try {
+          const second = await transcribeParakeet(verifier,files.input,processingThreads(),task,()=>{});
+          parsed.words = repairWordTiming(parsed.words,second.words);
+        } catch (error) {
+          signal.throwIfAborted();
+          console.warn('Conferência de sincronização:',error.message);
+        }
+      }
       const words = segmentArray({segments:parsed.words}).map(word => ({...word,start:word.start+clip.start,
         end:Math.min(clip.end,word.end+clip.start)})).filter(word => word.end > word.start);
       if (words.length || recognize && Array.isArray(parsed.words) && parsed.words.length === 0) {
         const cues = record.input.enhancements.wordCaptions
           ? subtitleCues(words,clip,null,true,true).map(cue => ({...cue,start:cue.start+clip.start,end:cue.end+clip.start}))
           : groupCaptionWords(words);
-        aligned.set(clip.id,{from:clip.start,to:clip.end,cues});
+        aligned.set(clip.id,{from:clip.start,to:clip.end,cues,words,
+          ...(typeof parsed.method === 'string' ? {method:parsed.method} : {})});
       }
     } catch {}
   }
@@ -3337,6 +3366,7 @@ async function handleReviewAdjustment(req,res,action) {
     delete next.captionedName;
     delete next.captionRevision;
     delete next.captionTimeline;
+    delete next.publication;
     project.clipTranscripts.set(next.name,excerpt);
     project.result.clips[project.result.clips.indexOf(clip)] = next;
     rememberReview(project);
@@ -3562,7 +3592,7 @@ async function handleQueue(req,res) {
 function simpleOptions(value) {
   const pick = (v,list) => list.includes(v) ? v : list[0];
   return {layout:pick(value.layout,['full','split','webcam']),corner:pick(value.corner,['tl','tr','bl','br']),
-    captionStyle:pick(value.captionStyle,['clean','bold','gold','box']),hook:value.hook !== false,cover:value.cover !== false,
+    captionStyle:pick(value.captionStyle,Object.keys(composition.captionStyles)),hook:value.hook !== false,cover:value.cover !== false,
     request:String(value.request || '').replace(/\s+/g,' ').trim().slice(0,300)};
 }
 
@@ -3571,6 +3601,7 @@ function simpleClip(options,title) {
   layout.webcam.source = {x:options.corner[1] === 'r' ? .75 : 0,y:options.corner[0] === 'b' ? .75 : 0,w:.25,h:.25};
   if (options.layout === 'webcam') { layout.gameplay.visible = false; layout.webcam.box = {x:0,y:0,w:1,h:1}; }
   layout.title.text = options.hook ? String(title || '').slice(0,72) : '';
+  if (options.captionStyle === 'pink') layout.captionY = .39;
   return {format:'vertical',captionStyle:options.captionStyle,layout};
 }
 
@@ -3807,36 +3838,40 @@ const server = http.createServer(async (req,res) => {
     const fallbackTitle = phrases.find(phrase => phrase.length <= 74) || '';
     const controller = new AbortController();
     res.once('close', () => controller.abort());
+    const ollama = await getOllamaStatus();
+    const visual = ollama.available && !controller.signal.aborted
+      ? await publicationFromFrames(project,clip,ollama,controller) : null;
     let suggestion, fromModel = false;
-    if (phrases.length) {
-      const ollama = await getOllamaStatus();
-      if (ollama.available && ollama.selectedInstalled && !controller.signal.aborted) {
-        const messages = [
-          {role:'system',content:'Escolha duas frases completas que já aparecem na lista para título e descrição. Preserve cada palavra e a pontuação. Retorne JSON com title e description.'},
-          {role:'user',content:JSON.stringify({frases:phrases})}
-        ];
-        try {
-          const response = await fetch(OLLAMA_URL+'/api/chat',{
-            method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({model:ollama.selectedModel,messages,stream:false,think:false,format:'json',
-              options:{...ollamaPerformanceOptions(),temperature:0,num_predict:256}}),
-            signal:AbortSignal.any([controller.signal,AbortSignal.timeout(14000)])
-          });
-          if (response.ok) {
-            const data = await response.json();
-            suggestion = parseModelJson(String(data.message?.content || ''));
-            fromModel = typeof suggestion?.title === 'string' && typeof suggestion?.description === 'string';
-          }
-        } catch {}
-      }
+    if (!visual && phrases.length && ollama.available && ollama.selectedInstalled && !controller.signal.aborted) {
+      const messages = [
+        {role:'system',content:'Escolha duas frases completas que já aparecem na lista para título e descrição. Preserve cada palavra e a pontuação. Retorne JSON com title e description.'},
+        {role:'user',content:JSON.stringify({frases:phrases})}
+      ];
+      try {
+        const response = await fetch(OLLAMA_URL+'/api/chat',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({model:ollama.selectedModel,messages,stream:false,think:false,format:'json',
+            options:{...ollamaPerformanceOptions(),temperature:0,num_predict:256}}),
+          signal:AbortSignal.any([controller.signal,AbortSignal.timeout(14000)])
+        });
+        if (response.ok) {
+          const data = await response.json();
+          suggestion = parseModelJson(String(data.message?.content || ''));
+          fromModel = typeof suggestion?.title === 'string' && typeof suggestion?.description === 'string';
+        }
+      } catch {}
     }
     if (controller.signal.aborted || res.destroyed) return;
-    if (job !== project || !findReviewClip(project,body.projectId,clip.name)) {
+    if (job !== project || findReviewClip(project,body.projectId,clip.name) !== clip) {
       return json(res,409,{error:'O corte já não está na revisão atual.'});
     }
-    const {title,description,grounding} = groundClip(clip,transcript,fromModel ? suggestion.title : fallbackTitle,
+    const {title,description,grounding,frames} = visual || groundClip(clip,transcript,fromModel ? suggestion.title : fallbackTitle,
       fromModel ? suggestion.description : undefined);
-    return json(res,200,{title:clip.titleEdited ? clip.title : title,description,grounding,fromModel:fromModel && grounding === 'quote'});
+    const publication = {title:clip.titleEdited ? clip.title : title,description,grounding,frames,
+      fromModel:Boolean(visual) || fromModel && grounding === 'quote'};
+    clip.publication = publication;
+    rememberReview(project);
+    return json(res,200,publication);
   }
   if (req.method === 'POST' && url.pathname === '/api/assistant') {
     if (!job || job.phase !== 'done' || !job.result?.clips?.length) return json(res,409,{error:'Gere os cortes antes de conversar com a IA.'});
@@ -4028,6 +4063,51 @@ server.listen(PORT,'127.0.0.1',()=>{
 });
 server.once('close',monitor.close);
 server.on('error',err=>{ console.error('Não foi possível iniciar o app:',err.message); process.exitCode=1; });
+async function publicationFromFrames(project,clip,ollama,controller) {
+  const {signal} = controller;
+  const file = server.getReviewClipPath(project.result.id,clip.name);
+  if (!file) return null;
+  const task = {controller,child:null};
+  const stop = () => stopVideoProcess(task.child);
+  signal.addEventListener('abort',stop,{once:true});
+  let folder;
+  try {
+    const candidates = [...new Set([ollama.selectedModel,DEFAULT_OLLAMA_MODEL])].filter(model => ollama.models.includes(model));
+    let model;
+    for (const name of candidates) {
+      const info = await fetch(OLLAMA_URL+'/api/show',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:name}),signal:AbortSignal.any([signal,AbortSignal.timeout(2500)])});
+      if (info.ok && (await info.json()).capabilities?.includes('vision')) { model = name; break; }
+    }
+    if (!model) return null;
+    const seconds = await transcriptionAudioDuration(file,task);
+    const frameTimes = [.17,.40,.59,.79,.91].map(fraction => Number((seconds*fraction).toFixed(3)));
+    await fs.promises.mkdir(WORK,{recursive:true});
+    folder = await fs.promises.mkdtemp(path.join(WORK,'contexto-'));
+    const images = [];
+    for (const [index,time] of frameTimes.entries()) {
+      const image = path.join(folder,'quadro-'+index+'.jpg');
+      await run(tool('ffmpeg'),['-nostdin','-v','error','-y','-ss',String(time),'-i',file,
+        '-frames:v','1','-vf','scale=544:-2','-q:v','4',image],null,null,task);
+      images.push((await fs.promises.readFile(image)).toString('base64'));
+    }
+    const response = await fetch(OLLAMA_URL+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model,stream:false,think:false,format:frameSchema,
+        options:{...ollamaPerformanceOptions(),num_ctx:4608,temperature:0,num_predict:250},
+        messages:[{role:'system',content:scenePrompt},{role:'user',content:'Imagens de 0 a 4 em ordem cronológica.',images}]}),
+      signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])});
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return describeScenes(parseModelJson(String(payload.message?.content || '')),frameTimes);
+  } catch (error) {
+    if (!signal.aborted) console.warn('Contexto visual:',error.message);
+    return null;
+  } finally {
+    signal.removeEventListener('abort',stop);
+    if (folder) await fs.promises.rm(folder,{recursive:true,force:true,maxRetries:3}).catch(() => {});
+  }
+}
+
 function findReviewClip(project, projectId, name) {
   if (project?.phase !== 'done' || project.cleaningClips || project.result.id !== projectId) return null;
   if (typeof name !== 'string' || !name) return null;

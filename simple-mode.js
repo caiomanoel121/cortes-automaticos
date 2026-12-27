@@ -51,7 +51,7 @@
   };
   const corner = group('Onde a câmera aparece na live', 'corner', [['tl', '↖ Em cima'], ['tr', '↗ Em cima'], ['bl', '↙ Embaixo'], ['br', '↘ Embaixo']]);
   const layout = group('Layout', 'layout', [['split', 'Câmera em cima'], ['full', 'Tela cheia'], ['webcam', 'Só câmera']]);
-  const caption = group('Legenda', 'captionStyle', [['clean', 'Branca'], ['bold', 'Destaque'], ['gold', 'Amarela'], ['box', 'Com fundo']]);
+  const caption = group('Legenda', 'captionStyle', [['clean', 'Branca'], ['bold', 'Destaque'], ['pink', 'Rosa por palavra'], ['gold', 'Amarela'], ['box', 'Com fundo']]);
   const toggle = (text, key, onChange) => {
     const label = make('label', {className: 'simple-toggle'});
     const input = make('input', {type: 'checkbox', checked: state[key]});

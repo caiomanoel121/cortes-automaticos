@@ -11,6 +11,7 @@
     clean:{size:18,color:'#ffffff',ass:'FontSize=18,Outline=2,Shadow=1'},
     bold:{size:23,color:'#ffffff',ass:'FontSize=23,Bold=-1,Outline=3,Shadow=1'},
     gold:{size:22,color:'#ffdf75',ass:'FontSize=22,Bold=-1,PrimaryColour=&H0075DFFF,Outline=3,Shadow=1'},
+    pink:{size:23,color:'#ffffff',ass:'FontSize=23,Bold=-1,Outline=3,Shadow=1'},
     box:{size:19,color:'#ffffff',box:true,ass:'FontSize=19,Bold=-1,BorderStyle=3,OutlineColour=&H350A0A0A,Outline=3,Shadow=0'}
   };
 

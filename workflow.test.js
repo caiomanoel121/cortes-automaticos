@@ -7,6 +7,17 @@ const {test} = require('node:test');
 const {publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {projectQueue} = require('./project-queue');
 const {transcribeDeepgramChunk} = require('./deepgram-captions');
+const {toAss} = require('./subtitle-highlight');
+
+test('realça no ASS a palavra cujo tempo veio do WhisperX',() => {
+  const srt = '1\n00:00:01,000 --> 00:00:02,000\nNão deixa passar\n';
+  const words = [{start:1,end:1.25,text:'não'},{start:1.25,end:1.82,text:'deixa'},{start:1.82,end:2,text:'passar'}];
+  const ass = toAss(srt,words,{horizontal:false,captionY:.42});
+  assert.match(ass,/PlayResY: 1920/);
+  assert.match(ass,/\\pos\(540,806\)/);
+  assert.match(ass,/0:00:01\.25,0:00:01\.82,.+NÃO \{\\c&H009F55FF&\}DEIXA/);
+  assert.match(ass,/0:00:01\.82,0:00:02\.00,.+DEIXA \{\\c&H009F55FF&\}PASSAR/);
+});
 
 function scratch(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'cortes-workflow-'));

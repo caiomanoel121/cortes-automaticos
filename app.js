@@ -381,7 +381,7 @@ function showResults(result, focusName) {
   chatHistory = [];
   $('#ai-chat-log').innerHTML = '<div class="chat-empty">Selecione um corte e faça uma pergunta.</div>';
   $('#chat-disclosure').textContent = providerSelect.value === 'api' ? 'A pergunta e o contexto do corte selecionado serão enviados ao provedor da API.' : 'A IA local usa o texto e os dados do corte selecionado para sugerir melhorias.';
-  $('#clip-list').innerHTML = result.clips.map((clip, index) => `<article class="clip review-clip${index === selectedClipIndex ? ' selected' : ''}" data-index="${index}"><button class="clip-select" type="button" aria-label="Assistir corte ${index + 1}"><span class="clip-play">▶</span><span class="clip-info" title="${escapeHtml(clip.reason || '')}"><b>${escapeHtml(clip.title || clip.name)}</b><span>${fmt(clip.start)} – ${fmt(clip.end)} · ${window.cortesComposition.clipFormat(clip,result.format === 'horizontal') === 'horizontal' ? '16:9' : '9:16'}</span></span></button><a class="clip-download" href="${clipDownloadUrl(clip, result.id)}" download title="${clip.saved ? 'Corte salvo' : 'Salvar corte'}" aria-label="${clip.saved ? 'Corte salvo' : 'Salvar corte'}">${clip.saved ? '✓' : '↓'}</a></article>`).join('');
+  $('#clip-list').innerHTML = result.clips.map((clip, index) => `<article class="clip review-clip${index === selectedClipIndex ? ' selected' : ''}" data-index="${index}"><button class="clip-select" type="button" aria-label="Assistir corte ${index + 1}"><span class="clip-play">▶</span><span class="clip-info" title="${escapeHtml(clip.reason || '')}"><b>${escapeHtml(clip.publication?.title || clip.title || clip.name)}</b><span>${fmt(clip.start)} – ${fmt(clip.end)} · ${window.cortesComposition.clipFormat(clip,result.format === 'horizontal') === 'horizontal' ? '16:9' : '9:16'}</span></span></button><a class="clip-download" href="${clipDownloadUrl(clip, result.id)}" download title="${clip.saved ? 'Corte salvo' : 'Salvar corte'}" aria-label="${clip.saved ? 'Corte salvo' : 'Salvar corte'}">${clip.saved ? '✓' : '↓'}</a></article>`).join('');
   const preview = $('#clip-preview');
   preview.pause();
   if (!hasClips) {
@@ -391,7 +391,8 @@ function showResults(result, focusName) {
   }
   preview.src = clipVideoUrl(result.clips[selectedClipIndex]);
   preview.load();
-  $('#preview-caption').textContent = result.clips[selectedClipIndex].title || result.clips[selectedClipIndex].name;
+  const firstClip = result.clips[selectedClipIndex];
+  $('#preview-caption').textContent = firstClip.publication?.title || firstClip.title || firstClip.name;
   $('#clip-list').onclick = event => {
     const row = event.target.closest('.review-clip');
     if (!row || event.target.closest('.clip-download')) return;
@@ -408,7 +409,7 @@ function showResults(result, focusName) {
     preview.pause();
     preview.src = clipVideoUrl(clip);
     preview.load();
-    $('#preview-caption').textContent = clip.title || clip.name;
+    $('#preview-caption').textContent = clip.publication?.title || clip.title || clip.name;
     preview.play().catch(() => {});
   };
 }
@@ -797,7 +798,9 @@ function currentPublishDraft() {
   const clip = reviewResult?.clips[selectedClipIndex];
   if (!clip) return null;
   if (!publishDrafts.has(clip.name)) {
-    publishDrafts.set(clip.name, {title:clip.title || clip.name.replace(/\.mp4$/, ''), description:'', generated:false, status:''});
+    const saved = clip.publication;
+    publishDrafts.set(clip.name, {title:saved?.title || clip.title || clip.name.replace(/\.mp4$/, ''),
+      description:saved?.description || '', generated:Boolean(saved),status:''});
   }
   return publishDrafts.get(clip.name);
 }
@@ -818,7 +821,7 @@ function showPublishDraft() {
   publishTitle.readOnly = publishDescription.readOnly = generating;
   generatePublishText.disabled = !draft || Boolean(pendingPublishDraft);
   generatePublishText.textContent = pendingPublishDraft ? 'Gerando…' : draft?.generated ? 'Gerar novamente' : 'Gerar título e descrição';
-  publishTextStatus.textContent = generating ? 'Preparando o texto a partir da fala do corte…' : draft?.status || '';
+  publishTextStatus.textContent = generating ? 'Conferindo os quadros e as falas do corte…' : draft?.status || '';
   updatePublishCopyButtons();
 }
 
@@ -850,7 +853,16 @@ generatePublishText.addEventListener('click', async () => {
   showPublishDraft();
   try {
     const draftText = await api('/api/clip-publication-text', {projectId, name:clip.name});
-    Object.assign(draft, {title:draftText.title, description:draftText.description, generated:true, status:'Confira o título e a descrição antes de publicar.'});
+    clip.publication = draftText;
+    const index = reviewResult?.clips.indexOf(clip) ?? -1;
+    if (index >= 0) {
+      const heading = $(`#clip-list [data-index="${index}"] .clip-info b`);
+      if (heading) heading.textContent = draftText.title;
+      if (selectedClipIndex === index) $('#preview-caption').textContent = draftText.title;
+    }
+    Object.assign(draft,{title:draftText.title,description:draftText.description,generated:true,
+      status:draftText.grounding === 'visual' ? 'Texto baseado nos quadros do corte. Confira antes de publicar.'
+        : 'Confira o título e a descrição antes de publicar.'});
   } catch (error) {
     draft.status = error.message || 'Não foi possível gerar o texto.';
   } finally {
@@ -1538,8 +1550,14 @@ $('#save-storage').addEventListener('click', async () => {
       aiModelsDir: $('#ai-models-dir').value,
       videosDir: $('#videos-dir').value
     };
-    await window.cortesSecure.saveStorageSettings(settings);
-    toast('Pastas salvas. Reinicie o Ollama para aplicar a pasta de modelos; vídeos novos irão para a pasta escolhida.');
+    const saved = await window.cortesSecure.saveStorageSettings(settings);
+    if (!saved.modelsRegistered) {
+      toast('Pastas salvas. O Windows não registrou o local do Ollama. Tente salvar de novo para concluir essa etapa.');
+    } else if (saved.ollamaRestartRequired) {
+      toast('Pastas salvas. Para aplicar a pasta de modelos, reinicie o Ollama pelo ícone dele perto do relógio.');
+    } else {
+      toast('Pastas salvas. Os próximos downloads já usam o local escolhido.');
+    }
   } catch (error) { toast(error.message || 'Não consegui salvar as pastas.'); }
   finally { button.disabled = false; }
 });
