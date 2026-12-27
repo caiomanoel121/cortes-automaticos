@@ -51,7 +51,7 @@
   };
   const corner = group('Onde a câmera aparece na live', 'corner', [['tl', '↖ Em cima'], ['tr', '↗ Em cima'], ['bl', '↙ Embaixo'], ['br', '↘ Embaixo']]);
   const layout = group('Layout', 'layout', [['split', 'Câmera em cima'], ['full', 'Tela cheia'], ['webcam', 'Só câmera']]);
-  const caption = group('Legenda', 'captionStyle', [['clean', 'Branca'], ['bold', 'Destaque'], ['pink', 'Rosa por palavra'], ['gold', 'Amarela'], ['box', 'Com fundo']]);
+  const caption = group('Legenda · uma palavra por vez', 'captionStyle', [['clean', 'Branca'], ['bold', 'Destaque'], ['pink', 'Rosa'], ['gold', 'Amarela'], ['box', 'Com fundo']]);
   const auto = $('#auto-export');
   auto.checked = false;
   auto.closest('label').style.display = 'none';

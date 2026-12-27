@@ -320,7 +320,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) poller = setTimeout(pollJobStatus, 6000);
   else pollJobStatus();
 });
+let concatAfterExport=null;
 function showResults(result, focusName) {
+  if(concatAfterExport===result.id) {
+    concatAfterExport=null;
+    queueMicrotask(()=>$('#result-concat').click());
+  }
   stopPolling();
   refreshFeedbackTotals();
   if (reviewResult?.id !== result.id) {
@@ -961,26 +966,21 @@ for (const button of document.querySelectorAll('.open-concat')) {
     try {
       await flushCaptionDrafts();
       toast('Preparando o editor integrado. Primeiro uso: 126 MB. Use Importar para escolher o vídeo.');
-      await window.cortesSecure.openConcat();
+      await window.cortesSecure.openConcat(button.id==='result-concat'?reviewResult?.id:null);
     } catch(error) { toast(error.message); }
     finally { button.textContent=label; button.disabled=false; }
   };
 }
-$('#manual-editor').onclick = async function () {
-  this.disabled=true;
+window.cortesSecure?.onConcatMore?.(async(id,count)=>{
   try {
-    const file=await window.cortesSecure.chooseLocalVideo();
-    if (!file) return;
-    setVideoSource(file);
-    await flushCaptionDrafts();
-    const {draft}=await api('/api/projects/manual',{});
-    releaseSourcePreview();
+    const {draft}=await api('/api/projects/editor',{id});
     window.cortesLayout.showPage('review',{focus:true});
     showDraftReview(draft);
-    showDraftMode('edit');
+    if (!draft.canGenerateMore) return toast('Não há mais trechos disponíveis.');
+    draftAddCount.value=String(count);
+    await submitDraft('add-cut');
   } catch(error) { toast(error.message); }
-  finally { this.disabled=false; }
-};
+});
 function setVideoSource(file) {
   usingLocalVideo = Boolean(file);
   urlInput.disabled = usingLocalVideo;
@@ -1490,7 +1490,7 @@ async function installVideoTools(engine) {
     status.textContent = (installed ? 'Pacotes instalados. Falha ao salvar opções. ' : 'Falha na instalação. ') + error.message;
     toast('Veja os detalhes no painel de aprimoramentos.');
   } finally {
-    button.textContent = talkNet ? 'Instalar TalkNet' : 'Instalar ClipsAI e WhisperX';
+    button.textContent = talkNet ? 'Instalar TalkNet' : 'Instalar ou atualizar Stable-ts e ClipsAI';
     buttons.forEach(element => element.disabled = false);
   }
 }

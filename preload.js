@@ -3,7 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cortesSecure', {
   openClipUpload: (platform, projectId, name) => ipcRenderer.invoke('clips:open-upload', platform, projectId, name),
   sessionToken: () => ipcRenderer.invoke('app:session-token'),
-  openConcat: () => ipcRenderer.invoke('concat:open'),
+  openConcat: project => ipcRenderer.invoke('concat:open',project),
+  onConcatMore: callback => ipcRenderer.on('concat:more',(_,id,count)=>callback(id,count)),
   chooseLocalVideo: () => ipcRenderer.invoke('video:choose-file'),
   chooseQueueVideos: () => ipcRenderer.invoke('video:choose-queue-files'),
   youtubeSessionStatus: () => ipcRenderer.invoke('youtube:session', 'status'),

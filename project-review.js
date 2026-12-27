@@ -221,7 +221,7 @@ async function refreshStoredProjects(page = storedProjectsPage) {
             releaseSourcePreview();
             window.cortesLayout.showPage('review',{focus:true});
             showDraftReview(draft);
-            showDraftMode('edit');
+            if(project.state==='done') await window.cortesSecure.openConcat(project.id);
           } catch (error) { toast(error.message); }
           finally { button.disabled = edit.disabled = remove.disabled = false; }
         };
@@ -297,23 +297,14 @@ function renderDraftComparison() {
   $('#draft-comparison-scores').textContent = scores.join('\n');
 }
 
-function showDraftMode(mode) {
-  if (!draftProject || draftSubmitting || draftReview.dataset.mode === mode || !readDraftBounds()) return;
-  draftVideo.pause();
-  draftReview.dataset.mode = mode;
-  if (mode === 'quick') {
-    draftPreviewMode.value = 'clip';
-    draftPreviewMode.onchange();
-  } else {
-    window.cortesEditor?.updateMode();
-    updateDraftCaptionPreview();
-    refreshDraftSpeech();
-  }
-  $(mode === 'quick' ? '#draft-edit' : '#draft-show-list').focus({preventScroll:true});
+async function prepareConcat(){
+  if(!draftProject || draftSubmitting)return;
+  if(!draftProject.clips.some(c=>c.selected&&!c.exported))return toast('Selecione ao menos um corte.');
+  concatAfterExport=draftProject.id;
+  await submitDraft('export');
 }
-
-$('#draft-edit').onclick = () => showDraftMode('edit');
-$('#draft-show-list').onclick = () => showDraftMode('quick');
+$('#draft-edit').onclick=prepareConcat;
+$('#draft-review .editor-library-body').append($('#draft-caption-panel'));
 
 function updateDraftSelection() {
   window.cortesEditor?.updateCount(draftProject);
@@ -349,7 +340,7 @@ function renderDraftCuts() {
       loadDraftClip();
     };
     button.ondblclick = () => {
-      if (index === draftIndex) showDraftMode('edit');
+      if (index === draftIndex) prepareConcat();
     };
     const reason = document.createElement('select');
     reason.setAttribute('aria-label','Motivo do descarte para o corte ' + (index+1));
@@ -840,7 +831,7 @@ $('#draft-wave').onclick = async () => {
     };
     canvas.classList.remove('hidden');
     $('#draft-message').textContent = 'Onda de áudio de ' + formatBound(from) + ' até ' + formatBound(to) + '.';
-  } catch(error) { $('#draft-message').textContent = error.message; }
+  } catch(error) { concatAfterExport=null; $('#draft-message').textContent = error.message; }
   finally { button.disabled = false; }
 };
 

@@ -233,8 +233,8 @@ async function setupAdvanced(options) {
     await runHidden(venvPython, ['-m', 'pip', 'install', '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.8,<3']);
     await runHidden(venvPython, ['-m', 'pip', 'install', 'opencv-python-headless==4.12.0.88', 'python_speech_features==0.6', 'scipy>=1.12,<2']);
   } else {
-    setupStage = 'Instalando ClipsAI, WhisperX e PyTorch. O download pode levar vários minutos…';
-    await runHidden(venvPython, ['-m', 'pip', 'install', 'clipsai', 'whisperx']);
+    setupStage = 'Instalando Stable-ts, ClipsAI, WhisperX e PyTorch. O download pode levar vários minutos…';
+    await runHidden(venvPython, ['-m', 'pip', 'install', 'clipsai', 'whisperx','stable-ts==2.19.1']);
   }
   if (!talkNet && process.platform === 'win32') {
     setupStage = 'Preparando a biblioteca de arquivos do Windows (libmagic)…';
@@ -295,7 +295,8 @@ ipcMain.handle('video:choose-queue-files',async event => {
   return result.canceled ? [] : result.filePaths;
 });
 let concatOpening = false;
-function dockConcat(win,child) {
+function dockConcat(win,child,project) {
+  let more=0;
   const {Menu}=require('electron');
   const handle=win.getNativeWindowHandle().readBigUInt64LE().toString();
   const file=path.join(app.isPackaged?process.resourcesPath:__dirname,'ConcatHost.cs');
@@ -313,7 +314,14 @@ function dockConcat(win,child) {
     bridge.stdout.on('data',data=>{
       if(!String(data).includes('DOCK') || ready || win.isDestroyed())return;
       ready=true;
-      win.setMenu(Menu.buildFromTemplate([{label:'Voltar aos cortes',click:leave}]));
+      const menu=[{label:'Voltar aos cortes',click:()=>{more=0;leave();}}];
+      if(project){
+        menu.push({label:'Pasta dos cortes',click:()=>shell.openPath(project.output)});
+        if(project.more)menu.push({label:'Gerar mais',submenu:[1,3,5,10].map(count=>({
+          label:count+(count===1?' corte':' cortes'),click:()=>{more=count;leave();}
+        }))});
+      }
+      win.setMenu(Menu.buildFromTemplate(menu));
       win.setAutoHideMenuBar(false);
       win.setMenuBarVisibility(true);
       resolve(true);
@@ -326,6 +334,7 @@ function dockConcat(win,child) {
         win.setAutoHideMenuBar(true);
         win.setMenuBarVisibility(false);
         win.webContents.invalidate();
+        if(more && project) win.webContents.send('concat:more',project.id,more);
       }
       if(!ready)reject(new Error('O Windows não conseguiu encaixar o Concat. Confira se ele já está aberto.'));
     }
@@ -333,7 +342,7 @@ function dockConcat(win,child) {
     bridge.once('exit',finish);
   });
 }
-ipcMain.handle('concat:open', async event => {
+ipcMain.handle('concat:open', async (event,id) => {
   if (event.sender !== mainWindow?.webContents || concatOpening) return false;
   concatOpening = true;
   const base = app.getPath('userData');
@@ -364,7 +373,7 @@ ipcMain.handle('concat:open', async event => {
     const child=spawn(exe,[],{cwd:path.dirname(exe),detached:true,stdio:'ignore'});
     await require('node:events').once(child,'spawn');
     child.unref();
-    return await dockConcat(mainWindow,child);
+    return await dockConcat(mainWindow,child,id ? localServer.concatProject(id) : null);
   } catch(error) { concatOpening=false; throw error; }
 });
 

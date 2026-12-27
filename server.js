@@ -1158,6 +1158,21 @@ function subtitleCues(segments, clip, keepRanges = null, wordCaptions = false, s
   flush();
   return cues;
 }
+function singleWordSrt(text) {
+  if (!text.trim()) return '';
+  return formatSrt(parseSrt(text).flatMap(cue=>{
+    const parts=cue.text.trim().split(/\s+/);
+    const total=parts.reduce((sum,p)=>sum+p.length,0);
+    let start=cue.start;
+    return parts.map((word,i)=>{
+      const end=i===parts.length-1?cue.end:start+(cue.end-cue.start)*word.length/total;
+      const item={start,end,text:word};
+      start=end;
+      return item;
+    });
+  }));
+}
+
 function formatSrt(cues) {
   return cues.filter(cue => cue.text && Math.round(cue.end*1000) > Math.round(cue.start*1000))
     .map((cue,index) => `${index+1}\r\n${timecode(cue.start)} --> ${timecode(cue.end)}\r\n${cue.text.trim()}\r\n`).join('\r\n');
@@ -1495,7 +1510,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
   const hasEffects = editorEffects.isEdited(fx);
   const duration = keep.reduce((total,range) => total+range.end-range.start,0);
   const seconds = duration/fx.speed;
-  const captions = scaleSrt(reviewedSrt ?? learnedSubtitles.apply(input.memoryProfile,writeSrt(captionSegments,c,keep,enhancements.wordCaptions)),1/fx.speed);
+  const captions = singleWordSrt(scaleSrt(reviewedSrt ?? learnedSubtitles.apply(input.memoryProfile,writeSrt(captionSegments,c,keep,enhancements.wordCaptions)),1/fx.speed));
   const burn = input.burnSubtitles && Boolean(captions.trim());
   fs.writeFileSync(srt,captions,'utf8');
   const horizontal = composition.clipFormat(c,input.horizontal) === 'horizontal';
@@ -1923,8 +1938,8 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
     }
     record.diagnostics.exportPreparation = (record.diagnostics.exportPreparation || 0) + Math.round(performance.now()-preparedAt);
-    const whisperXAuto = input.whisperX === true || Boolean(input.burnSubtitles);
-    const selectedTiming = whisperXAuto || enhancements.preciseCaptions;
+    const whisperXAuto = !input.manual && (input.whisperX === true || input.burnSubtitles || selected.some(c=>c.burnCaptions));
+    const selectedTiming = whisperXAuto || (!input.manual && enhancements.preciseCaptions);
     const captionFallback = undefined;
     const aligned = new Map();
     if (selectedTiming) {
@@ -1950,14 +1965,14 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
     }
     const autoLearnCaptions = videoEnhancementOptions().learnFromSubtitleExports === true;
-    const baseName = slug(meta.title) + '_' + key;
+
     for (const [index, proposal] of selected.entries()) {
       signal.throwIfAborted();
       const {captionEdits,burnCaptions} = proposal;
       const c = clips[index];
       const alignedCaptions = aligned.get(c.id);
       const captionAlternative = proposal.captionAlternative || alignedCaptions;
-      const base = baseName + '_corte_' + String(record.proposals.indexOf(proposal) + 1).padStart(2,'0');
+      const base = slug(c.title || proposal.title || meta.title) + '_' + key + '_corte_' + String(record.proposals.indexOf(proposal) + 1).padStart(2,'0');
       const mp4 = path.join(downloadStage,base + '.mp4');
       const srt = path.join(downloadStage,base + '.srt');
       update('export','Exportando corte ' + (index + 1) + ' de ' + selected.length + '…',85 + Math.round(index / selected.length * 14));
@@ -2650,6 +2665,7 @@ function whisperXExecutable() {
 async function alignCutBatch(record,clips,folder,task,recognize = false) {
   const signal = task.controller.signal;
   const aligned = new Map();
+  const jobs=[];
   const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',signal,
     message => { task.message = message; });
   for (const [index,clip] of clips.entries()) {
@@ -2679,10 +2695,40 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
         cursor=next;
       });
     }
-    const cues = record.input.enhancements.wordCaptions
-      ? subtitleCues(words,clip,null,true,true).map(cue => ({...cue,start:cue.start+clip.start,end:cue.end+clip.start}))
-      : groupCaptionWords(words);
-    aligned.set(clip.id,{from:clip.start,to:clip.end,cues,words,method:'large-v3'});
+    aligned.set(clip.id,{from:clip.start,to:clip.end,cues:words,words,method:'large-v3'});
+    if (words.length) jobs.push({audio:files.input,output:prefix+'.stable.json',id:clip.id,
+      words:words.map(w=>({...w,start:w.start-clip.start,end:w.end-clip.start}))});
+  }
+  const python=whisperXExecutable();
+  const script=path.join(TOOLS,'stable_align.py');
+  if (jobs.length && python && /python(?:3)?(?:\.exe)?$/i.test(python) && fs.existsSync(script)) {
+    const manifest=path.join(folder,'stable.json');
+    fs.writeFileSync(manifest,JSON.stringify(jobs));
+    task.message='Sincronizando cada palavra com Stable-ts e Large-v3…';
+    try {
+      await run(python,['-B',script,manifest],null,null,task);
+      for(const item of jobs) {
+        if(!fs.existsSync(item.output))continue;
+        const a=aligned.get(item.id);
+        const raw=JSON.parse(fs.readFileSync(item.output,'utf8'));
+        if(raw.length!==item.words.length || raw.some((w,i)=>w.text!==item.words[i].text ||
+          !Number.isFinite(w.start)||!Number.isFinite(w.end)||w.end<w.start || Math.abs(w.start-item.words[i].start)>6))continue;
+        const duration=a.to-a.from;
+        const minimum=Math.min(.065,duration/(raw.length*2));
+        let cursor=0;
+        const words=raw.map((w,i)=>{
+          const latest=duration-(raw.length-i-1)*minimum;
+          const start=Math.max(cursor,Math.min(w.end-w.start>1.5?w.end-Math.min(.85,.14+w.text.length*.055):w.start,latest-minimum));
+          const end=Math.max(start+minimum,Math.min(latest,w.end,start+1.5,raw[i+1]?.start??duration));
+          cursor=end;
+          return {text:w.text,start:a.from+start,end:a.from+end};
+        });
+        Object.assign(a,{words,cues:words,method:'stable-ts'});
+      }
+    } catch(error) {
+      signal.throwIfAborted();
+      console.warn('Usando os tempos do Large-v3:',error.message);
+    }
   }
   return aligned;
 }
@@ -3703,7 +3749,6 @@ async function generateProject(body,respond,item) {
     if (body.fixedFrame === true) enhancementSettings.speakerReframe = false;
     const cloud = cloudCaptionProvider(enhancementSettings.transcriptionModel);
     if (cloud && !cloud.key) return respond(400,{error:cloud.missing});
-    if(enhancementSettings.preciseCaptions&&!cloud&&(!process.env.CORTES_CLIPSAI_PYTHON||!fs.existsSync(process.env.CORTES_CLIPSAI_PYTHON)))return respond(400,{error:'Legendas com alinhamento preciso exigem a instalação avançada do WhisperX no painel de aprimoramentos.'});
     if (!horizontal && enhancementSettings.speakerReframe && !speakerReframePython(enhancementSettings)) {
       const talkNet = enhancementSettings.speakerEngine === 'talknet';
       return respond(400,{error:talkNet ? 'Instale o TalkNet no painel de aprimoramentos.'
@@ -4220,6 +4265,11 @@ server.forgetYoutubeSession = () => {
 };
 server.probeWhisperVulkan = probeWhisperVulkan;
 server.localVideoExtensions = LOCAL_VIDEO_EXTENSIONS;
+server.concatProject = id => {
+  if(typeof id!=='string')return null;
+  const r=projects.read(id);
+  return r?.result?.output ? {id,output:r.result.output,more:!r.input.manual && canGenerateMore(r)} : null;
+};
 server.selectLocalVideo = file => {
   if (!path.isAbsolute(file) || !LOCAL_VIDEO_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase()) || !fs.lstatSync(file, {throwIfNoEntry:false})?.isFile()) {
     throw new Error('Escolha um arquivo de vídeo válido do PC.');

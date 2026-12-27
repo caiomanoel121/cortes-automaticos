@@ -124,8 +124,7 @@
                 <button id="clear-video-file" class="text-button hidden" type="button">Voltar ao link</button>
               </div>
               <div class="create-footer">
-                <button type="button" class="secondary open-concat">Concat completo ↗</button>
-                <button id="manual-editor" type="button" class="secondary">Editar vídeo sem IA</button>
+                <button type="button" class="secondary open-concat">Editar no Concat sem IA</button>
                 <button id="generate" class="primary" type="submit">Gerar cortes</button>
               </div>
               <details id="youtube-session" class="simple-details">
@@ -218,8 +217,7 @@
                 <header class="editor-panel-heading">
                   <h3 data-draft-editor-only>Monitor do corte</h3>
                   <h3 id="draft-preview-title" data-draft-quick-only></h3>
-                  <button type="button" class="secondary open-concat">Concat completo ↗</button>
-                  <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Editar corte</button>
+                  <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Preparar e abrir no Concat</button>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
                   <select id="draft-preview-mode" data-draft-editor-only><option value="clip">Corte selecionado</option><option value="full">Vídeo completo</option></select>
                 </header>
@@ -351,8 +349,8 @@
                 <p id="draft-caption-status" role="status"></p>
                 <input hidden type="checkbox" id="draft-whisperx">
                 <small id="draft-whisperx-status" role="status"></small>
-                <label for="draft-caption-style">Estilo da legenda</label>
-                <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa por palavra</option><option value="box">Branca com fundo escuro</option></select>
+                <label for="draft-caption-style">Estilo da legenda · uma palavra por vez</label>
+                <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa</option><option value="box">Branca com fundo escuro</option></select>
                 <div id="draft-caption-list"></div>
                 <small>Clique no tempo para ouvir a frase. Use a opção abaixo da prévia para escolher se a legenda será gravada no vídeo.</small>
                 <label class="draft-caption-burn"><input type="checkbox" id="draft-caption-auto-learn"> Aprender com as correções ao exportar</label>
@@ -544,6 +542,7 @@
             <div class="result-toolbar">
               <p id="result-summary" class="result-summary"></p>
               <div class="review-actions">
+                <button type="button" id="result-concat" class="secondary open-concat">Editar no Concat</button>
                 <button id="open-folder" class="secondary" type="button">Abrir pasta dos cortes</button>
                 <button id="new-project" class="primary" type="button">Novo vídeo</button>
               </div>
@@ -587,7 +586,7 @@
                       <select hidden id="caption-model"><option value="large-v3">Large-v3</option></select>
                       <button type="button" id="retranscribe-cut" class="ai-action">Refazer legenda do corte</button>
                     </div>
-                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). O app calcula os tempos no áudio de cada corte.</small>
+                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). Para alinhar as palavras, instale o Stable-ts em Vídeo e legendas. O primeiro uso baixa mais cerca de 3 GB.</small>
                   </div>
                   <details id="cue-editor" class="review-subtitles">
                     <summary>Editar por frase</summary>
@@ -731,7 +730,7 @@
                   <small id="deepgram-captions-status" role="status"></small>
                   <p class="ai-detail"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Abrir Deepgram</a></p>
                 </details>
-              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label><input id="word-captions" type="checkbox"><span><b>Legendas palavra a palavra</b><small>Cria linhas curtas de legenda; pode levar mais tempo na transcrição.</small></span></label><input hidden type="checkbox" id="precise-captions"><label hidden>Quando recalcular os tempos <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
+              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><input hidden checked type="checkbox" id="word-captions"><input hidden type="checkbox" id="precise-captions"><label hidden>Quando recalcular os tempos <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
           <div class="clipsai-setup">
             <button type="button" id="enable-whisper-vulkan" class="ai-action">Ativar GPU Vulkan</button>
             <small>O app testa a GPU e salva a preferência automaticamente. Se o Vulkan falhar durante uma transcrição, o app usa a CPU.</small>
@@ -742,10 +741,10 @@
               <div class="python-picker"><input id="whisper-vulkan-dir" aria-label="Pasta do Whisper Vulkan" readonly><button type="button" id="pick-whisper-vulkan">Escolher pasta</button></div>
             </details>
           </div>
-          <label class="frame-control"><span><b>Posição do enquadramento vertical</b><small>Escolha qual lado priorizar ao converter para 9:16.</small></span><select id="framing"><option value="center">Centro</option><option value="left">Esquerda</option><option value="right">Direita</option></select></label></div><label class="heavy-option"><input id="speaker-reframe" type="checkbox"><span><b>Reenquadrar automaticamente quem está falando</b><small>Disponível para cortes verticais sem camadas personalizadas.</small></span></label><div class="enhancement-options"><label class="frame-control"><span><b>Método de reenquadramento</b><small>TalkNet usa áudio e imagem na CPU e dispensa token.</small></span><select id="speaker-engine"><option value="talknet">TalkNet local</option><option value="clipsai">ClipsAI com Hugging Face</option></select></label></div><div class="clipsai-setup"><label for="advanced-ai-dir">Pasta para instalar Python e dependências</label><div class="python-picker"><input id="advanced-ai-dir" readonly><button type="button" id="pick-advanced-ai-dir">Escolher pasta</button></div><label class="auto-python-option"><input id="auto-python" type="checkbox" checked><span><b>Baixar e instalar Python automaticamente</b><small>Usa o Python 3.12 já instalado ou o instala automaticamente se faltar. Os pacotes ficam na pasta escolhida e o PATH do Windows não é alterado. Desmarque para selecionar outra instalação.</small></span></label><div id="manual-python"><label for="python-path">Python 3.10+ já instalado</label><div class="python-picker"><input id="python-path" readonly placeholder="Escolha python.exe"><button type="button" id="pick-python">Selecionar</button></div></div><div class="token-row"><input id="clipsai-token" type="password" autocomplete="new-password" placeholder="Token Hugging Face (salvo criptografado)"><button type="button" id="save-clipsai-token" class="api-clear">Salvar token</button><button type="button" id="clear-clipsai-token" class="api-clear">Remover</button></div><p class="ai-detail"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Abrir Hugging Face</a></p><button type="button" id="install-clipsai" class="ai-action">Instalar ClipsAI e WhisperX</button> <button type="button" id="install-talknet" class="ai-action">Instalar TalkNet</button><small id="talknet-status" role="status"></small><div id="dependency-progress" hidden>
+          <label class="frame-control"><span><b>Posição do enquadramento vertical</b><small>Escolha qual lado priorizar ao converter para 9:16.</small></span><select id="framing"><option value="center">Centro</option><option value="left">Esquerda</option><option value="right">Direita</option></select></label></div><label class="heavy-option"><input id="speaker-reframe" type="checkbox"><span><b>Reenquadrar automaticamente quem está falando</b><small>Disponível para cortes verticais sem camadas personalizadas.</small></span></label><div class="enhancement-options"><label class="frame-control"><span><b>Método de reenquadramento</b><small>TalkNet usa áudio e imagem na CPU e dispensa token.</small></span><select id="speaker-engine"><option value="talknet">TalkNet local</option><option value="clipsai">ClipsAI com Hugging Face</option></select></label></div><div class="clipsai-setup"><label for="advanced-ai-dir">Pasta para instalar Python e dependências</label><div class="python-picker"><input id="advanced-ai-dir" readonly><button type="button" id="pick-advanced-ai-dir">Escolher pasta</button></div><label class="auto-python-option"><input id="auto-python" type="checkbox" checked><span><b>Baixar e instalar Python automaticamente</b><small>Usa o Python 3.12 já instalado ou o instala automaticamente se faltar. Os pacotes ficam na pasta escolhida e o PATH do Windows não é alterado. Desmarque para selecionar outra instalação.</small></span></label><div id="manual-python"><label for="python-path">Python 3.10+ já instalado</label><div class="python-picker"><input id="python-path" readonly placeholder="Escolha python.exe"><button type="button" id="pick-python">Selecionar</button></div></div><div class="token-row"><input id="clipsai-token" type="password" autocomplete="new-password" placeholder="Token Hugging Face (salvo criptografado)"><button type="button" id="save-clipsai-token" class="api-clear">Salvar token</button><button type="button" id="clear-clipsai-token" class="api-clear">Remover</button></div><p class="ai-detail"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Abrir Hugging Face</a></p><button type="button" id="install-clipsai" class="ai-action">Instalar ou atualizar Stable-ts e ClipsAI</button> <button type="button" id="install-talknet" class="ai-action">Instalar TalkNet</button><small id="talknet-status" role="status"></small><div id="dependency-progress" hidden>
   <div class="dependency-meta"><strong id="dependency-step"></strong><span id="dependency-time"></span></div>
   <progress id="dependency-bar" max="4" aria-labelledby="dependency-step" aria-describedby="clipsai-status"></progress>
-</div><small id="clipsai-status" role="status">Instala ClipsAI, WhisperX e PyTorch em um ambiente Python isolado; pode baixar vários GB. Você precisa aceitar o acesso ao modelo Pyannote na Hugging Face.</small></div><p>O reenquadramento por falante fica desligado por padrão. Centro/esquerda/direita não precisa de downloads adicionais.</p></details></section>
+</div><small id="clipsai-status" role="status">Instala Stable-ts, ClipsAI, WhisperX e PyTorch em um ambiente Python isolado; pode baixar vários GB. Você precisa aceitar o acesso ao modelo Pyannote na Hugging Face.</small></div><p>O reenquadramento por falante fica desligado por padrão. Centro/esquerda/direita não precisa de downloads adicionais.</p></details></section>
             <section class="card settings-page" data-settings-panel="learning" hidden><h2>Aprendizado</h2><div class="enhancement-options"><label><input id="learn-from-cuts" type="checkbox"><span><b>Aprender com meus cortes</b><small>Usa cortes aprovados, descartados e ajustados como exemplos nas próximas análises do Ollama. Os exemplos ficam neste computador.</small></span></label>
           <div class="memory-profile"><label for="memory-profile">Perfil da memória para novos projetos</label>
             <input id="memory-profile" type="text" maxlength="60" list="memory-profiles" placeholder="Geral" value="Geral" autocomplete="off">
