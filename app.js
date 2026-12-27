@@ -322,7 +322,7 @@ document.addEventListener('visibilitychange', () => {
 });
 let concatAfterExport=null;
 function showResults(result, focusName) {
-  if(concatAfterExport===result.id) {
+  if(concatAfterExport && concatAfterExport===result.id && result.clips.length) {
     concatAfterExport=null;
     queueMicrotask(()=>$('#result-concat').click());
   }
@@ -387,6 +387,36 @@ function showResults(result, focusName) {
   $('#ai-chat-log').innerHTML = '<div class="chat-empty">Selecione um corte e faça uma pergunta.</div>';
   $('#chat-disclosure').textContent = providerSelect.value === 'api' ? 'A pergunta e o contexto do corte selecionado serão enviados ao provedor da API.' : 'A IA local usa o texto e os dados do corte selecionado para sugerir melhorias.';
   $('#clip-list').innerHTML = result.clips.map((clip, index) => `<article class="clip review-clip${index === selectedClipIndex ? ' selected' : ''}" data-index="${index}"><button class="clip-select" type="button" aria-label="Assistir corte ${index + 1}"><span class="clip-play">▶</span><span class="clip-info" title="${escapeHtml(clip.reason || '')}"><b>${escapeHtml(clip.publication?.title || clip.title || clip.name)}</b><span>${fmt(clip.start)} – ${fmt(clip.end)} · ${window.cortesComposition.clipFormat(clip,result.format === 'horizontal') === 'horizontal' ? '16:9' : '9:16'}</span></span></button><a class="clip-download" href="${clipDownloadUrl(clip, result.id)}" download title="${clip.saved ? 'Corte salvo' : 'Salvar corte'}" aria-label="${clip.saved ? 'Corte salvo' : 'Salvar corte'}">${clip.saved ? '✓' : '↓'}</a></article>`).join('');
+  for(const row of document.querySelectorAll('#clip-list .review-clip')){
+    const clip=result.clips[Number(row.dataset.index)];
+    const video=document.createElement('video');
+    video.muted=true;video.playsInline=true;video.preload='none';
+    const cover=document.createElement('canvas');
+    cover.className='cut-cover';
+    cover.width=180;cover.height=320;
+    const paint=()=>{
+      if(!video.videoWidth||video.readyState<2||!cover.isConnected)return;
+      const ctx=cover.getContext('2d');
+      const scale=Math.min(180/video.videoWidth,320/video.videoHeight);
+      const width=video.videoWidth*scale,height=video.videoHeight*scale;
+      ctx.drawImage(video,(180-width)/2,(320-height)/2,width,height);
+      if(!video.paused)requestAnimationFrame(paint);
+    };
+    video.onplaying=paint;
+    video.onseeked=paint;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting)){
+        observer.disconnect();
+        video.preload='auto';
+        video.src=clipVideoUrl(clip);
+        video.onloadeddata=()=>{video.preload='metadata';video.currentTime=Math.min(1,video.duration/3);paint();};
+      }
+    },{rootMargin:'90px'});
+    observer.observe(cover);
+    row.querySelector('button').prepend(cover);
+    row.onmouseenter=()=>video.play().catch(()=>{});
+    row.onmouseleave=()=>video.pause();
+  }
   const preview = $('#clip-preview');
   preview.pause();
   if (!hasClips) {
@@ -941,7 +971,9 @@ $('#create-form').addEventListener('submit', async event => {
     releaseSourcePreview();
     draftVideo.pause();
     await flushCaptionDrafts();
-    await api('/api/generate', { ...source, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !autoExport.checked, ...window.cortesSimple?.options() });
+    const direct=autoExport.checked && !$('#create-trash-original').checked;
+    const started=await api('/api/generate', { ...source, openConcat:direct, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
+    concatAfterExport=direct ? started.projectId : null;
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
     stopPolling();
@@ -965,7 +997,7 @@ for (const button of document.querySelectorAll('.open-concat')) {
     button.textContent='Preparando Concat…';
     try {
       await flushCaptionDrafts();
-      toast('Preparando o editor integrado. Primeiro uso: 126 MB. Use Importar para escolher o vídeo.');
+      toast(button.id==='result-concat'?'Montando a linha do tempo com os cortes…':'Preparando o editor integrado. Primeiro uso: 126 MB.');
       await window.cortesSecure.openConcat(button.id==='result-concat'?reviewResult?.id:null);
     } catch(error) { toast(error.message); }
     finally { button.textContent=label; button.disabled=false; }

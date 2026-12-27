@@ -370,10 +370,13 @@ ipcMain.handle('concat:open', async (event,id) => {
       }
     }
     await check(exe,'4f7a74acf403478a4c7ba11c8c444a1ece21d11949a8285061aed3193188b179');
-    const child=spawn(exe,[],{cwd:path.dirname(exe),detached:true,stdio:'ignore'});
+    const project=id?localServer.concatProject(id):null;
+    if(id&&!project)throw Error('Reabra o projeto salvo para carregar os cortes.');
+    const folderToOpen=project?await require('./concat-project')(project,exe):null;
+    const child=spawn(exe,folderToOpen?['--project',folderToOpen]:[],{cwd:path.dirname(exe),detached:true,stdio:'ignore'});
     await require('node:events').once(child,'spawn');
     child.unref();
-    return await dockConcat(mainWindow,child,id ? localServer.concatProject(id) : null);
+    return await dockConcat(mainWindow,child,project);
   } catch(error) { concatOpening=false; throw error; }
 });
 

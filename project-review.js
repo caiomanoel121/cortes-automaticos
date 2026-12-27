@@ -357,8 +357,8 @@ function renderDraftCuts() {
     row.className = 'clip-card';
     const thumb = document.createElement('canvas');
     const horizontal = window.cortesComposition.clipFormat(clip,draftProject.horizontal) === 'horizontal';
-    thumb.width = horizontal ? 192 : 108;
-    thumb.height = horizontal ? 108 : 192;
+    thumb.width = horizontal ? 320 : 180;
+    thumb.height = horizontal ? 180 : 320;
     thumb.setAttribute('aria-hidden','true');
     const title = document.createElement('strong');
     title.textContent = button.textContent;
@@ -898,7 +898,7 @@ async function submitDraft(action,variant) {
 }
 $('#draft-save').onclick = () => submitDraft('save');
 $('#draft-learn').onclick = () => submitDraft('feedback');
-$('#draft-export').onclick = () => submitDraft('export');
+$('#draft-export').onclick = prepareConcat;
 $('#draft-add-cut').onclick = () => submitDraft('add-cut');
 $('#draft-split').onclick = () => submitDraft('split');
 $('#draft-duplicate').onclick = () => submitDraft('duplicate-cut');

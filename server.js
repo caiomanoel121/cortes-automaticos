@@ -630,6 +630,37 @@ async function transcribeCloud(audio,task,onProgress,preferWordTimes,modelId,che
   }
 }
 
+function exportTitle(clip,captions,segments){
+  if(clip.titleEdited)return clip.title;
+  const existing=String(clip.title||'').trim();
+  if(existing&&!/^(?:trecho da live|corte|momento|trecho do v[ií]deo)(?:$|\s*[·#:\d])/i.test(existing)&&clip.grounding!=='neutral')return existing;
+  const source=captions?.words?.length?captions.words:captions?.cues?.length?captions.cues:segments;
+  const lines=[];
+  let last=null, buffer='';
+  const flush=()=>{if(buffer.trim())lines.push(buffer.trim());buffer='';};
+  for(const w of source||[]){
+    if(w.start<clip.start-.01||w.end>clip.end+.01)continue;
+    if(last!==null&&w.start-last>.75)flush();
+    buffer+=' '+w.text;last=w.end;
+    if(/[.!?…]$/.test(w.text.trim()))flush();
+  }
+  flush();
+  const topics=/\b(?:partida|jogo|batalha|portal|dinossauro|suportes?|live|personagem|feiticeira|tancar|matou|matar|cura(?:r|m)?|voando|gol|vitória|derrota|time|equipe|inimigo|ataque|defesa|risada|campeonato|vitória|dinheiro|segredo|problema|preço|desafio)\b/iu;
+  const candidates=lines.flatMap(line=>line.split(/(?<=[.!?…])\s+|,\s+(?=[A-ZÁÉÍÓÚ])/u)).map(line=>{
+    const text=line.replace(/,\s*(?:velho|cara|mano|hein)(?:\s*,.*)?[.!?]*$/iu,'').replace(/^.*?\b(?:porra|caralho)\s+(?=\S+\s+\S+\s+\S+)/iu,'').replace(/\s+(?:e|o|a|de|um|uma|que|do|da)$/iu,'').replace(/^(?:(?:ah|é|ô|ei|pô|caralho|porra|mano|velho|caramba)[,!]?\s+)+/iu,'').replace(/,? (?:mano|velho|cara|né|hein)[.!?]*$/iu,'').trim();
+    const tokens=text.split(/\s+/);
+    const terms=new Set(tokens.map(t=>t.toLowerCase().replace(/[^\p{L}]/gu,'')).filter(t=>t.length>=4&&!/^(esse|essa|aqui|isso|cara|ainda|agora|muito|tudo|todo|como|porque|você|para|então|também)$/.test(t)));
+    const score=(topics.test(text)?4:0)+Math.min(terms.size,4)*2-Math.abs(tokens.length-6)*.45+(/[!?]$/.test(text)?1:0)
+      -(/\b(?:porra|caralho|foda|autista)\b/i.test(text)?5:0)-(/^(?:e|mas|que|porque) /i.test(text)?1:0);
+    const repetitions=tokens.length-new Set(tokens.map(t=>t.toLowerCase().replace(/[^\p{L}]/gu,''))).size;
+    return {text,score:score-repetitions*1.5};
+  }).filter(x=>x.text.length>=6&&!/^\[.*\]$/.test(x.text)).sort((a,b)=>b.score-a.score);
+  let title=candidates[0]?.text;
+  if(!title)return existing||'Sem fala reconhecida';
+  if(title.length>60)title=title.slice(0,59).replace(/\s+\S*$/,'')+'…';
+  return title.charAt(0).toUpperCase()+title.slice(1);
+}
+
 function slug(s) {
   return (s || 'video').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'video';
 }
@@ -1972,6 +2003,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       const c = clips[index];
       const alignedCaptions = aligned.get(c.id);
       const captionAlternative = proposal.captionAlternative || alignedCaptions;
+      c.title=exportTitle(c,captionAlternative,segments);
       const base = slug(c.title || proposal.title || meta.title) + '_' + key + '_corte_' + String(record.proposals.indexOf(proposal) + 1).padStart(2,'0');
       const mp4 = path.join(downloadStage,base + '.mp4');
       const srt = path.join(downloadStage,base + '.srt');
@@ -3809,7 +3841,7 @@ async function generateProject(body,respond,item) {
     } else {
       executeJob(input, videoJob, youtubeSession);
     }
-    return respond(202,{ok:true});
+    return respond(202,{ok:true,...(body.openConcat ? {projectId:videoJob.record.id} : {})});
 }
 
 const server = http.createServer(async (req,res) => {
@@ -4268,7 +4300,7 @@ server.localVideoExtensions = LOCAL_VIDEO_EXTENSIONS;
 server.concatProject = id => {
   if(typeof id!=='string')return null;
   const r=projects.read(id);
-  return r?.result?.output ? {id,output:r.result.output,more:!r.input.manual && canGenerateMore(r)} : null;
+  return r?.result?.output ? {id,output:r.result.output,clips:r.result.clips,more:!r.input.manual && canGenerateMore(r)} : null;
 };
 server.selectLocalVideo = file => {
   if (!path.isAbsolute(file) || !LOCAL_VIDEO_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase()) || !fs.lstatSync(file, {throwIfNoEntry:false})?.isFile()) {

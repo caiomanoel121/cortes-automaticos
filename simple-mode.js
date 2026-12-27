@@ -32,12 +32,12 @@
   const countLabel = document.querySelector('label[for="clip-count"]');
   if (countLabel) countLabel.textContent = 'Quantos cortes';
 
-  const state = {layout: 'full', corner: 'tl', captionStyle: 'clean', hook: false, cover: false, audioFirst: true, openEditor: true};
+  const state = {layout: 'split', corner: 'tl', captionStyle: 'clean', hook: false, cover: false, audioFirst: true, openEditor: true};
   const group = (label, key, items) => {
-    const box = make('div', {className: 'choice-group'});
+    const box = make('div', {className: 'choice-group pick-'+key});
     const buttons = items.map(([value, text]) => {
       const button = make('button', {type: 'button', textContent: text});
-      button.onclick = () => { state[key] = value; paint(); };
+      button.onclick = () => { state[key] = value; if(key==='captionStyle')$('#burn-on-export').checked=value!=='off'; paint(); };
       button.dataset.value = value;
       return button;
     });
@@ -51,23 +51,37 @@
   };
   const corner = group('Onde a câmera aparece na live', 'corner', [['tl', '↖ Em cima'], ['tr', '↗ Em cima'], ['bl', '↙ Embaixo'], ['br', '↘ Embaixo']]);
   const layout = group('Layout', 'layout', [['split', 'Câmera em cima'], ['full', 'Tela cheia'], ['webcam', 'Só câmera']]);
-  const caption = group('Legenda · uma palavra por vez', 'captionStyle', [['clean', 'Branca'], ['bold', 'Destaque'], ['pink', 'Rosa'], ['gold', 'Amarela'], ['box', 'Com fundo']]);
+  const caption = group('Legenda · uma palavra por vez', 'captionStyle', [['clean', 'Clássica'], ['bold', 'Destaque'], ['pink', 'Rosa'], ['gold', 'Amarela'], ['box', 'Caixa'], ['off','Sem']]);
   const auto = $('#auto-export');
-  auto.checked = false;
-  auto.closest('label').style.display = 'none';
-  const appearance = make('details',{className:'cut-extras'});
-  appearance.append(make('summary',{textContent:'Enquadramento e legenda'}),layout,corner,caption);
+  auto.checked = true;
+  const direct=auto.closest('label');direct.className='simple-toggle';direct.querySelector('span').textContent='Abrir direto no Concat após gerar';
+  const appearance=make('section',{className:'cut-extras'});
+  const amount=make('div',{className:'choice-group pick-amount'});
+  amount.append(make('span',{textContent:'Quantos cortes'}));
+  for(const opt of count.options){
+    const btn=make('button',{type:'button',textContent:opt.value==='max'?'Máximo':opt.value});
+    btn.dataset.value=opt.value;
+    btn.onclick=()=>{count.value=opt.value;count.dispatchEvent(new Event('change',{bubbles:true}));};
+    amount.append(btn);
+  }
+  const paintCount=()=>amount.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(count.value===b.dataset.value)));
+  count.addEventListener('change',paintCount);paintCount();
+  appearance.append(amount,layout,corner,caption,direct);
+  $('#generate').textContent='✦  Gerar cortes';
+  $('#create-title').textContent='Criar cortes';
+  $('#create-title').nextElementSibling.textContent='Cole o link, escolha o estilo e gere seus cortes.';
+  $('label[for="video-url"]').textContent='Link da live';
   $('.create-footer').before(appearance);
   [corner, layout, caption].forEach(box => box.paint());
 
-  window.cortesSimple = {options: () => ({audioFirst: state.audioFirst, simple: {...state, request: ''}})};
+  window.cortesSimple = {options: () => ({audioFirst: state.audioFirst, simple: {...state, captionStyle:state.captionStyle==='off'?'clean':state.captionStyle, request: ''}})};
   const dashboard = $('.workspace-nav [data-page="dashboard"]');
   dashboard.style.display = 'none';
   const performance = make('button', {type: 'button', className: 'secondary', textContent: 'Ver desempenho'});
   performance.onclick = () => window.cortesLayout.showPage('dashboard', {focus: true});
   panel.append(performance);
 
-  const more = make('button', {type: 'button', className: 'text-button', textContent: 'Duração e quantidade'});
+  const more = make('button', {type: 'button', className: 'text-button', textContent: 'Mais opções'});
   more.onclick = () => window.cortesLayout.showPage('settings', {section: 'cuts', focus: true});
   $('.create-footer').after(more);
 
