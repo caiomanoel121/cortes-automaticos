@@ -58,6 +58,9 @@ def aligned_words(result):
         start, end = word.get('start'), word.get('end')
         text = word['word'].strip()
         if text and start is not None and end is not None and math.isfinite(start) and math.isfinite(end) and end > start:
+            # Forced alignment can assign an entire pause to a single token.
+            if end - start > 2.0:
+                end = start + min(1.5, 0.45 + 0.09 * len(text))
             present.append({'start': start, 'end': end, 'text': text})
     return present
 
@@ -133,3 +136,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

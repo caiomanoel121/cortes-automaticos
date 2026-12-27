@@ -278,3 +278,6 @@
 @media (prefers-reduced-motion:reduce) {
   #app-shell *,#app-shell *::before,#app-shell *::after { transition:none!important; animation:none!important; }
 }
+
+#app-shell .stored-project-row:has(> :nth-child(3)) { grid-template-columns:minmax(0,1fr) auto auto; }
+@media(max-width:720px){#app-shell .stored-project-row:has(> :nth-child(3)) { grid-template-columns:1fr auto; } #app-shell .stored-project-row > :first-child { grid-column:1/-1; }}

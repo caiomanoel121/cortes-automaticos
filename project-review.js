@@ -206,7 +206,28 @@ async function refreshStoredProjects(page = storedProjectsPage) {
       };
       const row = document.createElement('div');
       row.className = 'stored-project-row';
-      row.append(button,remove);
+      row.append(button);
+      if (project.state === 'review' || project.state === 'done') {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'secondary';
+        edit.textContent = 'Voltar ao editor';
+        edit.onclick = async () => {
+          button.disabled = edit.disabled = remove.disabled = true;
+          try {
+            draftVideo.pause();
+            await flushCaptionDrafts();
+            const {draft} = await api('/api/projects/editor',{id:project.id});
+            releaseSourcePreview();
+            window.cortesLayout.showPage('review',{focus:true});
+            showDraftReview(draft);
+            showDraftMode('edit');
+          } catch (error) { toast(error.message); }
+          finally { button.disabled = edit.disabled = remove.disabled = false; }
+        };
+        row.append(edit);
+      }
+      row.append(remove);
       list.append(row);
     }
   } catch(error) {

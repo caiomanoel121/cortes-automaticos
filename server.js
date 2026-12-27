@@ -2391,6 +2391,57 @@ function projectDraft(record,notice,addedClipId) {
     })};
 }
 
+function reopenForEditing(record) {
+  if (!record.proposals?.length) throw new Error('Este projeto não tem cortes para editar.');
+  if (!record.result && !record.completed.length) return record;
+  const id = randomUUID();
+  const originals = path.resolve(record.archive,'originais');
+  const links = new Map();
+  function keepSource(file) {
+    if (!mediaFileExists(file)) return undefined;
+    if (links.has(file)) return links.get(file);
+    if (!path.resolve(file).startsWith(originals+path.sep)) return file;
+    const target = path.join(originals,id+'-'+links.size+path.extname(file));
+    fs.linkSync(file,target);
+    links.set(file,target);
+    return target;
+  }
+  try {
+    if (!fullVideo(record) && !record.proposals.some(clip=>segmentVideo(record,clip))) {
+      throw new Error('Restaure o vídeo original ou os trechos salvos para voltar ao editor.');
+    }
+    record.id = id;
+    record.meta.title += ' · Edição';
+    record.input = {...record.input,reviewBeforeExport:true,trashOriginal:false};
+    if (!record.input.localVideo) record.video = keepSource(record.video);
+    record.audioFile = keepSource(record.audioFile);
+    for (const clip of record.proposals) {
+      const last = record.completed.find(item=>item.proposalId===clip.id);
+      if (last) {
+        clip.start = last.start;
+        clip.end = last.end;
+        clip.layout = last.layout ?? clip.layout;
+        clip.format = last.format ?? clip.format;
+        clip.captionStyle = last.captionStyle ?? clip.captionStyle;
+        if (!clip.captionAlternative && last.alignedCaptions && !clip.captionEdits?.length && !clip.captionTimes?.length) {
+          clip.captionAlternative = last.alignedCaptions;
+        }
+      }
+      clip.sourceVideo = keepSource(last?.sourceVideo || clip.sourceVideo);
+    }
+    record.completed = [];
+    record.exportRequested = false;
+    delete record.result;
+    delete record.pausedPhase;
+    delete record.comparison;
+    projects.save(record);
+    return record;
+  } catch (error) {
+    for (const target of links.values()) fs.rmSync(target,{force:true});
+    throw error;
+  }
+}
+
 function attachReviewSource(project) {
   const record = project.record;
   project.result = record.result || null;
@@ -2931,7 +2982,7 @@ async function handleProjects(req,res,action,params) {
       stopVideoProcess(previous.child);
       return json(res,202,{ok:true});
     }
-    if (action === 'open') {
+    if (action === 'open' || action === 'editor') {
       queue.running = false;
       if (server.isBusy() || queueStarting) return json(res,409,{error:'Aguarde o processamento atual terminar.'});
       let record = projects.read(body.id);
@@ -2941,6 +2992,10 @@ async function handleProjects(req,res,action,params) {
         record = projects.read(body.id);
       }
       if (job !== previous || server.isBusy()) return json(res,409,{error:'Outro projeto já está em andamento.'});
+      if (action === 'editor') {
+        if (record.pausedPhase) return json(res,409,{error:'Continue o processamento antes de editar.'});
+        record = reopenForEditing(record);
+      }
       const project = {record,phase:'starting',source:record.input.localVideo ? 'file' : 'url',
         message:'Retomando projeto…',percent:0,controller:new AbortController(),child:null,downloads:0};
       const pausedPhase = record.pausedPhase;
@@ -2983,6 +3038,7 @@ async function handleProjects(req,res,action,params) {
         project.percent = 85;
       }
       job = project;
+      if (action === 'editor') return json(res,200,{draft:projectDraft(record,'Edição do projeto salvo')});
       if (project.phase === 'starting') executeJob(record.input,project);
       return json(res,202,{ok:true});
     }
