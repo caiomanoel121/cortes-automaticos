@@ -79,6 +79,7 @@
       "releaseType": "release"
     },
     "extraResources": [
+      {"from":"ConcatHost.cs","to":"ConcatHost.cs"},
       {
         "from": "tools",
         "to": "tools",

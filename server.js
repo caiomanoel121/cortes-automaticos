@@ -1751,16 +1751,13 @@ async function executeJob(input, videoJob, youtubeSession) {
       const threads = processingThreads();
       update('transcribe', 'Preparando ' + modelLabel + '…', 59);
       const cloud = cloudCaptionProvider(modelId);
-      const precise = enhancements.preciseCaptions && enhancements.preciseScope !== 'selected';
-      const splitWords = enhancements.wordCaptions && !precise;
+      const splitWords = enhancements.wordCaptions;
       const language = enhancements.preciseCaptions || captionModels.has(selectedModel) ? 'pt' : 'auto';
       const sourcePath = video || audio;
       const stat = fs.statSync(sourcePath);
       const checkpoint = {file:transcriptCheckpoint,source:[sourcePath,stat.size,stat.mtimeMs]};
       const alignFile = transcriptCheckpoint+'.alinhamento';
-      const alignmentCache = precise && !cloud ? resumeChunks(alignFile,JSON.stringify([modelId,language,checkpoint.source])) : null;
-      const raw = alignmentCache?.get(0);
-      const model = cloud || raw ? null : await prepareModel(path.join(DATA,'caption-models'),modelId,signal,(message, percent) => {
+      const model = cloud ? null : await prepareModel(path.join(DATA,'caption-models'),modelId,signal,(message, percent) => {
         update('transcribe',message,59 + Math.round((percent || 0) * 0.05));
       });
       const recognitionStarted = performance.now();
@@ -1768,7 +1765,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       const showProgress = percent => { videoJob.percent = Math.min(72,65+Math.round(percent*0.07)); };
       const energy = await scanWavEnergy(audio,signal);
       let hooks = null;
-      if (audioFirstMode && !raw) {
+      if (audioFirstMode) {
         update('audio','Procurando os picos e ganchos no áudio…',56);
         hooks = await findAudioHooks(audio,{energy,duration:meta?.duration,count:input.count,heatmap:meta?.heatmap});
         if (hooks.length) {
@@ -1776,10 +1773,7 @@ async function executeJob(input, videoJob, youtubeSession) {
           record.diagnostics.audioHooksCount = hooks.length;
         }
       }
-      if (raw) {
-        ({segments,captionSegments} = raw);
-        record.diagnostics.whisperBackend = raw.backend;
-      } else if (hooks?.length) {
+      if (hooks?.length) {
         update('transcribe',`Ouvindo os ${hooks.length} melhores momentos com ${modelLabel}…`,65);
         const recognized = await transcribeHookWindows({hooks,audio,folder,modelId,model,threads,videoJob,enhancements,language,splitWords,cloud,onProgress:showProgress});
         record.diagnostics.whisperBackend = recognized.backend + ' · Ganchos no áudio';
@@ -1792,7 +1786,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       } else if (modelId === 'parakeet') {
         const recognized = await transcribeParakeet(model,audio,threads,videoJob,showProgress,checkpoint);
         segments = recognized.phrases;
-        captionSegments = precise || splitWords ? recognized.words : segments;
+        captionSegments = splitWords ? recognized.words : segments;
         record.diagnostics.whisperBackend = 'Parakeet v3 · CPU';
       } else {
         const recognized = await transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
@@ -1818,30 +1812,6 @@ async function executeJob(input, videoJob, youtubeSession) {
         }
       }
       record.diagnostics.whisperSpeech = Math.round(performance.now()-recognitionStarted);
-      if (precise && !cloud && segments.length) {
-        if (!raw) alignmentCache.save(0,{segments,captionSegments,backend:record.diagnostics.whisperBackend});
-        update('transcribe','Alinhando palavras com WhisperX…',73);
-        const alignmentInput = path.join(folder,'segmentos-para-alinhar.json');
-        const alignmentOutput = path.join(folder,'whisperx.json');
-        fs.writeFileSync(alignmentInput,JSON.stringify(segments),'utf8');
-        try {
-          await runVideo(process.env.CORTES_CLIPSAI_PYTHON, [
-            '-B',path.join(TOOLS,'clipsai_transcribe.py'),'--input',audio,'--segments',alignmentInput,
-            '--output',alignmentOutput,'--threads',String(threads),
-            '--device',processingPreferences().profile === 'fast' ? 'auto' : 'cpu'
-          ]);
-          const aligned = JSON.parse(fs.readFileSync(alignmentOutput,'utf8'));
-          const words = segmentArray({segments:aligned.words});
-          if (!words.length) throw new Error('WhisperX não encontrou tempos de palavras neste áudio.');
-          captionSegments = words;
-          record.diagnostics.whisperBackend += ' · WhisperX ' + (['CUDA','ROCm','Intel XPU'].includes(aligned.device) ? aligned.device : 'CPU');
-        } catch (error) {
-          signal.throwIfAborted();
-          console.warn('Alinhamento WhisperX indisponível:',error.message);
-          record.diagnostics.whisperBackend += ' · tempos do modelo (WhisperX indisponível)';
-        }
-        record.diagnostics.whisperAlignment = Math.round(performance.now()-alignedAt);
-      }
       if (!segments.length) throw new Error('Não encontrei falas neste vídeo.');
       Object.assign(record,{segments,captionSegments});
       projects.save(record);
@@ -1953,10 +1923,9 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
     }
     record.diagnostics.exportPreparation = (record.diagnostics.exportPreparation || 0) + Math.round(performance.now()-preparedAt);
-    const whisperXAuto = input.whisperX === true || Boolean(whisperXExecutable() && input.burnSubtitles);
-    const selectedTiming = (whisperXAuto || (enhancements.preciseCaptions && enhancements.preciseScope === 'selected' &&
-      !cloudCaptionProvider(enhancements.transcriptionModel))) && whisperXExecutable();
-    const captionFallback = whisperXAuto && !selectedTiming ? 'WhisperX indisponível. Foram usadas as legendas da transcrição.' : undefined;
+    const whisperXAuto = input.whisperX === true || Boolean(input.burnSubtitles);
+    const selectedTiming = whisperXAuto || enhancements.preciseCaptions;
+    const captionFallback = undefined;
     const aligned = new Map();
     if (selectedTiming) {
       const pending = clips.filter(clip => {
@@ -1967,7 +1936,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         const group = pending.slice(i,i+3);
         const began = performance.now();
         let alignmentFolder;
-        update('export',whisperXAuto ? 'Transcrevendo os cortes selecionados com WhisperX…' : 'Alinhando legendas dos cortes selecionados com WhisperX…',85);
+        update('export',whisperXAuto ? 'Transcrevendo os cortes selecionados com Large-v3…' : 'Alinhando legendas dos cortes selecionados com Large-v3…',85);
         try {
           alignmentFolder = await fs.promises.mkdtemp(path.join(WORK,'al-'));
           for (const [id,words] of await alignCutBatch(record,group,alignmentFolder,videoJob,whisperXAuto)) aligned.set(id,words);
@@ -2020,7 +1989,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
       const excerpt = clipTranscript(segments,c,longClip);
       record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:base + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
-        captionEngine:alignedCaptions ? (whisperXAuto ? 'WhisperX' : 'Alinhamento WhisperX') : proposal.captionEngine,
+        captionEngine:alignedCaptions ? 'Large-v3' : proposal.captionEngine,
         captionTimeline:enhancements.trimPauses ? keep : undefined,
         text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
       projects.save(record);
@@ -2376,9 +2345,9 @@ function projectDraft(record,notice,addedClipId) {
     notice = usesReplay ? 'Modo Máximo · Seleção da IA com a faixa Mais reproduzidos do YouTube.' :
       'Modo Máximo · Seleção da IA pelo conteúdo do vídeo.';
   }
-  return {id:record.id,title:record.meta.title,duration:record.sourceDuration,hasFullVideo:Boolean(whole),canGenerateMore:canGenerateMore(record),
+  return {id:record.id,title:record.meta.title,duration:record.sourceDuration,hasFullVideo:Boolean(whole),manual:!!record.input.manual,canGenerateMore:!record.input.manual && canGenerateMore(record),
     learnFromSubtitleExports:enhancements.learnFromSubtitleExports === true,burnSubtitles:record.input.burnSubtitles === true,
-    whisperAlignment:Boolean(whisperXExecutable()),whisperX:record.input.whisperX ?? Boolean(whisperXExecutable()),
+    whisperAlignment:true,whisperX:record.input.whisperX ?? !record.input.manual,
     horizontal:record.input.horizontal === true,framing:record.input.enhancements?.framing || 'center',
     webcamDetection:Boolean(webcamPython()),
     faceTracking:Boolean(speakerReframePython({speakerEngine:'talknet'})),
@@ -2679,60 +2648,41 @@ function whisperXExecutable() {
 }
 
 async function alignCutBatch(record,clips,folder,task,recognize = false) {
-  const python = whisperXExecutable();
-  if (!python) throw new Error('Instale o WhisperX em Configurações → Vídeo e legendas.');
   const signal = task.controller.signal;
-  const jobs = [];
+  const aligned = new Map();
+  const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',signal,
+    message => { task.message = message; });
   for (const [index,clip] of clips.entries()) {
     signal.throwIfAborted();
-    const speech = record.segments.flatMap(segment => {
-      const start = Math.max(clip.start,segment.start);
-      const end = Math.min(clip.end,segment.end);
-      return end > start ? [{start:start-clip.start,end:end-clip.start,text:segment.text}] : [];
-    });
-    if (!speech.length && !recognize) continue;
     const media = audioSource(record,clip);
     if (!coversRange(media,clip.start,clip.end)) continue;
     const prefix = path.join(folder,'aligned-'+index);
-    const files = {input:prefix+'.wav',segments:prefix+'.segments.json',output:prefix+'.words.json'};
+    const files = {input:prefix+'.wav'};
     await run(tool('ffmpeg'),['-v','error','-y','-ss',String(Math.max(0,clip.start-media.start)),'-i',media.file,
       '-t',String(clip.end-clip.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',files.input],null,null,task);
-    let segments = speech;
-    if (recognize) {
-      const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',signal,
-        message => { task.message = message; });
-      const output = prefix+'.large';
-      await transcribeWithOptionalGpu(model,files.input,output,['-l','pt','-t',String(processingThreads()),'-oj'],
-        null,task,videoEnhancementOptions());
-      segments = segmentArray(JSON.parse(fs.readFileSync(output+'.json','utf8')));
+    // Keep the entire decoded phrase. Word-split JSON may drop zero-length tokens.
+    await transcribeWithOptionalGpu(model,files.input,prefix,['-l','pt','-t',String(processingThreads()),'-oj'],
+      null,task,videoEnhancementOptions());
+    const phrases = segmentArray(JSON.parse(fs.readFileSync(prefix+'.json','utf8')));
+    const words = [];
+    for (const phrase of phrases) {
+      const parts = phrase.text.split(/\s+/);
+      const weights = parts.map(part=>Math.max(1,part.replace(/[^\p{L}\p{N}]/gu,'').length));
+      const total = weights.reduce((a,b)=>a+b,0);
+      const start = Math.max(clip.start+phrase.start,words.at(-1)?.end ?? clip.start);
+      const end = Math.min(clip.end,clip.start+phrase.end,start+Math.max(1.5,parts.length*0.85));
+      if (end<=start) continue;
+      let cursor=start;
+      parts.forEach((text,i)=>{
+        const next=i===parts.length-1?end:cursor+(end-start)*weights[i]/total;
+        words.push({text,start:cursor,end:next});
+        cursor=next;
+      });
     }
-    fs.writeFileSync(files.segments,JSON.stringify(segments),'utf8');
-    jobs.push({clip,files,silent:recognize && !segments.length});
-  }
-  const aligned = new Map();
-  if (!jobs.length) return aligned;
-  const manifest = path.join(folder,'alignment-jobs.json');
-  fs.writeFileSync(manifest,JSON.stringify(jobs.map(job => job.files)),'utf8');
-  try {
-    await run(python,['-B',path.join(TOOLS,'clipsai_transcribe.py'),'--jobs',manifest,'--threads',
-      String(processingThreads()),'--device',processingPreferences().profile === 'fast' ? 'auto' : 'cpu'],null,null,task);
-  } catch (error) {
-    signal.throwIfAborted();
-    console.warn('WhisperX por corte:',error.message);
-  }
-  for (const {clip,files,silent} of jobs) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(files.output,'utf8'));
-      const words = segmentArray({segments:parsed.words}).map(word => ({...word,start:word.start+clip.start,
-        end:Math.min(clip.end,word.end+clip.start)})).filter(word => word.end > word.start);
-      if (words.length || silent) {
-        const cues = record.input.enhancements.wordCaptions
-          ? subtitleCues(words,clip,null,true,true).map(cue => ({...cue,start:cue.start+clip.start,end:cue.end+clip.start}))
-          : groupCaptionWords(words);
-        aligned.set(clip.id,{from:clip.start,to:clip.end,cues,words,
-          ...(typeof parsed.method === 'string' ? {method:parsed.method} : {})});
-      }
-    } catch {}
+    const cues = record.input.enhancements.wordCaptions
+      ? subtitleCues(words,clip,null,true,true).map(cue => ({...cue,start:cue.start+clip.start,end:cue.end+clip.start}))
+      : groupCaptionWords(words);
+    aligned.set(clip.id,{from:clip.start,to:clip.end,cues,words,method:'large-v3'});
   }
   return aligned;
 }
@@ -2742,8 +2692,7 @@ async function alignDraftCaptions(res,project,clip,bounds,recognize = false) {
   if (clip.captionEdits?.length || clip.captionTimes?.length || clip.captionAlternative) {
     return json(res,409,{error:'Este corte já tem uma revisão de legenda. Os ajustes atuais foram preservados.'});
   }
-  if (!whisperXExecutable()) return json(res,409,{error:'Instale o WhisperX em Configurações → Vídeo e legendas.'});
-  const task = {project,clip,controller:new AbortController(),child:null,message:'Alinhando este corte com WhisperX…'};
+  const task = {project,clip,controller:new AbortController(),child:null,message:'Alinhando este corte com Large-v3…'};
   subtitleJob = task;
   res.once('close',() => { if (!res.writableEnded) cancelSubtitleWork(task); });
   let folder;
@@ -2760,7 +2709,7 @@ async function alignDraftCaptions(res,project,clip,bounds,recognize = false) {
     record.diagnostics.whisperAlignment = (record.diagnostics.whisperAlignment || 0) + Math.round(performance.now()-started);
     persistDraftClip(project,record,clip,{...bounds,
       manualBounds:clip.manualBounds || bounds.start !== clip.start || bounds.end !== clip.end,
-      captionAlternative:aligned,captionEngine:recognize ? 'WhisperX' : 'Alinhamento WhisperX'});
+      captionAlternative:aligned,captionEngine:'Large-v3'});
     return json(res,200,{ok:true});
   } finally {
     subtitleJob = null;
@@ -2911,6 +2860,34 @@ async function handleProjects(req,res,action,params) {
     const teachesCaptions = action === 'learn-captions';
     const body = await parseBody(req,teachesCaptions || action === 'caption-draft' || capacities.includes(action) ? 1_600_000 : undefined);
     const previous = job;
+    if (action === 'manual') {
+      if (server.isBusy() || queueStarting) return json(res,409,{error:'Aguarde o processamento atual terminar.'});
+      const file = selectedVideo;
+      if (!file) return json(res,400,{error:'Escolha um vídeo do computador.'});
+      let output = '';
+      await run(tool('ffprobe'),['-v','error','-show_entries','format=duration:stream=codec_type','-of','json',file],
+        line => { output += line+'\n'; },null,{controller:new AbortController()});
+      const info = JSON.parse(output);
+      const duration = Number(info.format?.duration);
+      if (!Number.isFinite(duration) || duration<=0 || !info.streams.some(s=>s.codec_type==='video'))
+        return json(res,400,{error:'O arquivo não contém um vídeo com duração válida.'});
+      if (job!==previous || server.isBusy() || selectedVideo!==file || queueStarting)
+        return json(res,409,{error:'A seleção mudou. Escolha o vídeo novamente.'});
+      const title = path.parse(file).name;
+      const end = Math.min(60,duration);
+      const record = {version:1,id:randomUUID(),archive:VIDEO_ARCHIVE,video:file,sourceDuration:duration,meta:{duration,title},
+        input:{localVideo:file,manual:true,reviewBeforeExport:true,ai:{provider:'manual',model:''},
+          enhancements:{...videoEnhancementOptions(),speakerReframe:false,sceneSnap:false,trimPauses:false,preciseCaptions:false},
+          horizontal:true,burnSubtitles:false,whisperX:false,count:1,duration:end,trashOriginal:false},
+        segments:[],captionSegments:[],captionTiming:2,completed:[],diagnostics:{},
+        proposals:[{id:0,start:0,end,suggestedStart:0,suggestedEnd:end,title,format:'horizontal',selected:true,manualBounds:true,burnCaptions:false}]};
+      const project={record,phase:'review',source:'file',percent:85,controller:new AbortController(),child:null,downloads:0};
+      attachReviewSource(project);
+      const draft=projectDraft(record);
+      projects.save(record);
+      job=project;
+      return json(res,200,{draft});
+    }
     if (action === 'delete') {
       const record = projects.read(body.id);
       if (!record) return json(res,404,{error:'Projeto não encontrado.'});
@@ -3908,7 +3885,7 @@ const server = http.createServer(async (req,res) => {
     const clip = findReviewClip(project, body?.projectId, body?.name);
     if (!clip) return json(res,409,{error:'Selecione um corte do projeto atual.'});
     const originalTranscript = project.record.segments || [];
-    const transcript = clip.captionEngine === 'WhisperX' && clip.alignedCaptions
+    const transcript = ['WhisperX','Large-v3'].includes(clip.captionEngine) && clip.alignedCaptions
       ? matchedSpeech(clip,originalTranscript,clip.alignedCaptions.cues) : originalTranscript;
     const phrases = spokenSentences(clip,transcript).slice(0,32).map(item => item.text);
     const fallbackTitle = phrases.find(phrase => phrase.length <= 74) || '';

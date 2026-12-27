@@ -362,8 +362,8 @@ function showResults(result, focusName) {
   publishStatus.textContent = publishPrompt;
   trashUnsavedButton.disabled = !result.clips.some(clip => !clip.saved);
   const summary = $('#result-summary');
-  const whisperCount = result.clips.filter(clip => clip.captionEngine === 'WhisperX').length;
-  if (whisperCount) summary.textContent += ' · WhisperX em '+whisperCount+' corte(s)';
+  const whisperCount = result.clips.filter(clip => clip.captionEngine === 'Large-v3').length;
+  if (whisperCount) summary.textContent += ' · Large-v3 em '+whisperCount+' corte(s)';
   if (result.captionFallback) summary.textContent += ' · '+result.captionFallback;
   if (!hasClips) summary.textContent = 'Nenhum corte ficou neste projeto.';
   const learnedCaptions = result.clips.reduce((sum,clip) => sum + (clip.learnedCaptions || 0),0);
@@ -932,14 +932,7 @@ $('#create-form').addEventListener('submit', async event => {
   try {
     await videoPreferencesReady;
     const selected = await saveVideoEnhancements();
-    const state = await window.cortesSecure.clipsAiTokenStatus();
-    const standardCaptions = selected.preciseCaptions && !['groq-large-v3','deepgram-nova-3'].includes(selected.transcriptionModel) && !state.installed;
-    if (standardCaptions && !window.confirm('O alinhamento preciso requer o WhisperX.\n\nContinuar com legendas comuns neste vídeo?')) {
-      window.cortesLayout.showPage('settings',{section:'video'});
-      $('.video-enhancements').open = true;
-      $('#install-clipsai').scrollIntoView({block:'center'});
-      return;
-    }
+    const standardCaptions = false;
     releaseSourcePreview();
     draftVideo.pause();
     await flushCaptionDrafts();
@@ -960,6 +953,34 @@ $('#create-form').addEventListener('submit', async event => {
     updateYoutubeSessionControls();
   }
 });
+for (const button of document.querySelectorAll('.open-concat')) {
+  button.onclick = async () => {
+    const label=button.textContent;
+    button.disabled=true;
+    button.textContent='Preparando Concat…';
+    try {
+      await flushCaptionDrafts();
+      toast('Preparando o editor integrado. Primeiro uso: 126 MB. Use Importar para escolher o vídeo.');
+      await window.cortesSecure.openConcat();
+    } catch(error) { toast(error.message); }
+    finally { button.textContent=label; button.disabled=false; }
+  };
+}
+$('#manual-editor').onclick = async function () {
+  this.disabled=true;
+  try {
+    const file=await window.cortesSecure.chooseLocalVideo();
+    if (!file) return;
+    setVideoSource(file);
+    await flushCaptionDrafts();
+    const {draft}=await api('/api/projects/manual',{});
+    releaseSourcePreview();
+    window.cortesLayout.showPage('review',{focus:true});
+    showDraftReview(draft);
+    showDraftMode('edit');
+  } catch(error) { toast(error.message); }
+  finally { this.disabled=false; }
+};
 function setVideoSource(file) {
   usingLocalVideo = Boolean(file);
   urlInput.disabled = usingLocalVideo;

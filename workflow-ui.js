@@ -163,7 +163,7 @@
       await api('/api/projects/align-captions',{...selection,recognize:true});
       if (draftProject?.id !== selection.id || clip !== selectedDraft()) return;
       await refreshDraftCaptions();
-      progress.textContent = 'Tempos alinhados com WhisperX.';
+      progress.textContent = 'Tempos recalculados com Large-v3.';
     } catch (error) { progress.textContent = error.message; }
     finally {
       activeComparison = null;

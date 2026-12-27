@@ -921,7 +921,7 @@ function renderDiagnostics(data, visible) {
   const labels = {metadata:'Ler vídeo',download:'Download',audio:'Preparar áudio',transcribe:'Transcrição',
     ranking:'Seleção pela IA',comparison:'Comparação das sugestões',export:'Exportação'};
   const detail = {toReviewMs:'Até a revisão',toExportMs:'Tempo ativo até exportar',whisperSpeech:'Reconhecimento da fala',
-    whisperAlignment:'Alinhamento WhisperX',firstThumbnail:'Primeira miniatura',exportPreparation:'Preparar cortes',renderClips:'Renderizar cortes'};
+    whisperAlignment:'Tempos do Large-v3',firstThumbnail:'Primeira miniatura',exportPreparation:'Preparar cortes',renderClips:'Renderizar cortes'};
   for (const [key,label] of Object.entries(detail)) if (data?.[key] > 0) labels[key] = label;
   const times = Object.entries(labels).flatMap(([key,label]) => data?.[key] == null ? [] :
     [label + ' · ' + (data[key]/1000).toLocaleString('pt-BR',{maximumFractionDigits:1}) + ' s']);

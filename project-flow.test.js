@@ -1407,7 +1407,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     } finally { mode = 'regular'; }
   });
 
-  await t.test('transcreve sob demanda e em lote apenas os cortes selecionados no WhisperX',async () => {
+  await t.test('transcreve sob demanda e em lote apenas os cortes selecionados no Large-v3',async () => {
     const alignmentId = randomUUID();
     const destination = path.join(root,'alinhamento seletivo');
     const raw = [{id:0,start:0,end:4,selected:true},{id:1,start:5,end:9,selected:true},
@@ -1432,7 +1432,8 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     processModule.runTool = async (toolsDir,exe,args,...rest) => {
       if (args.includes('-oj') && args.includes('-of')) {
         const base = args[args.indexOf('-of')+1];
-        const segments = requested.length === 2 ? [] : [{start:.1,end:1,text:'Alinhada'}];
+        invocationSizes.push(1);
+        const segments = invocationSizes.length === 2 ? [] : [{start:.2,end:.9,text:'Alinhada'}];
         await fs.writeFile(path.resolve(rest[3] || process.cwd(),base+'.json'),JSON.stringify({segments}));
         return;
       }
@@ -1455,10 +1456,10 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       assert.deepEqual(invocationSizes,[1]);
       assert.equal((await api('/api/projects/export',{id:alignmentId,clips:raw})).status,200);
       const {result} = await state('done');
-      assert.deepEqual(invocationSizes,[1,2]);
-      assert.deepEqual(requested,['large-v3','large-v3','large-v3']);
+      assert.deepEqual(invocationSizes,[1,1,1]);
+      assert.deepEqual(requested,['large-v3','large-v3']);
       assert.deepEqual(result.clips.map(clip => clip.proposalId),[0,1,2]);
-      assert.ok(result.clips.every(clip => clip.captionEngine === 'WhisperX'));
+      assert.ok(result.clips.every(clip => clip.captionEngine === 'Large-v3'));
       for (const clip of result.clips) {
         const text = await fs.readFile(path.join(result.output,clip.name.replace(/\.mp4$/,'.srt')),'utf8');
         if (clip.proposalId === 1) assert.equal(text.trim(),'');

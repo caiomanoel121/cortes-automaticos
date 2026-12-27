@@ -124,6 +124,8 @@
                 <button id="clear-video-file" class="text-button hidden" type="button">Voltar ao link</button>
               </div>
               <div class="create-footer">
+                <button type="button" class="secondary open-concat">Concat completo ↗</button>
+                <button id="manual-editor" type="button" class="secondary">Editar vídeo sem IA</button>
                 <button id="generate" class="primary" type="submit">Gerar cortes</button>
               </div>
               <details id="youtube-session" class="simple-details">
@@ -216,6 +218,7 @@
                 <header class="editor-panel-heading">
                   <h3 data-draft-editor-only>Monitor do corte</h3>
                   <h3 id="draft-preview-title" data-draft-quick-only></h3>
+                  <button type="button" class="secondary open-concat">Concat completo ↗</button>
                   <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Editar corte</button>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
                   <select id="draft-preview-mode" data-draft-editor-only><option value="clip">Corte selecionado</option><option value="full">Vídeo completo</option></select>
@@ -360,9 +363,9 @@
                 <details class="review-subtitles" id="draft-caption-compare-panel">
                   <summary>Comparar com uma nova transcrição</summary>
                   <div class="subtitle-editor">
-                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Alinhar a fala com WhisperX</button></div>
-                    <strong>WhisperX · Large-v3 completo</strong>
-                    <select hidden id="draft-compare-model"><option value="large-v3">WhisperX · Large-v3</option></select>
+                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Refazer tempos com Large-v3</button></div>
+                    <strong>Large-v3 completo</strong>
+                    <select hidden id="draft-compare-model"><option value="large-v3">Large-v3</option></select>
                     
                     <div class="bounds-actions">
                       <button id="draft-compare-captions" type="button" class="secondary">Gerar comparação</button>
@@ -579,12 +582,12 @@
                 <summary>Revisar legendas</summary>
                 <div class="subtitle-editor">
                   <div class="subtitle-editor-options">
-                    <strong>WhisperX · Large-v3 completo</strong>
+                    <strong>Large-v3 completo</strong>
                     <div class="subtitle-model-row">
-                      <select hidden id="caption-model"><option value="large-v3">WhisperX · Large-v3</option></select>
+                      <select hidden id="caption-model"><option value="large-v3">Large-v3</option></select>
                       <button type="button" id="retranscribe-cut" class="ai-action">Refazer legenda do corte</button>
                     </div>
-                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). Instale o WhisperX para alinhar as palavras automaticamente na exportação.</small>
+                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). O app calcula os tempos no áudio de cada corte.</small>
                   </div>
                   <details id="cue-editor" class="review-subtitles">
                     <summary>Editar por frase</summary>
@@ -698,13 +701,13 @@
                 <label><span><input id="two-pass-ranking" type="checkbox"> Triagem com Qwen 3.5 4B</span><small>Opcional. Usa o 4B para encontrar candidatos e o modelo escolhido para avaliá-los. Precisa dos dois instalados.</small></label>
                 <button type="button" id="save-ai-performance" class="ai-action">Salvar processamento</button>
               </div>
-              <p>O perfil Acelerado usa a GPU disponível para transcrever e exportar. O WhisperX tenta CUDA, ROCm ou Intel XPU se o PyTorch instalado oferecer suporte. Quando necessário, o app usa a CPU. Use 0 threads para escolha automática.</p>
+              <p>O perfil Acelerado usa a GPU disponível para transcrever e exportar. Quando necessário, o app usa a CPU. Use 0 threads para escolha automática.</p>
             </details>
           </div><div class="retention-note"><span>↗</span><div><b>Usa a faixa “Mais reproduzidos” do YouTube</b><small>Quando disponível no vídeo público, os picos ajudam a priorizar os cortes. Sem essa faixa, a IA continua analisando normalmente.</small></div></div></section>
             <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2><details class="video-enhancements" open><summary>Qualidade e enquadramento</summary>
               <div class="subtitle-editor-options">
-                <strong>WhisperX · Large-v3 completo</strong>
-                <select hidden id="transcription-model"><option value="large-v3">WhisperX · Large-v3</option></select>
+                <strong>Large-v3 completo</strong>
+                <select hidden id="transcription-model"><option value="large-v3">Large-v3</option></select>
                 <small>Os modelos locais são baixados no primeiro uso. As opções online enviam o áudio ao provedor selecionado.</small>
                 <details hidden id="groq-captions-settings" class="storage-settings">
                   <summary>Configurar chave da Groq para legendas</summary>
@@ -728,7 +731,7 @@
                   <small id="deepgram-captions-status" role="status"></small>
                   <p class="ai-detail"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Abrir Deepgram</a></p>
                 </details>
-              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label><input id="word-captions" type="checkbox"><span><b>Legendas palavra a palavra</b><small>Cria linhas curtas de legenda; pode levar mais tempo na transcrição.</small></span></label><input hidden type="checkbox" id="precise-captions"><label hidden>Quando alinhar com WhisperX <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
+              </div><div class="enhancement-options"><label><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label><input id="word-captions" type="checkbox"><span><b>Legendas palavra a palavra</b><small>Cria linhas curtas de legenda; pode levar mais tempo na transcrição.</small></span></label><input hidden type="checkbox" id="precise-captions"><label hidden>Quando recalcular os tempos <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
           <div class="clipsai-setup">
             <button type="button" id="enable-whisper-vulkan" class="ai-action">Ativar GPU Vulkan</button>
             <small>O app testa a GPU e salva a preferência automaticamente. Se o Vulkan falhar durante uma transcrição, o app usa a CPU.</small>

@@ -294,6 +294,80 @@ ipcMain.handle('video:choose-queue-files',async event => {
     properties:['openFile','multiSelections'],filters:[{name:'Vídeos',extensions:localServer.localVideoExtensions}]});
   return result.canceled ? [] : result.filePaths;
 });
+let concatOpening = false;
+function dockConcat(win,child) {
+  const {Menu}=require('electron');
+  const handle=win.getNativeWindowHandle().readBigUInt64LE().toString();
+  const file=path.join(app.isPackaged?process.resourcesPath:__dirname,'ConcatHost.cs');
+  const bridge=spawn(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+    ['-NoProfile','-NonInteractive','-Command',
+      'try {Add-Type -Path $env:CONCAT_SOURCE -ErrorAction Stop; [ConcatHost]::Run('+handle+','+child.pid+')} catch { Write-Error $_; exit 1 }'],
+    {windowsHide:true,env:{...process.env,CONCAT_SOURCE:file}});
+  bridge.stdin.on('error',()=>{});
+  bridge.stderr.on('data',data=>console.warn('Concat:',String(data)));
+  return new Promise((resolve,reject)=>{
+    let ready=false;
+    const leave=()=>{ if(bridge.stdin.writable) bridge.stdin.write('close\n'); };
+    const guard=e=>{e.preventDefault();leave();};
+    win.on('close',guard);
+    bridge.stdout.on('data',data=>{
+      if(!String(data).includes('DOCK') || ready || win.isDestroyed())return;
+      ready=true;
+      win.setMenu(Menu.buildFromTemplate([{label:'Voltar aos cortes',click:leave}]));
+      win.setAutoHideMenuBar(false);
+      win.setMenuBarVisibility(true);
+      resolve(true);
+    });
+    function finish(){
+      concatOpening=false;
+      win.off('close',guard);
+      if(!win.isDestroyed()){
+        win.setMenu(Menu.getApplicationMenu());
+        win.setAutoHideMenuBar(true);
+        win.setMenuBarVisibility(false);
+        win.webContents.invalidate();
+      }
+      if(!ready)reject(new Error('O Windows não conseguiu encaixar o Concat. Confira se ele já está aberto.'));
+    }
+    bridge.once('error',finish);
+    bridge.once('exit',finish);
+  });
+}
+ipcMain.handle('concat:open', async event => {
+  if (event.sender !== mainWindow?.webContents || concatOpening) return false;
+  concatOpening = true;
+  const base = app.getPath('userData');
+  const folder = path.join(base,'concat-0.2.14');
+  const exe = path.join(folder,'PFiles64','Concat','concat.exe');
+  async function check(file,hash) {
+    const digest = crypto.createHash('sha256');
+    for await (const chunk of fs.createReadStream(file)) digest.update(chunk);
+    if (digest.digest('hex')!==hash) throw new Error('Arquivo do Concat inválido. Confira o download.');
+  }
+  try {
+    if (!fs.existsSync(exe)) {
+      const tmp = await fs.promises.mkdtemp(path.join(base,'concat-download-'));
+      try {
+        const file = path.join(tmp,'concat.msi');
+        const url='https://github.com/jub0t/Concat/releases/download/v0.2.14/Concat-0.2.14-windows-x86_64.msi';
+        const response = await fetch(url,{signal:AbortSignal.timeout(600000)});
+        if (!response.ok) throw new Error('Falha ao baixar Concat: HTTP '+response.status);
+        await require('node:stream/promises').pipeline(response.body,fs.createWriteStream(file));
+        await check(file,'796dc379ea7baba401d49c49ed2916c11162cad467463b7f9ec044d93f0a5e37');
+        await require('node:util').promisify(execFile)(path.join(process.env.SystemRoot,'System32','msiexec.exe'),
+          ['/a','"'+file+'"','/qn','TARGETDIR="'+folder+'"'],{windowsVerbatimArguments:true,windowsHide:true,timeout:180000});
+      } finally {
+        await fs.promises.rm(tmp,{recursive:true,force:true}).catch(()=>{});
+      }
+    }
+    await check(exe,'4f7a74acf403478a4c7ba11c8c444a1ece21d11949a8285061aed3193188b179');
+    const child=spawn(exe,[],{cwd:path.dirname(exe),detached:true,stdio:'ignore'});
+    await require('node:events').once(child,'spawn');
+    child.unref();
+    return await dockConcat(mainWindow,child);
+  } catch(error) { concatOpening=false; throw error; }
+});
+
 ipcMain.handle('video:choose-file', async event => {
   if (event.sender !== mainWindow?.webContents || !localServer) return null;
   const result = await dialog.showOpenDialog(mainWindow, {
