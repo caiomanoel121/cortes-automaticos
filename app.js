@@ -1595,6 +1595,7 @@ async function loadStorageSettings() {
     const settings = await window.cortesSecure.getStorageSettings();
     $('#ollama-install-dir').value = settings.ollamaInstallDir;
     $('#ai-models-dir').value = settings.aiModelsDir;
+    $('#ai-models-dir').dataset.linked = String(settings.modelsFollowInstall);
     $('#videos-dir').value = settings.videosDir;
     trashOriginalSaved = settings.trashOriginal === true;
     trashOriginalReady = true;
@@ -1609,7 +1610,13 @@ document.querySelectorAll('[data-pick-folder]').forEach(button => {
     const input = document.getElementById(button.dataset.pickFolder);
     try {
       const selected = await window.cortesSecure.chooseStorageFolder(input.value);
-      if (selected) input.value = selected;
+      if (!selected) return;
+      input.value = selected;
+      const models = $('#ai-models-dir');
+      if (input === models) models.dataset.linked = 'false';
+      if (input.id === 'ollama-install-dir' && models.dataset.linked === 'true') {
+        models.value = selected.replace(/[\\/]+$/, '') + '\\modelos';
+      }
     } catch (error) { toast(`Não consegui abrir o seletor de pastas: ${error.message}`); }
   });
 });
@@ -1620,6 +1627,7 @@ $('#save-storage').addEventListener('click', async () => {
     const settings = {
       ollamaInstallDir: $('#ollama-install-dir').value,
       aiModelsDir: $('#ai-models-dir').value,
+      modelsFollowInstall: $('#ai-models-dir').dataset.linked === 'true',
       videosDir: $('#videos-dir').value
     };
     const saved = await window.cortesSecure.saveStorageSettings(settings);

@@ -1,3 +1,4 @@
+const ollamaStorage = require('./ollama-storage');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -235,13 +236,17 @@ function stopPrivateOllama() {
   startingOllama = undefined;
 }
 
+function ollamaDirectory() {
+  return process.env.OLLAMA_INSTALL_DIR || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama');
+}
+
 function localOllamaExe() {
-  return [process.env.OLLAMA_INSTALL_DIR, path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama')]
-    .filter(Boolean).map(dir => path.join(dir,'ollama.exe')).find(file=>fs.existsSync(file));
+  return ollamaStorage.executable(ollamaDirectory());
 }
 
 // A tray server may still have the old OLLAMA_MODELS, even after saving the same path again.
 async function startPrivateOllama(exe, modelsDir) {
+  if (!ollamaStorage.validFolder(modelsDir)) throw Error('Revise a pasta dos modelos.');
   fs.mkdirSync(modelsDir,{recursive:true});
   fs.accessSync(modelsDir,fs.constants.W_OK);
   const listener = require('node:net').createServer();
@@ -339,13 +344,11 @@ function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 async function ensureOllamaServer() {
   if(process.platform==='win32' && process.env.OLLAMA_MODELS) return connectOllama();
   if ((await getOllamaStatus()).available) return true;
-  const configured = process.env.OLLAMA_INSTALL_DIR || '';
-  const guiCandidates = [path.join(configured, 'ollama app.exe'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama app.exe')];
-  const gui = guiCandidates.find(fs.existsSync);
-  const cliCandidates = [path.join(configured, 'ollama.exe'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe')];
+  const guiFile = path.join(ollamaDirectory(),'ollama app.exe');
+  const gui = fs.existsSync(guiFile) && guiFile;
   // Allow the tray app time to start its own server before launching anything else.
   for (let i = 0; i < 3; i++) { await sleep(1000); if ((await getOllamaStatus()).available) return true; }
-  const executable = gui || cliCandidates.find(fs.existsSync);
+  const executable = gui || localOllamaExe();
   if (!executable) return false;
   const child = spawn(executable, gui ? [] : ['serve'], { detached: true, windowsHide: true, stdio: 'ignore' });
   child.unref();
@@ -360,29 +363,35 @@ async function runAutoOllamaSetup(model) {
   let available = (await getOllamaStatus()).available;
   if (!available) available = await ensureOllamaServer();
   if (!available) {
-    ollamaSetup = { phase: 'downloading', percent: 0, message: 'Baixando o instalador oficial do Ollama…' };
-    const response = await fetch('https://ollama.com/download/OllamaSetup.exe');
-    if (!response.ok || !response.body) throw new Error(`Não foi possível baixar Ollama (HTTP ${response.status}).`);
-    fs.mkdirSync(path.join(DATA, 'instaladores'), { recursive: true });
-    const installer = path.join(DATA, 'instaladores', 'OllamaSetup.exe');
-    const total = Number(response.headers.get('content-length') || 0);
-    let loaded = 0;
-    const meter = new Transform({ transform(chunk, encoding, callback) {
-      loaded += chunk.length;
-      ollamaSetup = { phase: 'downloading', percent: total ? Math.min(99, Math.floor(loaded / total * 100)) : 0, message: 'Baixando instalador oficial do Ollama…' };
-      callback(null, chunk);
-    } });
-    await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(installer));
-    if (fs.statSync(installer).size < 1_000_000) throw new Error('O instalador do Ollama baixado parece incompleto.');
-    ollamaSetup = { phase: 'verifying', percent: 100, message: 'Verificando assinatura digital do instalador…' };
-    const escapedInstaller = installer.replace(/'/g, "''");
-    const verifyScript = `$sig=Get-AuthenticodeSignature -LiteralPath '${escapedInstaller}'; if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|, )O=Ollama Inc[.](,|$)'){ Write-Error 'Assinatura do Ollama inválida.'; exit 2 }`;
-    await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', verifyScript]);
-    ollamaSetup = { phase: 'installing', percent: 100, message: 'Instalando Ollama silenciosamente no seu perfil do Windows…' };
-    const installDir = process.env.OLLAMA_INSTALL_DIR || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama');
-    fs.mkdirSync(installDir, { recursive: true });
-    await run(installer, ['/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES', `/DIR=${installDir}`]);
-    fs.rm(installer, { force: true }, () => {});
+    const installDir = ollamaDirectory();
+    if (!ollamaStorage.validFolder(installDir)) throw Error('Escolha uma pasta válida para o Ollama.');
+    fs.mkdirSync(installDir,{recursive:true});
+    const temp = fs.mkdtempSync(path.join(installDir,'.cortes-setup-'));
+    try {
+      ollamaSetup = { phase: 'downloading', percent: 0, message: 'Baixando o instalador oficial do Ollama…' };
+      const response = await fetch('https://ollama.com/download/OllamaSetup.exe');
+      if (!response.ok || !response.body) throw new Error(`Não foi possível baixar Ollama (HTTP ${response.status}).`);
+      const installer = path.join(temp,'OllamaSetup.exe');
+      const total = Number(response.headers.get('content-length') || 0);
+      let loaded = 0;
+      const meter = new Transform({ transform(chunk, encoding, callback) {
+        loaded += chunk.length;
+        ollamaSetup = { phase: 'downloading', percent: total ? Math.min(99, Math.floor(loaded / total * 100)) : 0, message: 'Baixando instalador oficial do Ollama…' };
+        callback(null, chunk);
+      } });
+      await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(installer));
+      if (fs.statSync(installer).size < 1_000_000) throw new Error('O instalador do Ollama baixado parece incompleto.');
+      ollamaSetup = { phase: 'verifying', percent: 100, message: 'Verificando assinatura digital do instalador…' };
+      const escapedInstaller = installer.replace(/'/g, "''");
+      const verifyScript = `$sig=Get-AuthenticodeSignature -LiteralPath '${escapedInstaller}'; if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|, )O=Ollama Inc[.](,|$)'){ Write-Error 'Assinatura do Ollama inválida.'; exit 2 }`;
+      await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', verifyScript]);
+      ollamaSetup = { phase:'installing', percent:100, message:'Instalando Ollama em '+installDir };
+      const {args,env} = ollamaStorage.installerOptions(installDir,temp);
+      await run(installer,args,null,env);
+      if (!localOllamaExe()) throw Error('O instalador não criou ollama.exe em '+installDir+'. Confira as permissões da pasta.');
+    } finally {
+      await fs.promises.rm(temp,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+    }
     ollamaSetup = { phase: 'starting', percent: 100, message: 'Iniciando o serviço de IA local…' };
     if (!await ensureOllamaServer()) throw new Error('Ollama foi instalado, mas o serviço local não iniciou. Reinicie o computador e tente novamente.');
   }

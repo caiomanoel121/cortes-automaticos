@@ -1,3 +1,4 @@
+const ollamaStorage = require('./ollama-storage');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -264,8 +265,8 @@ async function setupAdvanced(options) {
 
 function defaultStorageSettings() {
   return {
-    ollamaInstallDir: path.join(process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'), 'Programs', 'Ollama'),
-    aiModelsDir: path.join(app.getPath('home'), '.ollama', 'models'),
+    ...ollamaStorage.defaults(app.getPath('home'),process.env.LOCALAPPDATA || path.join(app.getPath('home'),'AppData','Local'),
+      app.isPackaged ? path.dirname(process.execPath) : null),
     videosDir: path.join(app.getPath('videos'), 'Cortes Automáticos'),
     trashOriginal: false,
     aiPerformance: { profile: 'balanced', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
@@ -277,6 +278,14 @@ function readStorageSettings() {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(storageSettingsFile, 'utf8')); } catch {}
   const defaults = defaultStorageSettings();
+  for (const key of ['ollamaInstallDir','aiModelsDir','videosDir']) {
+    if (!ollamaStorage.validFolder(saved[key])) delete saved[key];
+  }
+  if (!ollamaStorage.validFolder(saved.videoEnhancements?.advancedAiDir) && saved.videoEnhancements) {
+    delete saved.videoEnhancements.advancedAiDir;
+  }
+  ollamaStorage.reconcile(saved,app.getPath('home'),process.env.LOCALAPPDATA || path.join(app.getPath('home'),'AppData','Local'),
+    app.isPackaged ? path.dirname(process.execPath) : null);
   storageSettings = { ...defaults, ...saved, trashOriginal:saved.trashOriginal === true, aiPerformance: { ...defaults.aiPerformance, ...(saved.aiPerformance || {}) }, videoEnhancements: { ...defaults.videoEnhancements, ...(saved.videoEnhancements || {}) } };
   storageSettings.videoEnhancements.transcriptionModel = 'large-v3';
   storageSettings.videoEnhancements.preciseCaptions = false;
@@ -408,7 +417,11 @@ ipcMain.handle('youtube:session', async (event, action) => {
   await localServer.importYoutubeSession(result.filePaths[0]);
   return status();
 });
-ipcMain.handle('storage:get', () => readStorageSettings());
+ipcMain.handle('storage:get', () => {
+  const settings = readStorageSettings();
+  const linked = settings.modelsFollowInstall ?? settings.aiModelsDir === defaultStorageSettings().aiModelsDir;
+  return {...settings,modelsFollowInstall:linked};
+});
 ipcMain.handle('storage:trash-original', (event,enabled) => {
   if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || typeof enabled !== 'boolean') {
     throw new Error('Abra as opções do Cortes Automáticos para alterar a Lixeira.');
@@ -436,9 +449,10 @@ ipcMain.handle('storage:save', async (event, value) => {
   const next = {...before};
   for (const key of ['ollamaInstallDir', 'aiModelsDir', 'videosDir']) {
     const candidate = String(value?.[key] || '').trim();
-    if (!path.isAbsolute(candidate) || candidate.length > 500) throw new Error('Escolha uma pasta válida para cada local.');
+    if (!ollamaStorage.validFolder(candidate) || candidate.length > 500) throw new Error('Escolha uma pasta válida para cada local.');
     next[key] = path.resolve(candidate);
   }
+  next.modelsFollowInstall = value.modelsFollowInstall === true;
   localServer.setStoragePaths(next,()=>writeAtomicJson(storageSettingsFile,next));
   storageSettings = next;
   const ollamaRestartRequired = next.aiModelsDir !== before.aiModelsDir;
