@@ -175,6 +175,9 @@ test('o classificador treina na CPU, guarda o perfil e evita o vídeo de treino'
 test('JSON inválido, retomada, revisão e recuperação após exportação parcial', {timeout:90000},async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'cortes revisão '));
   const data = path.join(root,'dados');
+  // O Whisper é simulado, mas a preparação usa um arquivo real em uma pasta temporária.
+  const fixtureModel = path.join(root,'modelo-teste.bin');
+  await fs.writeFile(fixtureModel,'fixture');
   const archive = path.join(root,'vídeos');
   const video = path.join(root,'amostra com áudio.mp4');
   t.after(() => fs.rm(root,{recursive:true,force:true,maxRetries:3}));
@@ -1027,7 +1030,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const prepareModel = subtitleTools.prepareModel;
     const seen = [], batches = [];
     let pauseSecond = true, interrupted = false;
-    subtitleTools.prepareModel = async () => path.join(tools,'models','ggml-base.bin');
+    subtitleTools.prepareModel = async () => fixtureModel;
     videoProcess.runTool = async (toolsDir,exe,args,onLine,env,task,cwd) => {
       if (!/^whisper-cli(?:\.exe)?$/i.test(path.basename(exe))) return runTool(toolsDir,exe,args,onLine,env,task,cwd);
       const files = args.flatMap((value,i) => value === '-of' ? [args[i+1]] : []);
@@ -1456,7 +1459,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const requested = [];
     subtitleTools.prepareModel = async (dir,id) => {
       requested.push(id);
-      return path.join(tools,'models','ggml-large-v3.bin');
+      return fixtureModel;
     };
     process.env.CORTES_CLIPSAI_PYTHON = process.execPath;
     processModule.runTool = async (toolsDir,exe,args,...rest) => {
