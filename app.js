@@ -96,6 +96,22 @@ async function checkTools() {
     $('#tools-state').textContent = 'Não foi possível verificar as ferramentas.';
   }
 }
+const verifyModel=document.createElement('button');
+verifyModel.textContent='Verificar e reparar modelo';
+verifyModel.type='button';verifyModel.className='secondary';
+$('#ai-detail').after(verifyModel);
+verifyModel.onclick=async()=>{
+  const model=modelSelect.value;
+  verifyModel.disabled=true;verifyModel.textContent='Verificando as camadas do modelo…';
+  try {
+    const report=await api('/api/ollama/inspect',{model});
+    if(report.ok)toast('Modelo íntegro. '+report.layers+' arquivos conferidos.');
+    else if(confirm('Modelo incompleto ou inválido. Separar os arquivos danificados da edição de testes e recuperar '+model+'? Pode ser necessário baixar até '+(model.startsWith('qwen4:')?'37':'4')+' GB.')){
+      await api('/api/ollama/repair',{model});await checkOllama();
+    }
+  }catch(e){toast(e.message)}
+  finally{verifyModel.disabled=false;verifyModel.textContent='Verificar e reparar modelo'}
+};
 let ollamaRequest=0;
 async function checkOllama() {
   const request=++ollamaRequest;
@@ -1633,11 +1649,12 @@ async function loadAiPerformance() {
   try {
     aiPerformance = await window.cortesSecure.getAiPerformance();
     $('#performance-profile').value = ['fast','light'].includes(aiPerformance.profile)?aiPerformance.profile:'custom';
-    $('#performance-profile').dispatchEvent(new Event('change'));
+    $('#pilot-device').value=aiPerformance.device??-1;
     $('#pilot-workers').value=aiPerformance.concurrency||1;
     $('#pilot-mem').value=aiPerformance.memoryLimitPercent||92;
     $('#pilot-encoder').value=aiPerformance.encoder||'auto';
     $('#pilot-priority').value=aiPerformance.priority||'normal';
+    $('#performance-profile').dispatchEvent(new Event('change'));
     $('#cpu-threads').value = aiPerformance.cpuThreads;
     $('#gpu-mode').value = aiPerformance.gpuMode;
     $('#gpu-layers').value = aiPerformance.gpuLayers || 20;
@@ -1650,7 +1667,7 @@ async function loadAiPerformance() {
 $('#save-ai-performance').addEventListener('click', async () => {
   const button = $('#save-ai-performance'); button.disabled = true;
   try {
-    aiPerformance = await window.cortesSecure.saveAiPerformance({concurrency:Number($('#pilot-workers').value),memoryLimitPercent:Number($('#pilot-mem').value),encoder:$('#pilot-encoder').value,priority:$('#pilot-priority').value, profile:$('#performance-profile').value, cpuThreads:Number($('#cpu-threads').value), gpuMode:$('#gpu-mode').value, gpuLayers:Number($('#gpu-layers').value), contextTokens:Number($('#context-tokens').value),adaptiveContext:$('#adaptive-context').checked,twoPassRanking:$('#two-pass-ranking').checked });
+    aiPerformance = await window.cortesSecure.saveAiPerformance({device:Number($('#pilot-device').value),concurrency:Number($('#pilot-workers').value),memoryLimitPercent:Number($('#pilot-mem').value),encoder:$('#pilot-encoder').value,priority:$('#pilot-priority').value, profile:$('#performance-profile').value, cpuThreads:Number($('#cpu-threads').value), gpuMode:$('#gpu-mode').value, gpuLayers:Number($('#gpu-layers').value), contextTokens:Number($('#context-tokens').value),adaptiveContext:$('#adaptive-context').checked,twoPassRanking:$('#two-pass-ranking').checked });
     toast('Processamento salvo. A preferência será usada na próxima operação.');
   } catch (error) { toast(error.message || 'Não consegui salvar os limites.'); }
   finally { button.disabled = false; }

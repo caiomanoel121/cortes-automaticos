@@ -226,7 +226,8 @@
       sample.height = 54;
       const ctx = sample.getContext('2d',{willReadFrequently:true});
       let best = -Infinity;
-      for (const stamp of hookTimes(clip.teaser?.start??clip.start,clip.teaser?.end??clip.end)) {
+      const opening = draftOpening(clip) || clip;
+      for (const stamp of hookTimes(opening.start,opening.end)) {
         const image = await capture(stamp);
         ctx.drawImage(image,0,0,96,54);
         const score = frameScore(ctx.getImageData(0,0,96,54).data,96);

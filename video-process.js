@@ -80,11 +80,14 @@ const hardwareEncoders = [
 
 function createVideoEncoder() {
   let preferred,lastEncoder;
-  return async (run,before,after,{fast,encoder:choice="auto",threads,signal,onEncoder,limitCpu = false,encode}) => {
-    if(lastEncoder!==choice){preferred=undefined;lastEncoder=choice;}
+  return async (run,before,after,{fast,encoder:choice="auto",device=-1,threads,signal,onEncoder,limitCpu = false,encode}) => {
+    const key=choice+':'+device;
+    if(lastEncoder!==key){preferred=undefined;lastEncoder=key;}
     const render = encode || (args => run([...before,...args,...after]));
     if (fast && preferred === undefined) {
-      for (const encoder of hardwareEncoders) {
+      for (const original of hardwareEncoders) {
+        const encoder=choice==='nvenc'&&original[1].includes('h264_nvenc')&&Number.isInteger(device)&&device>=0&&device<16?
+          [original[0]+' · GPU '+device,[...original[1],'-gpu',String(device)]]:original;
         if(choice!=='auto'&&!encoder[1].includes('h264_'+choice))continue;
         signal.throwIfAborted();
         try {

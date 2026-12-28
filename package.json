@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
@@ -79,11 +79,13 @@
       "maintenance.js",
       "maintenance-ui.js",
       "scheduler.js",
+      "engagement.js",
       "pilot.js",
       "pilot-ui.js",
       "pilot.css",
       "studio-cover.js",
-      "model-reuse.js"
+      "model-reuse.js",
+      "tool-manifest.js"
     ],
     "publish": {
       "provider": "github",
@@ -137,7 +139,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "runAfterFinish": false
-    }
+    },
+    "afterPack": "./scripts/pack-rescue.cjs"
   },
   "dependencies": {
     "electron-updater": "6.8.11"

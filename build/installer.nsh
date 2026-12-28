@@ -27,3 +27,13 @@
   ${EndIf}
   cortesSetupContinue:
 !macroend
+!macro customInstall
+  ${If} ${FileExists} "$newStartMenuLink"
+    CreateShortCut "$newStartMenuLink" "$INSTDIR\Iniciar.exe" "" "$appExe" 0
+    WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
+  ${EndIf}
+  ${If} ${FileExists} "$newDesktopLink"
+    CreateShortCut "$newDesktopLink" "$INSTDIR\Iniciar.exe" "" "$appExe" 0
+    WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+  ${EndIf}
+!macroend

@@ -30,7 +30,12 @@ const monitorScript = [
   '        })',
   '      }',
   '    } catch {}',
-  '    [Console]::WriteLine((ConvertTo-Json -InputObject @{stamp=$stamp;processes=$processes;engines=$engines} -Depth 4 -Compress))',
+  '    $vram = $null',
+  '    try {',
+  '      $mem = @(Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Property Name,DedicatedUsage -ErrorAction Stop)',
+  '      if ($mem.Count) { $vram = @(foreach ($m in $mem) {if ($m.Name -match "^pid_([0-9]+)_") { ,@([int]$Matches[1],[long]$m.DedicatedUsage) }}) }',
+  '    } catch {}',
+  '    [Console]::WriteLine((ConvertTo-Json -InputObject @{stamp=$stamp;processes=$processes;engines=$engines;vram=$vram} -Depth 4 -Compress))',
   '    Start-Sleep -Milliseconds 1600',
   '  } catch { [Console]::WriteLine("null"); break }',
   '}'
@@ -94,6 +99,7 @@ function processReading(current,previous,rootId,collectorId,cores,scope = 'app')
   }
   return {
     cpu:elapsed > 0n ? percent(Number(totalCpu)/Number(elapsed)*100/cores) : null,
+    ...(Object.hasOwn(current,'vram')?{vramUsed:Array.isArray(current.vram)?current.vram.reduce((sum,[pid,n])=>ids.has(pid)&&Number.isFinite(n)&&n>=0?sum+n:sum,0):null}:{}),
     gpu,ramUsed,processCount:ids.size
   };
 }
@@ -210,9 +216,9 @@ function performanceMonitor({ollamaPort = 11434} = {}) {
     const ramUsed = app?.ramUsed ?? process.memoryUsage.rss();
     const service = includeOllama && ollamaCounters && at-ollamaCounters.at < 7500 ? ollamaCounters : null;
     return {at,cpu:app ? app.cpu : fallbackCpu,gpu:app?.gpu ?? null,
-      ram:total > 0 ? percent(ramUsed/total*100) : null,ramUsed,ramTotal:total,
+      ram:total > 0 ? percent(ramUsed/total*100) : null,ramUsed,ramTotal:total,vramUsed:app?.vramUsed??null,
       scope:app ? 'app' : 'main',processCount:app?.processCount ?? 1,
-      ollama:service ? {cpu:service.cpu,gpu:service.gpu,ramUsed:service.ramUsed,
+      ollama:service ? {cpu:service.cpu,gpu:service.gpu,ramUsed:service.ramUsed,vramUsed:service.vramUsed??null,
         ram:total > 0 ? percent(service.ramUsed/total*100) : null,processCount:service.processCount} : null};
   }
   return {sample,close:stop};

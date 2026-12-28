@@ -550,7 +550,8 @@ ipcMain.handle('ai-performance:save', (_event, value) => {
   const concurrency=Number(value?.concurrency??1),memoryLimitPercent=Number(value?.memoryLimitPercent??92);
   if(!Number.isInteger(concurrency)||concurrency<1||concurrency>4)throw Error('Escolha entre 1 e 4 operações.');
   if(!Number.isInteger(memoryLimitPercent)||memoryLimitPercent<50||memoryLimitPercent>95)throw Error('Escolha um limite de 50 a 95% de RAM.');
-  const aiPerformance = {profile,concurrency,memoryLimitPercent,encoder,priority,cpuThreads,gpuMode,gpuLayers:gpuMode === 'manual' ? gpuLayers : 0,contextTokens,adaptiveContext:value?.adaptiveContext !== false,twoPassRanking:value?.twoPassRanking === true};
+  const device=Number.isInteger(value?.device)&&value.device>=0&&value.device<16?value.device:-1;
+  const aiPerformance = {profile,device,concurrency,memoryLimitPercent,encoder,priority,cpuThreads,gpuMode,gpuLayers:gpuMode === 'manual' ? gpuLayers : 0,contextTokens,adaptiveContext:value?.adaptiveContext !== false,twoPassRanking:value?.twoPassRanking === true};
   const next = {...readStorageSettings(),aiPerformance};
   writeAtomicJson(storageSettingsFile,next);
   storageSettings = next;
@@ -597,6 +598,18 @@ function createWindow(port) {
     if (!url.startsWith(`http://127.0.0.1:${port}/`)) event.preventDefault();
   });
   mainWindow.on('page-title-updated',event=>event.preventDefault());
+  const bootMark=process.env.CORTES_BOOT_MARK;
+  if(bootMark && path.dirname(bootMark).toLowerCase()===app.getPath('temp').toLowerCase() && /^cortes-[0-9a-f]{32}[.]ready$/.test(path.basename(bootMark))){
+    mainWindow.webContents.once('did-finish-load',async()=>{
+      try {
+        const ok=await mainWindow.webContents.executeJavaScript("Boolean(window.pilotUI && window.cortesEditor && document.getElementById('create-form'))");
+        if(!ok)throw Error('Interface indisponível');
+        fs.writeFileSync(bootMark,'ok',{flag:'wx'});
+        if(process.env.CORTES_BOOT_STATE==='reparado')dialog.showMessageBox(mainWindow,{message:'A edição de testes foi reparada e abriu normalmente.'});
+      } catch {app.exit(31)}
+    });
+    mainWindow.webContents.once('did-fail-load',(_e,_code,_desc,_url,main)=>{if(main)app.exit(32);});
+  }
   mainWindow.loadURL(`http://127.0.0.1:${port}`);
   startupWindow?.destroy();
   startupWindow = null;
@@ -785,8 +798,9 @@ app.whenReady().then(async () => {
   process.env.CORTES_PILOT='1';
   require('./model-reuse').discover(app.getPath('appData'),app.getPath('home'),paths);
   require('./model-reuse').check(paths);
-  const toolsDirectory = await appToolsDirectory();
-  if (!toolsDirectory) return;
+  const bundledTools=await appToolsDirectory();
+  if(!bundledTools)return;
+  const toolsDirectory=await require('./maintenance').resolveTools(app,bundledTools);
   process.env.CORTES_TOOLS_DIR = toolsDirectory;
   process.env.CORTES_PORT = '0';
   process.env.CORTES_EMBEDDED = '1';
@@ -796,14 +810,16 @@ app.whenReady().then(async () => {
   localServer.trashItem = file => shell.trashItem(file);
   localServer.once('listening', () => {
     createWindow(localServer.address().port);
-    require('./maintenance').register({ipcMain,app,mainWindow,toolsDirectory,paths:readStorageSettings,dataRoot});
+    require('./maintenance').register({ipcMain,app,mainWindow,toolsDirectory,bundledTools,dialog,paths:readStorageSettings,dataRoot});
   });
   localServer.once('error', async error => {
+    if(process.env.CORTES_BOOT_MARK)return app.exit(33);
     await dialog.showMessageBox({ type: 'error', title: 'Cortes Automáticos', message: `Não consegui iniciar o app local.\n${error.message}` });
     app.quit();
   });
 }).catch(async error => {
   console.error('Falha ao iniciar o Cortes Automáticos:',error);
+  if(process.env.CORTES_BOOT_MARK)return app.exit(34);
   await dialog.showMessageBox({type:'error',title:'Cortes Automáticos',
     message:'Não foi possível preparar os componentes. Abra o app novamente para tentar de novo.',
     detail:error.message});

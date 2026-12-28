@@ -87,3 +87,44 @@ module.exports.check=paths=>{
   for(const k of ['aiModelsDir','ollamaInstallDir','videosDir'])separate(paths[k],protectedPaths);
 };
 let stablePaths=[];
+// Verification is read-only, including when inspecting the stable library.
+async function inspectModel(root,model,{full=true}={}){
+  const part=/^([a-z0-9][a-z0-9_.-]*):([a-z0-9][a-z0-9_.-]*)$/i.exec(model);
+  if(!part||!root)throw Error('Nome de modelo ou diretório inválido.');
+  const file=path.join(root,'manifests','registry.ollama.ai','library',part[1],part[2]);
+  let metadata;
+  try{metadata=JSON.parse(await fs.promises.readFile(file,'utf8'))}catch{return {ok:false,reason:'Manifesto indisponível',bytes:0,bad:[]}}
+  const all=[metadata?.config,...(Array.isArray(metadata?.layers)?metadata.layers:[])];
+  if(all.length<2||!all.every(v=>/^sha256:[a-f0-9]{64}$/.test(v?.digest)&&Number.isSafeInteger(v.size)&&v.size>=0))return {ok:false,reason:'Manifesto incompleto',bad:[],bytes:0};
+  const bad=[];let bytes=0;
+  for(const layer of all){
+    const name=layer.digest.replace(':','-'),file=path.join(root,'blobs',name);
+    const stat=await fs.promises.lstat(file).catch(()=>null);
+    if(!stat?.isFile()||stat.size!==layer.size||(full&&!await valid(file,layer)))bad.push(name);
+    else bytes+=stat.size;
+  }
+  return {ok:!bad.length,bad,bytes,layers:all.length};
+}
+module.exports.inspectModel=inspectModel;
+// Keep damaged data for diagnosis. Only the pilot library is eligible.
+async function quarantine(root,model){
+  if(!original||!root)throw Error('Biblioteca de testes indisponível.');
+  separate(root,[original,...stablePaths]);
+  const report=await inspectModel(root,model);
+  if(report.ok)return report;
+  const [name,tag]=model.split(':');
+  const files=[path.join(root,'manifests','registry.ollama.ai','library',name,tag),...report.bad.map(x=>path.join(root,'blobs',x))];
+  for(const file of files){
+    const stat=await fs.promises.lstat(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    if(!stat)continue;
+    const rel=path.relative(physical(root),physical(file));
+    if(!stat.isFile()||path.isAbsolute(rel)||rel.startsWith('..'))throw Error('Arquivo redirecionado. Selecione outra pasta.');
+  }
+  const dir=path.join(root,'recuperacao-'+crypto.randomUUID());
+  await fs.promises.mkdir(dir);
+  for(const file of files){
+    if(fs.existsSync(file))await fs.promises.rename(file,path.join(dir,path.basename(file)));
+  }
+  return report;
+}
+module.exports.quarantine=quarantine;

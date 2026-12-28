@@ -33,11 +33,13 @@ learning.onclick=()=>window.cortesLayout.showPage('settings',{section:'learning'
 document.querySelector('.cut-extras').append(settings);
 function performanceFields(){
  const custom=el('performance-profile').value==='custom';
+ el('pilot-device').closest('label').hidden=!custom||el('pilot-encoder').value!=='nvenc';
  for(const key of ['pilot-workers','pilot-mem','pilot-encoder','pilot-priority','cpu-threads']){
    el(key).disabled=!custom;
    el(key).closest('label').hidden=!custom;
  }
 }
+el('pilot-encoder').addEventListener('change',performanceFields);
 el('performance-profile').addEventListener('change',performanceFields);
 performanceFields();
 window.cortesSecure.getAiPerformance().then(performanceFields).catch(()=>{});

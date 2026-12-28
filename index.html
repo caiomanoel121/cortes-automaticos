@@ -722,7 +722,8 @@
                 <label>Perfil de processamento
                   <select id="performance-profile"><option value="light">Leve</option><option value="fast">Desempenho</option><option value="custom">Personalizado</option></select></label><label>Codificação · personalizado<select id="pilot-encoder"><option value="auto">GPU automática com reserva em CPU</option><option value="amf">AMD AMF</option><option value="nvenc">NVIDIA NVENC</option><option value="qsv">Intel Quick Sync</option><option value="cpu">CPU H.264</option></select></label><label>Prioridade das ferramentas<select id="pilot-priority"><option value="normal">Normal</option><option value="low">Baixa</option></select>
                 </label>
-                <label>Operações simultâneas · personalizado<input id="pilot-workers" type="number" min="1" max="4" value="1"></label>
+                <label>Índice da GPU NVENC (−1 automático)<input type="number" min="-1" max="15" id="pilot-device" value="-1"></label>
+                  <label>Operações simultâneas · personalizado<input id="pilot-workers" type="number" min="1" max="4" value="1"></label>
                   <label>Reduzir carga com RAM ocupada (%)<input id="pilot-mem" type="number" min="50" max="95" value="92"></label>
                   <label>Threads da CPU<input id="cpu-threads" type="number" min="0" max="128" value="0"></label>
                 <label>GPU da análise no Ollama<select id="gpu-mode"><option value="auto">Automático</option><option value="cpu">Somente CPU</option><option value="manual">Definir camadas</option></select></label>

@@ -84,3 +84,33 @@ test('IPC validates callers and limits, persists settings and enforces them on s
   assert.equal((await invoke(event,'save',{limit:null})).limit,null);
 });
 
+
+test('Verified tool copies are isolated, recover from corruption and restore bundled defaults', async t => {
+  const {root} = await fixture(t);
+  const {resolveTools, installTools, auditTools} = require('./maintenance');
+  const app = {getPath:()=>root};
+  const bundled = path.join(root,'tools');
+  const name = 'whisper/Release/whisper-cli.exe';
+  await fs.mkdir(path.dirname(path.join(bundled,name)),{recursive:true});
+  const expected = {};
+  for (const file of [name,'node.exe','ffmpeg.exe','yt-dlp.exe','avcodec.dll']) {
+    await fs.writeFile(path.join(bundled,file), file);
+    expected[file] = require('node:crypto').createHash('sha256').update(file).digest('hex');
+  }
+  await assert.rejects(installTools(app,bundled,bundled,expected));
+  await installTools(app,bundled,root,expected);
+  const copy = await resolveTools(app,bundled,expected);
+  assert.notEqual(copy,bundled);
+  await fs.writeFile(path.join(copy,name),'invalid');
+  assert.deepEqual(await auditTools(copy,expected),[name]);
+  assert.equal(await resolveTools(app,bundled,expected),bundled);
+  await installTools(app,bundled,root,expected);
+  const repaired = await resolveTools(app,bundled,expected);
+  assert.notEqual(repaired,bundled);
+  assert.notEqual(repaired,copy);
+  assert.equal(await fs.readFile(path.join(copy,name),'utf8'),'invalid');
+  await installTools(app,bundled,null,expected);
+  assert.equal(await resolveTools(app,bundled,expected),bundled);
+  await fs.unlink(path.join(bundled,'avcodec.dll'));
+  await assert.rejects(installTools(app,bundled,root,expected),/avcodec/);
+});

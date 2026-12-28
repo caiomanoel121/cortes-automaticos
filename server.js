@@ -352,7 +352,7 @@ async function ensureOllamaServer() {
   }
   return false;
 }
-async function runAutoOllamaSetup(model) {
+async function runAutoOllamaSetup(model,repair=false) {
   ollamaSetup = { phase: 'checking', percent: 0, message: 'Verificando a IA local…' };
   let available = (await getOllamaStatus()).available;
   if (!available) available = await ensureOllamaServer();
@@ -392,7 +392,9 @@ async function runAutoOllamaSetup(model) {
   }
   if(process.env.CORTES_PILOT){
     ollamaSetup={phase:'verifying',percent:0,message:'Verificando modelos existentes para reutilização local…'};
-    await require('./model-reuse').reuse(model,process.env.OLLAMA_MODELS);
+    const storage=require('./model-reuse');
+    if(repair)await storage.quarantine(process.env.OLLAMA_MODELS,model);
+    await storage.reuse(model,process.env.OLLAMA_MODELS);
   }
   const status = await getOllamaStatus();
   if (!status.models.includes(model)) {
@@ -403,8 +405,8 @@ async function runAutoOllamaSetup(model) {
   ollamaSetup = { phase: 'done', percent: 100, message: 'IA local instalada e pronta.' };
 }
 
-function startOllamaSetup(model) {
-  const promise = runAutoOllamaSetup(model).catch(error => {
+function startOllamaSetup(model,repair=false) {
+  const promise = runAutoOllamaSetup(model,repair).catch(error => {
     ollamaSetup = { phase: 'error', percent: 0, message: error.message || 'Falha ao configurar a IA local.' };
     throw error;
   }).finally(() => { activeOllamaSetup = null; });
@@ -1646,7 +1648,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const threads = Math.max(1,Math.floor(processingThreads(preferences)/width));
   const encodeClip = width > 1 ? createVideoEncoder() : encodeVideo;
   const render = (before,after,cwd) => encodeClip(
-    (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,encoder,threads,signal,onEncoder,limitCpu:true});
+    (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,encoder,device:preferences.device,threads,signal,onEncoder,limitCpu:true});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
   const renderGraph = async (before,parts,picture,audio,maxDuration) => {
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
@@ -1685,7 +1687,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
         '--video-args',...videoArgs],line => {
         if (line.startsWith('TalkNet:')) onReframe?.(line);
       },null,burn ? path.dirname(srt) : undefined);
-      await encodeClip(args => runVideo(ffmpeg,args),[],[],{fast,encoder,threads,signal,onEncoder,encode,limitCpu:true});
+      await encodeClip(args => runVideo(ffmpeg,args),[],[],{fast,encoder,device:preferences.device,threads,signal,onEncoder,encode,limitCpu:true});
       if (!hasEffects) return Boolean(burn);
     } else {
       onEncoder?.('ClipsAI · codificação interna');
@@ -1792,11 +1794,11 @@ async function screenProposals(record,runVideo,signal,energy) {
       }
       if(metrics.frameRisk===undefined) clip.frameUnchecked=true;
     }
-    if(input.signals?.retention && Number.isFinite(clip.aiScore??clip.score)){
-      const score=Math.max(0,Math.min(100,Math.round(clip.aiScore??clip.score)));
-      clip.estimate='Interesse estimado '+score+'/100 · '+String(clip.reason||'Seleção pelo conteúdo da fala').slice(0,155);
-    }
     clip.warnings=checks.assess(clip,segments,previous,levels,metrics);
+    if(input.signals?.retention){
+      clip.engagement=require('./engagement').assess(clip,segments,metrics);
+      clip.estimate=clip.engagement.summary;
+    }
     if(metrics.audioFailed) clip.warnings.audio='Não foi possível conferir o áudio';
     if(clip.frameUnchecked && levels.frame===3) clip.warnings.frame='Enquadramento sem confirmação visual';
     if(Object.keys(clip.warnings).length && !input.reviewBeforeExport) clip.selected=false;
@@ -2398,7 +2400,6 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
     }
     if(input.signals?.hooks && !input.enhancements.trimPauses){
       bounds.teaser=pilot.hook(bounds,timeline.overlap(segments,bounds.start,bounds.end));
-      if(bounds.teaser)bounds.hookNote='Na exportação, a pergunta em +'+(bounds.teaser.start-bounds.start).toFixed(1)+' s abre o vídeo. Prévia em ordem original.';
     }
     if(input.signals?.hooks && bounds.contextAdjusted)bounds.adjustment='Início reajustado para preservar a duração e o desfecho.';
     const {title,reason,grounding,evidence} = groundClip(bounds,segments);
@@ -3103,7 +3104,8 @@ async function reviewThumbnail(res,project,params) {
   const media = fullVideo(project.record) || segmentVideo(project.record,clip);
   if (!media) return json(res,404,{error:'Vídeo indisponível neste trecho.'});
   const thumbFile = media.file;
-  const stamp = Math.max(0,Math.min(media.end-.1,clip.end-.1,clip.start+1)-media.start).toFixed(3);
+  const opening=!clip.manualBounds&&!clip.faceTrack&&pilot.ranges(clip,clip.teaser)?clip.teaser:clip;
+  const stamp = Math.max(0,Math.min(media.end-.1,opening.end-.1,opening.start+1)-media.start).toFixed(3);
   try {
     const stat = await fs.promises.stat(thumbFile);
     const key = createHash('sha256').update(JSON.stringify([1,thumbFile,stat.size,stat.mtimeMs,stamp])).digest('hex');
@@ -4042,6 +4044,10 @@ async function generateProject(body,respond,item) {
     if (job?.downloads || job?.cleaningClips) return respond(409,{error:'Aguarde a conclusão do salvamento ou da limpeza dos cortes.'});
     if (subtitleJob || adjustmentJob || job?.reviewClosing) return respond(409,{error:'Aguarde a operação da revisão terminar.'});
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
+    if(process.env.CORTES_PILOT && settings.provider==='ollama' && ollama.selectedInstalled){
+      const inspected=await require('./model-reuse').inspectModel(process.env.OLLAMA_MODELS,ai.model,{full:false});
+      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações, use Verificar e reparar modelo.'});
+    }
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
     if (needsSetup && ollamaPull.phase==='pulling' && !activeOllamaSetup)
       return respond(409,{error:'O modelo ainda está sendo baixado. Aguarde a conclusão para gerar cortes.'});
@@ -4279,6 +4285,16 @@ const server = http.createServer(async (req,res) => {
       if (!reply) throw new Error('A IA não retornou uma resposta.');
       return json(res,200,{reply});
     } catch(error) { return json(res,502,{error:error.message || 'Não consegui conversar com a IA.'}); }
+  }
+  if(process.env.CORTES_PILOT && req.method==='POST' && ['/api/ollama/inspect','/api/ollama/repair'].includes(url.pathname)){
+    try{
+      const {model}=await parseBody(req,200);
+      if(!ALLOWED_MODELS.has(model))return json(res,400,{error:'Modelo inválido.'});
+      if(server.isBusy()||activeOllamaSetup)return json(res,409,{error:'Aguarde o processamento em curso.'});
+      if(url.pathname.endsWith('/inspect'))return json(res,200,await require('./model-reuse').inspectModel(process.env.OLLAMA_MODELS,model));
+      startOllamaSetup(model,true).catch(()=>{});
+      return json(res,202,{ok:true});
+    }catch(e){return json(res,400,{error:e.message})}
   }
   if(req.method==='POST'&&url.pathname==='/api/ollama/transfer'){
     if(!transferControl)return json(res,409,{error:'Nenhum download em andamento.'});

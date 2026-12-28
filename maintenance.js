@@ -70,7 +70,76 @@ function validLimit(value) {
   return value === null || (Number.isInteger(value) && value >= 1 && value <= 10240);
 }
 
-function register({ ipcMain, app, mainWindow, toolsDirectory, paths, dataRoot }) {
+const manifest = require('./tool-manifest');
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+
+async function auditTools(root, expected = manifest) {
+  const failures = [];
+  for (const [name, digest] of Object.entries(expected)) {
+    try {
+      let file = root;
+      for (const part of name.split('/')) {
+        if (!(await inspect(file))?.isDirectory()) throw new Error();
+        file = path.join(file, part);
+      }
+      if (!(await inspect(file))?.isFile()) throw new Error();
+      const hash = createHash('sha256');
+      for await (const chunk of createReadStream(file)) hash.update(chunk);
+      if (hash.digest('hex') !== digest) failures.push(name);
+    } catch { failures.push(name); }
+  }
+  return failures;
+}
+
+const toolsConfig = app => path.join(app.getPath('userData'), 'tools-location.json');
+async function selectedTools(app, bundled) {
+  try {
+    const { directory } = JSON.parse(await fs.readFile(toolsConfig(app), 'utf8'));
+    if (path.isAbsolute(directory) && /^Cortes-Tools-[a-z0-9]+$/i.test(path.basename(directory))) return directory;
+  } catch { /* Default on first use or unreadable preference. */ }
+  return bundled;
+}
+
+async function resolveTools(app, bundled, expected = manifest) {
+  const selected = await selectedTools(app, bundled);
+  if (selected !== bundled && !(await auditTools(selected, expected)).length) return selected;
+  return bundled;
+}
+
+async function installTools(app, bundled, parent, expected = manifest) {
+  const invalid = await auditTools(bundled, expected);
+  if (invalid.length) throw new Error('Reinstale o pacote do Cortes. Arquivos inválidos na origem: ' + invalid.join(', '));
+  let directory = bundled;
+  if (parent) {
+    for (const base of [bundled, await selectedTools(app, bundled)]) {
+      const relative = path.relative(base, parent);
+      if (!relative || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative)))
+        throw new Error('Escolha uma pasta fora dos componentes atuais.');
+    }
+    directory = await fs.mkdtemp(path.join(parent, 'Cortes-Tools-'));
+  }
+  const config = toolsConfig(app);
+  const temp = config + '.' + randomUUID();
+  try {
+    if (parent) {
+      for (const name of Object.keys(expected)) {
+        const target = path.join(directory, name);
+        await fs.mkdir(path.dirname(target), {recursive:true});
+        await fs.copyFile(path.join(bundled, name), target, fs.constants.COPYFILE_EXCL);
+      }
+      if ((await auditTools(directory, expected)).length) throw new Error('Falha ao verificar a cópia dos componentes.');
+    }
+    await fs.writeFile(temp, JSON.stringify({directory}), {flag:'wx'});
+    await fs.rename(temp, config);
+  } catch (error) {
+    await fs.unlink(temp).catch(() => {});
+    if (parent) await fs.rm(directory, {recursive:true, force:true}).catch(() => {});
+    throw error;
+  }
+}
+
+function register({ ipcMain, app, mainWindow, toolsDirectory, paths, dataRoot, dialog, bundledTools = toolsDirectory }) {
   const config = path.join(app.getPath('userData'), 'thumbnail-budget.json');
   async function readLimit() {
     try {
@@ -91,7 +160,7 @@ function register({ ipcMain, app, mainWindow, toolsDirectory, paths, dataRoot })
       limit = await readLimit();
     }
     if (action === 'startup' && limit === null) return;
-    const budget = action === 'clear' ? 0 : action === 'check' || limit === null ? Infinity : limit * MiB;
+    const budget = action === 'clear' ? 0 : !['startup','save'].includes(action) || limit === null ? Infinity : limit * MiB;
     const usage = await cacheUsage(dataRoot, budget);
     if (action === 'startup') return;
     const settings = typeof paths === 'function' ? paths() : paths;
@@ -99,24 +168,31 @@ function register({ ipcMain, app, mainWindow, toolsDirectory, paths, dataRoot })
       folder('Dados', dataRoot), folder('Vídeos e cortes', settings.videosDir),
       folder('Modelos', settings.aiModelsDir)
     ]);
-    const missing = [];
-    for (const name of ['ffmpeg.exe','ffprobe.exe','yt-dlp.exe','node.exe']) {
-      try {
-        const info = await fs.stat(path.join(toolsDirectory, name));
-        if (!info.isFile() || !info.size) missing.push(name);
-      } catch { missing.push(name); }
+    let canceled = false;
+    if (action === 'repair') {
+      const selection = await dialog.showOpenDialog(mainWindow, {
+        title:'Escolha onde criar a nova pasta de componentes do Cortes',
+        properties:['openDirectory', 'createDirectory']
+      });
+      canceled = selection.canceled || !selection.filePaths.length;
+      if (!canceled) await installTools(app, bundledTools, selection.filePaths[0]);
     }
+    if (action === 'restore') await installTools(app, bundledTools, null);
+    const selected = await selectedTools(app, bundledTools);
+    const missing = await auditTools(toolsDirectory);
+    const invalidSelection = selected !== toolsDirectory && (await auditTools(selected)).length > 0;
     const cpus = os.cpus();
-    return { ...usage, limit, folders, missing, toolsDirectory, version: app.getVersion(),
+    return { ...usage, limit, folders, missing, selected, canceled, invalidSelection, toolsDirectory, version: app.getVersion(),
       cpu: cpus[0]?.model || os.arch(), threads: cpus.length, memory: os.totalmem(), available: os.freemem() };
   }
   let queue = execute('startup').catch(error => console.warn('Miniaturas:', error.message));
   ipcMain.handle('app:maintenance', async (event, action, options) => {
     if (event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame ||
-        !['check','clear','save'].includes(action)) throw new Error('Solicitação de manutenção inválida.');
+        !['check','clear','save','repair','restore'].includes(action)) throw new Error('Solicitação de manutenção inválida.');
     const next = queue.then(() => execute(action, options));
     queue = next.catch(() => {});
     return next;
   });
 }
-module.exports = { register, cacheUsage };
+module.exports = { register, cacheUsage, resolveTools, installTools, auditTools };
+

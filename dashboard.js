@@ -130,7 +130,7 @@
     }
     element('dashboard-ollama-ram').textContent = memoryText(reading?.ramUsed);
     const note = !data.ollamaAnalyzing ? 'Inicie uma análise com a IA local para ver as leituras.' :
-      reading ? 'Análise em andamento · '+reading.processCount+' processo(s) do serviço' :
+      reading ? 'Análise em andamento · '+reading.processCount+' processo(s) do serviço · VRAM '+(Number.isFinite(reading.vramUsed)?memoryText(reading.vramUsed):'indisponível') :
         'Análise em andamento · aguardando os contadores do Ollama.';
     const status = element('dashboard-ollama-status');
     if (status.textContent !== note) status.textContent = note;
@@ -144,6 +144,7 @@
       element('dashboard-'+key+'-meter').style.width = (value ?? 0)+'%';
     }
     element('dashboard-gpu-detail').textContent = valid(data.gpu) ? 'Motor gráfico mais usado pelo app' : 'Sem leitura de GPU do app';
+    element('dashboard-gpu-detail').textContent+=' · VRAM dedicada '+(Number.isFinite(data.vramUsed)?memoryText(data.vramUsed):'indisponível');
     if (data.ramTotal > 0 && Number.isFinite(data.ramUsed)) {
       element('dashboard-ram').textContent = memoryText(data.ramUsed);
       const source = data.scope === 'app' ? 'Memória privada do app' : 'Memória no processo principal';
