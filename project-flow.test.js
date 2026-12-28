@@ -377,6 +377,12 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.fail('Fase não alcançada: ' + phase);
   }
   launch();
+  await t.test('restringe chamadas ao serviço local e recusa entradas malformadas',async()=>{
+    assert.equal((await api('/api/status',undefined,{origin:'https://example.org'})).status,403);
+    assert.equal((await api('/api/status',undefined,{host:'example.org'})).status,403);
+    assert.equal((await api('/api/ollama/model',{}, {'x-cortes-token':'errado'})).status,403);
+    assert.equal((await api('http://[')).status,400);
+  });
   await t.test('migra o modelo antigo sem disponibilizar o Qwen 2.5',async () => {
     await fs.writeFile(path.join(data,'config.json'),JSON.stringify({model:'qwen2.5:3b'}));
     const models = await api('/api/ollama/status');

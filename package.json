@@ -1,6 +1,6 @@
 {
   "name": "cortes-automaticos",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "private": true,
   "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
   "main": "electron-main.js",
@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
@@ -29,6 +29,7 @@
       "server.js",
       "model-download.js",
       "clip-checks.js",
+      "timeline-index.js",
       "ollama-storage.js",
       "concat-project.js",
       "project-store.js",
@@ -83,7 +84,10 @@
       "releaseType": "release"
     },
     "extraResources": [
-      {"from":"ConcatHost.cs","to":"ConcatHost.cs"},
+      {
+        "from": "ConcatHost.cs",
+        "to": "ConcatHost.cs"
+      },
       {
         "from": "tools",
         "to": "tools",
@@ -91,7 +95,7 @@
           "*.py"
         ]
       },
-        {
+      {
         "from": "setup.ps1",
         "to": "setup.ps1"
       },
@@ -120,6 +124,15 @@
     "electron-updater": "6.8.11"
   },
   "overrides": {
+    "tmp-promise": {
+      "tmp": "0.3.1"
+    },
+    "tar@^7": "8.2.3",
+    "minimatch@^9": "11.0.28",
+    "minimatch@^10": "11.0.28",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    },
     "electron-updater": {
       "semver": "7.8.6"
     }

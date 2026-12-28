@@ -193,4 +193,18 @@ async function findAudioHooks(wavPath, options = {}) {
   return merged;
 }
 
-module.exports = { findAudioHooks, scanWavEnergy, hasAudibleSamples };
+// Reuse the mono 16 kHz scan for screening. Editing still uses sample-level FFmpeg timestamps.
+function audioMetrics(rows,start,end) {
+  if(!rows || !(end>start) || start<0 || Math.ceil(end)>rows.length) return null;
+  let power=0,peak=0,silence=0;
+  for(let i=Math.floor(start);i<end;i++){
+    const row=rows[i];
+    if(!row) return null;
+    const duration=Math.min(end,i+1)-Math.max(start,i);
+    power+=row.rms*row.rms*duration;
+    peak=Math.max(peak,row.peak);
+    if(row.rms<.00794) silence+=duration;
+  }
+  return {mean:10*Math.log10(Math.max(1e-12,power/(end-start))),peak:20*Math.log10(Math.max(1e-6,peak)),silence};
+}
+module.exports = { audioMetrics, findAudioHooks, scanWavEnergy, hasAudibleSamples };

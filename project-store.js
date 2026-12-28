@@ -21,6 +21,7 @@ function writeAtomicJson(file,value) {
 }
 
 function projectStore(directory) {
+  const summaries = new Map();
   const validId = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
   const fileFor = id => path.join(directory, id + '.json');
 
@@ -32,12 +33,15 @@ function projectStore(directory) {
   }
 
   function save(record) {
+    if (!validId(record.id)) throw Error('Identificador de projeto inválido.');
+    summaries.delete(record.id);
     record.updatedAt = Date.now();
     writeAtomicJson(fileFor(record.id),record);
   }
 
   function remove(id) {
     if (!validId(id)) return false;
+    summaries.delete(id);
     try { fs.unlinkSync(fileFor(id)); }
     catch (error) {
       if (error.code === 'ENOENT') return false;
@@ -50,17 +54,23 @@ function projectStore(directory) {
     const perPage = 30;
     const entries = (fs.existsSync(directory) ? fs.readdirSync(directory) : [])
       .filter(name => name.endsWith('.json') && validId(name.slice(0,-5)))
-      .map(name => ({ id:name.slice(0,-5), time:fs.statSync(path.join(directory,name),{throwIfNoEntry:false})?.mtimeMs || 0 }))
+      .map(name => {
+        const stat=fs.statSync(path.join(directory,name),{throwIfNoEntry:false});
+        return {id:name.slice(0,-5),time:stat?.mtimeMs||0,stamp:stat && [stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':')};
+      })
       .sort((a,b) => b.time-a.time || a.id.localeCompare(b.id));
     const lastPage = Math.max(1,Math.ceil(entries.length / perPage));
     const currentPage = Math.min(Math.max(1,Number.isSafeInteger(page) ? page : 1),lastPage);
     const start = (currentPage - 1) * perPage;
-    const projects = entries.slice(start,start + perPage).flatMap(({id}) => {
+    const projects = entries.slice(start,start + perPage).flatMap(({id,stamp}) => {
       try {
+        const cached=summaries.get(id);
+        if(stamp && cached?.stamp===stamp) return [structuredClone(metrics?cached.full:cached.basic)];
         const record = read(id);
         const project = {id,title:record.meta?.title || path.basename(record.input.localVideo || '') || 'Projeto por link',
           updatedAt:record.updatedAt,state:record.result ? 'done' : record.pausedPhase ? 'paused' : record.proposals ? 'review' : 'resume'};
-        if (metrics) {
+        const basic={...project};
+        {
           const diagnostics = record.diagnostics || {};
           project.timings = Object.fromEntries(measuredPhases
             .filter(key => Number.isFinite(diagnostics[key]) && diagnostics[key] > 0).map(key => [key,diagnostics[key]]));
@@ -72,7 +82,9 @@ function projectStore(directory) {
             project.tokensPerSecond = Math.round(diagnostics.tokens/diagnostics.generationNs*1e9);
           }
         }
-        return [project];
+        if(summaries.size>=90) summaries.delete(summaries.keys().next().value);
+        summaries.set(id,{stamp,full:project,basic});
+        return [structuredClone(metrics?project:basic)];
       } catch { return []; }
     });
     return {projects,page:currentPage,hasOlder:currentPage < lastPage};

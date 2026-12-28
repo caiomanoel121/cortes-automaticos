@@ -96,10 +96,13 @@ async function checkTools() {
     $('#tools-state').textContent = 'Não foi possível verificar as ferramentas.';
   }
 }
+let ollamaRequest=0;
 async function checkOllama() {
+  const request=++ollamaRequest;
   if (providerSelect.value === 'api') return;
   try {
     const status = await api('/api/ollama/status');
+    if(request!==ollamaRequest || providerSelect.value==='api') return;
     if (status.selectedModel && modelSelect.value !== status.selectedModel) modelSelect.value = status.selectedModel;
     $('#model-location').textContent = status.modelsDir ? 'Pasta dos modelos · '+status.modelsDir : '';
     const badge = $('#ai-badge');
@@ -164,12 +167,13 @@ async function checkOllama() {
       action.disabled = false;
       action.textContent = 'Tentar novamente';
     }
-    if (setup.phase === 'error') {
+    if (setup.phase === 'error' && !status.selectedInstalled) {
       detail.textContent = `A configuração automática falhou: ${setup.message}`;
       action.disabled = false;
       action.textContent = 'Tentar novamente';
     }
   } catch (error) {
+    if(request!==ollamaRequest || providerSelect.value==='api') return;
     $('#ai-badge').textContent = 'Erro de conexão';
     $('#ai-badge').className = 'ai-badge missing';
     $('#ai-detail').textContent = error.message;
@@ -302,9 +306,10 @@ function showIdle() {
   statusTitle.textContent = 'Tudo pronto para começar';
   $('#progress-bar').style.width = '0%';
 }
-let pollGeneration = 0;
+let pollGeneration = 0, pollFailures = 0;
 function stopPolling() {
   pollGeneration++;
+  pollFailures=0;
   if (poller) { clearTimeout(poller); poller = null; }
   jobPollActive = false;
 }
@@ -317,9 +322,17 @@ async function pollJobStatus() {
   }
   try {
     const status = await api('/api/status');
-    if (generation === pollGeneration && jobPollActive && status.job) renderJob(status.job);
+    if (generation === pollGeneration && jobPollActive && status.job) {
+      pollFailures=0;
+      renderJob(status.job);
+    }
   } catch (error) {
     if (generation !== pollGeneration) return;
+    if(jobPollActive && error instanceof TypeError && ++pollFailures<=3) {
+      $('#progress-message').textContent='Reconectando ao processamento local…';
+      poller=setTimeout(pollJobStatus,1000*pollFailures);
+      return;
+    }
     stopPolling();
     errorBox.textContent = error.message;
     errorBox.classList.remove('hidden');
@@ -942,7 +955,7 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
-for (const field of document.querySelectorAll('[data-quality],#content-profile,#clip-min,#clip-max')) {
+for (const field of document.querySelectorAll('[data-quality],#content-profile,#clip-duration,#clip-min,#clip-max')) {
   const name='cortesPref_'+(field.dataset.quality||field.id);
   const saved=document.cookie.split('; ').find(v=>v.startsWith(name+'='))?.slice(name.length+1);
   if (saved && (field.options ? [...field.options].some(o=>o.value===saved) : /^\d{1,4}$/.test(saved))) field.value=saved;
@@ -956,9 +969,13 @@ function projectOptions() {
 function showCutDuration() {
   $('#duration-limits').hidden = durationSelect.value!=='variable-custom';
   const variable = durationSelect.value.startsWith('variable-');
-  $('#context-duration-hint').classList.toggle('hidden', !variable);
+  const hint=$('#context-duration-hint');
+  hint.classList.remove('hidden');
+  hint.textContent = !variable ? 'Duração fixa. O início pode mudar para preservar o desfecho.' :
+    durationSelect.value==='variable-free' ? 'A IA escolhe os limites pela fala. Em links longos, a análise completa pode levar mais tempo.' :
+    'A duração se ajusta às falas dentro dos limites escolhidos.';
   $('#scene-snap').disabled = variable;
-  $('#scene-snap').title = variable ? 'Os limites do corte variável seguem as falas.' : '';
+  $('#scene-snap').title = variable ? 'Os limites do corte variável seguem as falas.' : 'Ajusta a cena sem mudar a duração.';
 }
 durationSelect.addEventListener('change',showCutDuration);
 showCutDuration();
@@ -1166,7 +1183,7 @@ function showAppUpdate({phase,version,percent=0,currentVersion,busy,updated}) {
   $('#app-update-status').textContent = 'Versão '+currentVersion+' · '+descriptions[phase];
   checkAppUpdate.disabled = ['checking','download','ready','unavailable','installing'].includes(phase);
   $('#update-card').hidden = !['download','ready','error','installing'].includes(phase);
-  $('#update-heading').textContent = phase==='download'?'Atualizando · '+percent+'%':'Atualização do app';
+  $('#update-heading').textContent = phase==='download'?'Baixando atualização · '+percent+'%':'Atualização do app';
   $('#update-detail').textContent = phase==='download'?'Versão '+version:descriptions[phase];
   $('#update-meter').hidden = phase!=='download';
   $('#update-meter').value = percent;
@@ -1188,6 +1205,7 @@ function showAppUpdate({phase,version,percent=0,currentVersion,busy,updated}) {
 $('#install-now').onclick=async()=>{
   updatePrompt.close();
   try {
+    if(typeof flushCaptionDrafts==='function') await flushCaptionDrafts();
     const status=await window.cortesSecure.installUpdate();
     if(status.busy) lastReadyUpdate=null;
     showAppUpdate(status);

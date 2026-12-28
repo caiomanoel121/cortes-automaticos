@@ -18,7 +18,19 @@ async function sceneNear(runVideo,ffmpeg,file,time,duration) {
   }).sort((a,b) => Math.abs(a.time-time)-Math.abs(b.time-time));
 }
 
-async function snapClipToScenes(runVideo,ffmpeg,video,clip,segments,duration) {
+async function snapClipToScenes(runVideo,ffmpeg,video,clip,segments,duration,fixed=false) {
+  if(fixed) {
+    const scenes=await sceneNear(runVideo,ffmpeg,video,clip.end,duration);
+    const clear=(a,b)=>!segments.some(s=>s.start<Math.max(a,b) && s.end>Math.min(a,b));
+    for(const {time} of scenes){
+      const start=time-(clip.end-clip.start);
+      if(start<0 || time>duration || !clear(clip.start,start) || !clear(clip.end,time)) continue;
+      clip.start=start;
+      clip.end=time;
+      break;
+    }
+    return;
+  }
   for (const field of ['start','end']) {
     const original = clip[field];
     const scenes = await sceneNear(runVideo,ffmpeg,video,original,duration);

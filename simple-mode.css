@@ -71,3 +71,20 @@
 #app-shell.simple-mode .cut-extras .simple-toggle{justify-content:flex-start;gap:9px;color:#efddee;font-size:14px;cursor:pointer;margin-top:12px}
 #app-shell.simple-mode .cut-extras .simple-toggle input{accent-color:#fa61a1;width:17px;height:17px}
 #app-shell.simple-mode .pick-corner button{min-height:32px}
+
+.cut-extras .check-grid {align-items:end}
+.cut-extras #profile-label {margin:0}
+.cut-extras .check-grid label {font-size:13px;font-weight:650;color:var(--ink)}
+.cut-extras .check-grid select {font-weight:500;min-height:42px}
+.cut-extras .quality-options {padding:12px 0;border-block:1px solid var(--line)}
+.cut-extras .quality-options summary {cursor:pointer;font-size:14px;font-weight:650}
+.cut-extras .quality-options .hint {font-size:13px;line-height:1.45}
+
+#app-shell .cut-extras .select-wrap select { border:0; margin:0; padding:0; background:transparent; min-height:0; font-size:14px; }
+#app-shell .cut-extras label[for="clip-duration"] {margin-bottom:5px}
+#app-shell .cut-extras :is(select,input):focus-visible {outline:2px solid #ff9cd7;outline-offset:2px}
+#app-shell #update-action {width:auto}
+@media (min-width:851px) and (max-width:1040px) {
+  #app-shell.simple-mode .workspace-nav .workspace-brand {font-size:0;gap:0}
+  #app-shell.simple-mode .workspace-brand .workspace-logo {font-size:18px}
+}

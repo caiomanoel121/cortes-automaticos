@@ -66,11 +66,16 @@
   }
   const paintCount=()=>amount.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(count.value===b.dataset.value)));
   count.addEventListener('change',paintCount);paintCount();
-  appearance.append($('#profile-label'),amount,layout,corner,caption,direct);
+  const format=make('div',{className:'check-grid'});
+  const duration=$('#clip-duration').closest('.select-wrap').parentElement;
+  format.append($('#profile-label'),duration);
+  appearance.append(format,$('#duration-limits'),$('#context-duration-hint'),amount,layout,corner,caption,direct);
+
+  appearance.append($('.quality-options'));
   $('#generate').textContent='✦  Gerar cortes';
   $('#create-title').textContent='Criar cortes';
   $('#create-title').nextElementSibling.textContent='Cole o link, escolha o estilo e gere seus cortes.';
-  $('label[for="video-url"]').textContent='Link da live';
+  $('label[for="video-url"]').textContent='Link da live ou do vídeo';
   $('.create-footer').before(appearance);
   [corner, layout, caption].forEach(box => box.paint());
 

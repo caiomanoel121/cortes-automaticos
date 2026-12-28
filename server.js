@@ -1,3 +1,4 @@
+const timeline=require('./timeline-index');
 const checks=require('./clip-checks');
 const ollamaStorage = require('./ollama-storage');
 const http = require('node:http');
@@ -31,7 +32,7 @@ const editorEffects = require('./clip-effects');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
-const {findAudioHooks,scanWavEnergy,hasAudibleSamples} = require('./audio-hooks');
+const {audioMetrics,findAudioHooks,scanWavEnergy,hasAudibleSamples} = require('./audio-hooks');
 
 const ROOT = __dirname;
 const DATA = process.env.CORTES_APP_DATA || ROOT;
@@ -219,14 +220,14 @@ function saveAISettings(body) {
   saved.apiEndpoint = apiEndpoint;
   saved.apiModel = apiModel;
   fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(CONFIG, JSON.stringify(saved, null, 2), 'utf8');
+  writeAtomicJson(CONFIG,saved);
   return { provider, apiEndpoint, apiModel, apiKeyConfigured: Boolean(globalThis.CORTES_AI_API_KEY) };
 }
 function saveSelectedModel(model) {
   fs.mkdirSync(DATA, { recursive: true });
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch {}
-  fs.writeFileSync(CONFIG, JSON.stringify({ ...saved, model }, null, 2), 'utf8');
+  writeAtomicJson(CONFIG,{...saved,model});
 }
 
 let privateOllama;
@@ -916,7 +917,7 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
   for (const range of ranges) {
     for (let start = range.start; start < range.end; start += chunkSeconds - overlap) {
       const stop = Math.min(range.end, start + chunkSeconds);
-      const inside = segments.filter(s => s.start < stop && s.end > start);
+      const inside = timeline.overlap(segments,start,stop);
       if (inside.length && (!ai.openRanges || stop-start >= 15)) chunks.push({start,end:stop,inside});
     }
   }
@@ -1037,7 +1038,7 @@ function sampleClipSpeech(segments, start, end, maxCharsPerPart) {
   for (let part = 0; part < 4; part++) {
     const from = start + (end - start) * part / 4;
     const to = start + (end - start) * (part + 1) / 4;
-    const excerpt = segments.filter(segment => segment.start >= from && segment.start < to)
+    const excerpt = timeline.startsWithin(segments,from,to)
       .map(segment => segment.text).join(' ').slice(0, maxCharsPerPart);
     if (excerpt) excerpts.push(Math.floor(from / 60) + ' min: ' + excerpt);
   }
@@ -1304,13 +1305,19 @@ function sourceCaptionCues(record,clip) {
 
 function clipCaptionCues(record,clip) {
   const choices = new Map((clip.captionTimes || []).map(([id,start,end]) => [id,{start,end}]));
-  return sourceCaptionCues(record,clip).flatMap((cue,id) => {
+  const cues=sourceCaptionCues(record,clip);
+  const result=[];
+  const add=(cue,id)=>{
+    if(!cue) return;
     const timing = choices.get(id) || cue;
     const start = Math.max(timing.start,clip.start), end = Math.min(timing.end,clip.end);
     const fragment = (start > timing.start || end < timing.end) && end-start < .2;
-    return Math.round(end*1000) > Math.round(start*1000) && !(record.captionTiming === 2 && fragment)
-      ? [{id,start,end,text:cue.text}] : [];
-  }).sort((a,b) => a.start-b.start || a.end-b.end || a.id-b.id);
+    if(Math.round(end*1000)>Math.round(start*1000) && !(record.captionTiming===2 && fragment))
+      result.push({id,start,end,text:cue.text});
+  };
+  timeline.visit(cues,clip.start,clip.end,(cue,id)=>{ if(!choices.has(id)) add(cue,id); });
+  for(const id of choices.keys()) add(cues[id],id);
+  return result.sort((a,b)=>a.start-b.start || a.end-b.end || a.id-b.id);
 }
 
 function draftCaptionCues(record,clip) {
@@ -1625,7 +1632,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
   const fast = preferences.profile === 'fast';
   const threads = processingThreads(preferences);
   const render = (before,after,cwd) => encodeVideo(
-    (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,threads,signal,onEncoder});
+    (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,threads,signal,onEncoder,limitCpu:true});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
   const renderGraph = async (before,parts,picture,audio,maxDuration) => {
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
@@ -1664,7 +1671,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
         '--video-args',...videoArgs],line => {
         if (line.startsWith('TalkNet:')) onReframe?.(line);
       },null,burn ? path.dirname(srt) : undefined);
-      await encodeVideo(args => runVideo(ffmpeg,args),[],[],{fast,threads,signal,onEncoder,encode});
+      await encodeVideo(args => runVideo(ffmpeg,args),[],[],{fast,threads,signal,onEncoder,encode,limitCpu:true});
       if (!hasEffects) return Boolean(burn);
     } else {
       onEncoder?.('ClipsAI · codificação interna');
@@ -1687,7 +1694,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
 
 function clipTranscript(segments, clip, long) {
   return long ? sampleClipSpeech(segments,clip.start,clip.end,850)
-    : segments.filter(segment => segment.start < clip.end && segment.end > clip.start)
+    : timeline.overlap(segments,clip.start,clip.end)
       .map(segment => segment.text).join(' ').slice(0,4000);
 }
 
@@ -1731,7 +1738,7 @@ async function sessionForSource(input) {
   throw new Error('Entre no YouTube para baixar os novos trechos deste vídeo.');
 }
 
-async function screenProposals(record,runVideo,signal) {
+async function screenProposals(record,runVideo,signal,energy) {
   const {input,segments,proposals}=record;
   const history=videoEnhancementOptions().learnFromCuts ? feedback.entriesForTraining(input.memoryProfile) : [];
   const levels=checks.thresholds(input.quality,history);
@@ -1743,11 +1750,13 @@ async function screenProposals(record,runVideo,signal) {
     const local=localBounds(clip,media);
     const metrics={short:input.fixed && clip.end-clip.start<input.duration-.01,silence:0};
     if(levels.captions){
-      const speech=segments.filter(s=>s.end>clip.start && s.start<clip.end)
+      const speech=timeline.overlap(segments,clip.start,clip.end)
         .map(s=>({start:Math.max(clip.start,s.start),end:Math.min(clip.end,s.end)}));
-      metrics.captionIssues=auditCaptions(draftCaptionCues(record,clip),speech).length;
+      metrics.captionIssues=checks.captionIssues(draftCaptionCues(record,clip),speech);
     }
-    if(levels.audio) {
+    const measured=levels.audio && audioMetrics(energy,clip.start,clip.end);
+    if(measured) Object.assign(metrics,measured);
+    else if(levels.audio) {
       await runVideo(tool('ffmpeg'),['-hide_banner','-nostats','-ss',String(local.start),'-i',media.file,
         '-t',String(local.end-local.start),'-vn','-af','silencedetect=n=-42dB:d=1,volumedetect','-f','null','-'],line=>{
         const volume=/(mean|max)_volume: ([-\d.]+)/.exec(line);
@@ -1763,15 +1772,8 @@ async function screenProposals(record,runVideo,signal) {
           const {stdout}=await execLocal(python,['-B',path.join(TOOLS,'webcam_detect.py'),media.file,
             String(local.start),String(local.end)],{windowsHide:true,timeout:20000,signal});
           const face=JSON.parse(stdout);
-          if(face) {
-            const box=clip.layout?.webcam?.visible && clip.layout.webcam.source;
-            const x=face.x+face.w/2, y=face.y+face.h/2;
-            if(box) metrics.frameRisk=x<box.x||x>box.x+box.w||y<box.y||y>box.y+box.h ? 3 : 0;
-            else {
-              const center=({left:.16,right:.84})[input.enhancements.framing]??.5;
-              metrics.frameRisk=Math.min(3,Math.floor(Math.abs(x-center)*12));
-            }
-          }
+          const box=clip.layout?.webcam?.visible && clip.layout.webcam.source;
+          metrics.frameRisk=checks.faceRisk(face,box,input.enhancements.framing);
         } catch {signal.throwIfAborted();}
       }
       if(metrics.frameRisk===undefined) clip.frameUnchecked=true;
@@ -1902,6 +1904,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       projects.save(record);
     }
     let {captionSegments, segments} = record;
+    let energy;
     const transcriptCheckpoint = transcriptionCheckpoint(record);
     if (!segments) {
       const audio = audioFirstMode && record.audioFile && fs.existsSync(record.audioFile)
@@ -1929,7 +1932,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       const recognitionStarted = performance.now();
       update('transcribe','Transcrevendo com ' + modelLabel + '…',65);
       const showProgress = percent => { videoJob.percent = Math.min(72,65+Math.round(percent*0.07)); };
-      const energy = await scanWavEnergy(audio,signal);
+      energy = await scanWavEnergy(audio,signal);
       let hooks = null;
       if (audioFirstMode) {
         update('audio','Procurando os picos e ganchos no áudio…',56);
@@ -2048,7 +2051,8 @@ async function executeJob(input, videoJob, youtubeSession) {
     }
     if(input.quality && !record.screened && !record.exportRequested) {
       update('selected','Verificando a qualidade dos cortes…',85);
-      await screenProposals(record,runVideo,signal);
+      await screenProposals(record,runVideo,signal,energy);
+      energy=null;
       projects.save(record);
     }
     if (input.reviewBeforeExport && !record.exportRequested) {
@@ -2072,11 +2076,11 @@ async function executeJob(input, videoJob, youtubeSession) {
       if (!coversRange(media,clip.start,clip.end)) {
         throw new Error('O corte “'+(clip.title || 'Selecionado')+'” está fora do vídeo disponível. Confira os limites ou reabra o original.');
       }
-      if (enhancements.sceneSnap && !input.fixed && !range && !clip.manualBounds) {
+      if (enhancements.sceneSnap && !range && !clip.manualBounds) {
         const local = localBounds(clip,media);
         const speech = media.full ? segments : segments.filter(s => s.end > media.start && s.start < media.end)
           .map(s => localBounds(s,media));
-        await snapClipToScenes(runVideo,tool('ffmpeg'),media.file,local,speech,media.end-media.start);
+        await snapClipToScenes(runVideo,tool('ffmpeg'),media.file,local,speech,media.end-media.start,input.fixed);
         clip.start = local.start + media.start;
         clip.end = local.end + media.start;
         if (clip.grounding && !clip.titleEdited) {
@@ -2352,6 +2356,10 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const proposals = limited.map((clip,index) => {
     const bounds = input.fixed && !openRanges ? checks.fixed(clip,input.duration,sourceDuration,segments) :
       {...clip,end:Math.min(clip.end,sourceDuration)};
+    if(input.fixed && bounds.start!==clip.start) {
+      bounds.text=clipTranscript(segments,bounds,false).slice(0,220);
+      bounds.contextAdjusted=true;
+    }
     const {title,reason,grounding,evidence} = groundClip(bounds,segments);
     const draftTitle = grounding === 'neutral' ? reviewTitle(bounds,segments) : title;
     return {...bounds,title:draftTitle,reason,grounding,evidence,id:offset+index,selected:true};
@@ -4025,8 +4033,17 @@ async function generateProject(body,respond,item) {
 }
 
 const server = http.createServer(async (req,res) => {
-  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-  if (process.env.CORTES_EMBEDDED === '1' && req.method === 'POST' && req.headers['x-cortes-token'] !== globalThis.CORTES_SESSION_TOKEN) {
+  const localPort=server.address()?.port ?? PORT;
+  const origin='http://127.0.0.1:'+localPort;
+  const host=req.headers.host;
+  if(host && host!==origin.slice(7) && host!=='localhost:'+localPort)
+    return json(res,403,{error:'Use o endereço local do aplicativo.'});
+  if(req.headers.origin && req.headers.origin!==origin && req.headers.origin!=='http://localhost:'+localPort)
+    return json(res,403,{error:'Origem não autorizada.'});
+  let url;
+  try { url=new URL(req.url,origin); }
+  catch { return json(res,400,{error:'Endereço inválido.'}); }
+  if (process.env.CORTES_EMBEDDED === '1' && req.method === 'POST' && (!globalThis.CORTES_SESSION_TOKEN || req.headers['x-cortes-token'] !== globalThis.CORTES_SESSION_TOKEN)) {
     return json(res,403,{error:'Sessão local inválida. Reabra o app e tente novamente.'});
   }
   if (['GET','HEAD'].includes(req.method) && url.pathname === '/api/review/original') {
@@ -4276,8 +4293,10 @@ const server = http.createServer(async (req,res) => {
     const available = ['yt-dlp','ffmpeg'].map(n => ({ name:n, ok: fs.existsSync(path.join(TOOLS, n + '.exe')) })).every(x => x.ok)
       && fs.existsSync(whisperPath());
     if (job?.phase === 'ai_setup') {
-      job.message = ollamaSetup.message || 'Preparando a IA local…';
-      job.percent = ollamaSetup.percent || 0;
+      // During model transfer the setup counter stays at zero.
+      const stage = ollamaSetup.phase==='pulling_model' ? ollamaPull : ollamaSetup;
+      job.message = stage.message || 'Preparando a IA local…';
+      job.percent = stage.percent || 0;
     }
     return json(res,200,{ ready: available, job: job && { id:job.record.id, phase:job.phase, canPause:pausablePhases.includes(job.phase), pausedPhase:job.record.pausedPhase, message:job.message, percent:job.percent, source:job.source, draft:job.phase === 'review' ? projectDraft(job.record,job.reviewNotice,job.addedClipId) : null, diagnostics:job.record?.diagnostics, youtubeLoginRequired:job.youtubeLoginRequired === true, result:job.result || null } });
   }
@@ -4372,7 +4391,7 @@ if (process.env.CORTES_EMBEDDED === '1') {
 }
 
 server.listen(PORT,'127.0.0.1',()=>{
-  const address=`http://127.0.0.1:${PORT}`;
+  const address=`http://127.0.0.1:${server.address().port}`;
   console.log(`Cortes Automáticos aberto em ${address}`);
   if (!process.env.CORTES_EMBEDDED && process.platform==='win32') execFile('cmd.exe',['/c','start','',address]);
 });
