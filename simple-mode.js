@@ -66,7 +66,7 @@
   }
   const paintCount=()=>amount.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(count.value===b.dataset.value)));
   count.addEventListener('change',paintCount);paintCount();
-  appearance.append(amount,layout,corner,caption,direct);
+  appearance.append($('#profile-label'),amount,layout,corner,caption,direct);
   $('#generate').textContent='✦  Gerar cortes';
   $('#create-title').textContent='Criar cortes';
   $('#create-title').nextElementSibling.textContent='Cole o link, escolha o estilo e gere seus cortes.';

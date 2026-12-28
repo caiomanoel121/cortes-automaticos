@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
@@ -27,6 +27,8 @@
       "electron-main.js",
       "preload.js",
       "server.js",
+      "model-download.js",
+      "clip-checks.js",
       "ollama-storage.js",
       "concat-project.js",
       "project-store.js",

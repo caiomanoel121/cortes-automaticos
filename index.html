@@ -20,8 +20,23 @@
       <button type="button" data-page="dashboard" title="Desempenho"><span class="nav-glyph" aria-hidden="true">▥</span><span>Desempenho</span></button>
       <button type="button" data-page="settings" title="Configurações"><span class="nav-glyph" aria-hidden="true">⚙</span><span>Configurações</span></button>
     </nav>
+    <section id="update-card" hidden aria-live="polite">
+      <strong id="update-heading"></strong>
+      <progress id="update-meter" max="100" aria-label="Download da atualização"></progress>
+      <small id="update-detail"></small>
+      <button id="update-action" class="secondary" type="button" hidden></button>
+    </section>
     <button id="rail-open-folder" type="button" class="secondary workspace-folder">Abrir pasta dos cortes <span aria-hidden="true">↗</span></button>
   </aside>
+  <dialog id="update-prompt" aria-labelledby="update-title">
+    <small>CORTES AUTOMÁTICOS</small>
+    <h2 id="update-title">Atualização pronta</h2>
+    <p id="update-copy"></p>
+    <form method="dialog">
+      <button class="secondary" autofocus>Agora não</button>
+      <button id="install-now" type="button" class="primary">Reiniciar e atualizar</button>
+    </form>
+  </dialog>
   <main id="workspace" class="workspace-main" tabindex="-1">
     <div class="workspace-body">
       <div id="error" class="error hidden" role="alert"></div>
@@ -145,8 +160,22 @@
               <details id="create-options" class="simple-details">
                 <summary>Opções de corte</summary>
                 <div class="create-basic-options format-card">
-            <div class="settings"><div><label for="clip-duration">Duração de cada corte</label><div class="select-wrap"><select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · variável</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select><span>⌄</span></div></div><div><label for="clip-count">Máximo de cortes</label><div class="select-wrap"><select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Variados</option></select><span>⌄</span></div></div></div>
+            <label id="profile-label">Conteúdo<select id="content-profile"><option value="auto">Detectar pela transcrição</option><option value="Gameplay">Lives e jogos</option><option value="Podcast">Podcasts e entrevistas</option><option value="custom">Perfil das configurações</option></select></label>
+            <div class="settings"><div><label for="clip-duration">Duração de cada corte</label><div class="select-wrap"><select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · adaptativa</option><option value="variable-custom">Adaptativa · escolher limites</option><option value="variable-free">Livre · seguir o contexto</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select><span>⌄</span></div></div><div><label for="clip-count">Máximo de cortes</label><div class="select-wrap"><select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Variados</option></select><span>⌄</span></div></div></div>
             <p id="max-cuts-hint" class="hint hidden">A IA sugere todos os cortes que se sustentam sozinhos. A faixa Mais reproduzidos do YouTube ajuda na escolha quando disponível.</p>
+            <div id="duration-limits" class="check-grid" hidden>
+              <label>Mínimo (s)<input type="number" id="clip-min" min="1" max="1800" value="15"></label>
+              <label>Máximo (s)<input type="number" id="clip-max" min="1" max="1800" value="180"></label>
+            </div>
+            <details class="quality-options"><summary>Revisão de qualidade</summary>
+              <p class="hint">O modo adaptativo usa as avaliações do perfil quando o aprendizado está ativo. Alertas aguardam sua revisão. A análise de rosto depende do detector instalado.</p>
+              <div class="check-grid"><label>Contexto<select data-quality="context"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Legendas<select data-quality="captions"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Repetição<select data-quality="repeat"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Enquadramento<select data-quality="frame"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Áudio<select data-quality="audio"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Interesse estimado<select data-quality="hook"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label></div>
+            </details>
             <p id="context-duration-hint" class="hint hidden">A duração variável ajuda a manter o contexto.</p>
                 </div>
                 <div class="create-extra">

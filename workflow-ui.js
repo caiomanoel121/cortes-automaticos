@@ -68,8 +68,9 @@
       const selected = await window.cortesSecure.getVideoEnhancements();
       const state = await window.cortesSecure.clipsAiTokenStatus();
       const options = {
+        ...projectOptions(),
         duration:Number($('#clip-duration').value) || 45,
-        durationMode:$('#clip-duration').value,
+        durationMode:$('#clip-duration').value.startsWith('variable-')?$('#clip-duration').value:'fixed',
         count:requestedCutCount(),
         whisperX:$('#whisperx-auto').checked,
         downloadResolution:Number($('#download-resolution').value),

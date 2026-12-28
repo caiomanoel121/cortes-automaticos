@@ -1,3 +1,4 @@
+const checks=require('./clip-checks');
 const ollamaStorage = require('./ollama-storage');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -309,32 +310,17 @@ async function getOllamaStatus(model = selectedModel()) {
 async function pullOllamaModel(model) {
   ollamaPull = { phase: 'pulling', model, percent: 0, message: 'Conectando ao Ollama…' };
   try {
-    if(!await connectOllama()) throw Error("Instale o Ollama para baixar o modelo.");
-    const response = await fetch(`${OLLAMA_URL}/api/pull`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      redirect:'error', body: JSON.stringify({ model, stream: true })
-    });
-    if (!response.ok || !response.body) throw new Error(`O Ollama respondeu HTTP ${response.status}.`);
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let pending = '';
-    let success = false;
-    for (;;) {
-      const {value,done} = await reader.read();
-      pending += decoder.decode(value || new Uint8Array(),{stream:!done});
-      const lines = pending.split(/\r?\n/);
-      pending = done ? '' : lines.pop() || '';
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        const item = JSON.parse(line);
-        if (item.error) throw new Error(String(item.error));
-        if (item.status === 'success') success = true;
-        const percent = item.total ? Math.min(99,Math.floor((item.completed || 0)/item.total*100)) : ollamaPull.percent;
-        ollamaPull = {phase:'pulling',model,percent,message:item.status || 'Baixando modelo…'};
+    await require('./model-download').download({
+      connect:connectOllama,closing:()=>closingOllama,
+      installed:async()=> (await getOllamaStatus(model)).selectedInstalled,
+      request:signal=>fetch(OLLAMA_URL+'/api/pull',{
+        method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
+        body:JSON.stringify({model,stream:true}),signal
+      }),
+      progress:(message,percent=ollamaPull.percent)=>{
+        ollamaPull={phase:'pulling',model,percent,message};
       }
-      if (done) break;
-    }
-    if (!success) throw new Error('O download do modelo terminou sem confirmação do Ollama.');
+    });
     ollamaPull = {phase:'done',model,percent:100,message:'Modelo instalado.'};
   } catch (error) {
     ollamaPull = { phase: 'error', model, percent: 0, message: error.message || 'Falha ao baixar o modelo.' };
@@ -1195,7 +1181,7 @@ async function rankContextClips(segments, range, count, ai, onProgress, heatmap,
   const candidates = [];
   let invalid = false;
   const limitPerBlock = dense ? (range.long ? 3 : 4) : 2;
-  const rangeLabel = range.long ? 'de 10 a 30 minutos (600 a 1800 segundos)' : 'de 15 a 180 segundos';
+  const rangeLabel = range.free ? 'com duração livre conforme o assunto' : range.custom ? 'de '+range.min+' a '+range.max+' segundos' : range.long ? 'de 10 a 30 minutos (600 a 1800 segundos)' : 'de 15 a 180 segundos';
   const focus = range.long
     ? 'Busque um tema que funcione como um vídeo para YouTube, com apresentação, desenvolvimento e conclusão. Cada linha pode resumir falas do mesmo bloco.'
     : 'Busque um momento curto que funcione sozinho. Em diálogo, inclua a pergunta ou a frase que explica a resposta ou reação.';
@@ -1745,6 +1731,60 @@ async function sessionForSource(input) {
   throw new Error('Entre no YouTube para baixar os novos trechos deste vídeo.');
 }
 
+async function screenProposals(record,runVideo,signal) {
+  const {input,segments,proposals}=record;
+  const history=videoEnhancementOptions().learnFromCuts ? feedback.entriesForTraining(input.memoryProfile) : [];
+  const levels=checks.thresholds(input.quality,history);
+  const previous=[];
+  for(const clip of proposals) {
+    signal.throwIfAborted();
+    const media=fullVideo(record)||segmentVideo(record,clip);
+    if(!media || !clip.selected) continue;
+    const local=localBounds(clip,media);
+    const metrics={short:input.fixed && clip.end-clip.start<input.duration-.01,silence:0};
+    if(levels.captions){
+      const speech=segments.filter(s=>s.end>clip.start && s.start<clip.end)
+        .map(s=>({start:Math.max(clip.start,s.start),end:Math.min(clip.end,s.end)}));
+      metrics.captionIssues=auditCaptions(draftCaptionCues(record,clip),speech).length;
+    }
+    if(levels.audio) {
+      await runVideo(tool('ffmpeg'),['-hide_banner','-nostats','-ss',String(local.start),'-i',media.file,
+        '-t',String(local.end-local.start),'-vn','-af','silencedetect=n=-42dB:d=1,volumedetect','-f','null','-'],line=>{
+        const volume=/(mean|max)_volume: ([-\d.]+)/.exec(line);
+        if(volume) metrics[volume[1]==='mean'?'mean':'peak']=Number(volume[2]);
+        const silence=/silence_duration: ([\d.]+)/.exec(line);
+        if(silence) metrics.silence+=Number(silence[1]);
+      }).catch(()=>{signal.throwIfAborted();metrics.audioFailed=true;});
+    }
+    if(levels.frame && !input.horizontal && !input.enhancements.speakerReframe) {
+      const python=webcamPython();
+      if(python) {
+        try {
+          const {stdout}=await execLocal(python,['-B',path.join(TOOLS,'webcam_detect.py'),media.file,
+            String(local.start),String(local.end)],{windowsHide:true,timeout:20000,signal});
+          const face=JSON.parse(stdout);
+          if(face) {
+            const box=clip.layout?.webcam?.visible && clip.layout.webcam.source;
+            const x=face.x+face.w/2, y=face.y+face.h/2;
+            if(box) metrics.frameRisk=x<box.x||x>box.x+box.w||y<box.y||y>box.y+box.h ? 3 : 0;
+            else {
+              const center=({left:.16,right:.84})[input.enhancements.framing]??.5;
+              metrics.frameRisk=Math.min(3,Math.floor(Math.abs(x-center)*12));
+            }
+          }
+        } catch {signal.throwIfAborted();}
+      }
+      if(metrics.frameRisk===undefined) clip.frameUnchecked=true;
+    }
+    clip.warnings=checks.assess(clip,segments,previous,levels,metrics);
+    if(metrics.audioFailed) clip.warnings.audio='Não foi possível conferir o áudio';
+    if(clip.frameUnchecked && levels.frame===3) clip.warnings.frame='Enquadramento sem confirmação visual';
+    if(Object.keys(clip.warnings).length && !input.reviewBeforeExport) clip.selected=false;
+    previous.push(clip);
+  }
+  record.screened=true;
+}
+
 async function executeJob(input, videoJob, youtubeSession) {
   const record = videoJob.record;
   const key = record.id;
@@ -1945,6 +1985,9 @@ async function executeJob(input, videoJob, youtubeSession) {
       fs.promises.rm(alignFile,{force:true}).catch(() => {});
     }
     if (!record.proposals) {
+      if(['auto','Gameplay','Podcast'].includes(input.profileChoice)) {
+        input.memoryProfile=checks.profile(input.profileChoice,meta.title,segments);
+      }
       input.ai = await checkRankingModel(input.ai,signal);
       videoJob.ollamaModel = input.ai.provider === 'ollama' ? input.ai.model : null;
       const label = input.ai.provider === 'api' ? 'API' : 'IA local';
@@ -2003,6 +2046,11 @@ async function executeJob(input, videoJob, youtubeSession) {
         if (cookieFile) clearYoutubeCookieFile(cookieFile);
       }
     }
+    if(input.quality && !record.screened && !record.exportRequested) {
+      update('selected','Verificando a qualidade dos cortes…',85);
+      await screenProposals(record,runVideo,signal);
+      projects.save(record);
+    }
     if (input.reviewBeforeExport && !record.exportRequested) {
       attachReviewSource(videoJob);
       videoJob.reviewNotice = record.reviewNotice;
@@ -2024,7 +2072,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       if (!coversRange(media,clip.start,clip.end)) {
         throw new Error('O corte “'+(clip.title || 'Selecionado')+'” está fora do vídeo disponível. Confira os limites ou reabra o original.');
       }
-      if (enhancements.sceneSnap && !range && !clip.manualBounds) {
+      if (enhancements.sceneSnap && !input.fixed && !range && !clip.manualBounds) {
         const local = localBounds(clip,media);
         const speech = media.full ? segments : segments.filter(s => s.end > media.start && s.start < media.end)
           .map(s => localBounds(s,media));
@@ -2041,7 +2089,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       mediaByClip.set(clip.id,media);
     }
     let silenceByClip = new Map();
-    if (enhancements.trimPauses) {
+    if (enhancements.trimPauses && !input.fixed && clips.length) {
       if (whole) silenceByClip = await sharedSilenceRanges(runVideo,whole.file,clips);
       else for (const clip of clips) {
         const media = mediaByClip.get(clip.id);
@@ -2094,7 +2142,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       update('export','Exportando corte ' + (index + 1) + ' de ' + selected.length + '…',85 + Math.round(index / selected.length * 14));
       const full = [{start:0,end:c.end-c.start,outputStart:0}];
       const trimmed = silenceByClip.get(c.id) || full;
-      const keep = range && trimmed.reduce((total,item) => total + item.end - item.start,0) < range.min ? full : trimmed;
+      const keep = input.fixed || range && trimmed.reduce((total,item) => total + item.end - item.start,0) < range.min ? full : trimmed;
       const reviewedSrt = record.captionTiming === 2 || captionEdits || c.captionTimes || captionAlternative || burnCaptions !== undefined
         ? exportDraftCaptions(record,{...c,captionEdits,captionAlternative},keep) : undefined;
       const renderStarted = performance.now();
@@ -2124,6 +2172,15 @@ async function executeJob(input, videoJob, youtubeSession) {
         captionTimeline:enhancements.trimPauses ? keep : undefined,
         text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
       projects.save(record);
+    }
+    if (!input.reviewBeforeExport && record.proposals.some(c=>!c.selected && Object.keys(c.warnings||{}).length)) {
+      input.reviewBeforeExport=true;
+      record.reviewNotice=record.completed.length+' exportado(s). Revise os alertas e marque os cortes que deseja liberar.';
+      attachReviewSource(videoJob);
+      videoJob.reviewNotice=record.reviewNotice;
+      update('review',record.reviewNotice,85);
+      projects.save(record);
+      return;
     }
     const formats = new Set(record.completed.map(clip => composition.clipFormat(clip,input.horizontal)));
     const format = formats.size > 1 ? 'mixed' : composition.clipFormat(record.completed[0],input.horizontal);
@@ -2293,7 +2350,8 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const limited = openRanges || (range?.long || LONG_CLIP_DURATIONS.has(input.duration))
     ? clips : naturalReviewBounds(clips,segments,range?.max || input.duration,sourceDuration);
   const proposals = limited.map((clip,index) => {
-    const bounds = {...clip,end:Math.min(clip.end,sourceDuration)};
+    const bounds = input.fixed && !openRanges ? checks.fixed(clip,input.duration,sourceDuration,segments) :
+      {...clip,end:Math.min(clip.end,sourceDuration)};
     const {title,reason,grounding,evidence} = groundClip(bounds,segments);
     const draftTitle = grounding === 'neutral' ? reviewTitle(bounds,segments) : title;
     return {...bounds,title:draftTitle,reason,grounding,evidence,id:offset+index,selected:true};
@@ -2506,7 +2564,7 @@ function projectDraft(record,notice,addedClipId) {
 
 function reopenForEditing(record) {
   if (!record.proposals?.length) throw new Error('Este projeto não tem cortes para editar.');
-  if (!record.result && !record.completed.length) return record;
+  if (!record.result && (!record.completed.length || record.screened && record.input.reviewBeforeExport)) return record;
   const id = randomUUID();
   const originals = path.resolve(record.archive,'originais');
   const previousId = record.id;
@@ -3812,7 +3870,7 @@ async function handleQueue(req,res) {
       const entries = body.sources.map(source => {
         if (!source || typeof source.value !== 'string' || source.value.length > 4096) throw new Error('Confira as origens da fila.');
         const {value} = source, opts = body.options;
-        const request = {duration:opts.duration,durationMode:opts.durationMode,count:opts.count,format:opts.format,
+        const request = {quality:opts.quality,profileChoice:opts.profileChoice,minSeconds:opts.minSeconds,maxSeconds:opts.maxSeconds,duration:opts.duration,durationMode:opts.durationMode,count:opts.count,format:opts.format,
           downloadResolution:opts.downloadResolution,reviewBeforeExport:true,burnSubtitles:opts.burnSubtitles === true,whisperX:opts.whisperX,standardCaptions:opts.standardCaptions === true,fixedFrame:opts.fixedFrame === true,
           useYoutubeSession:opts.useYoutubeSession === true,youtubeSessionSource:opts.youtubeSessionSource};
         if (source.kind === 'file') {
@@ -3886,9 +3944,14 @@ async function generateProject(body,respond,item) {
       }
     }
     const requestedDuration = Number(body.duration);
-    const contextRange = Object.hasOwn(CONTEXT_DURATIONS,body.durationMode) ? CONTEXT_DURATIONS[body.durationMode] : null;
+    let contextRange = CONTEXT_DURATIONS[body.durationMode] && Object.hasOwn(CONTEXT_DURATIONS,body.durationMode) ? CONTEXT_DURATIONS[body.durationMode] : null;
+    if(!contextRange){
+      try { contextRange=checks.limits(body.durationMode,body.minSeconds,body.maxSeconds); }
+      catch(error){ return respond(400,{error:error.message}); }
+      if(contextRange) contextRange.custom=true;
+    }
     const longClip = Boolean(contextRange?.long || (!contextRange && LONG_CLIP_DURATIONS.has(requestedDuration)));
-    const duration = contextRange ? contextRange.max : longClip ? requestedDuration : Math.min(90, Math.max(15, requestedDuration || 45));
+    const duration = contextRange?.free ? 180 : contextRange ? contextRange.max : longClip ? requestedDuration : Math.min(90, Math.max(15, requestedDuration || 45));
     const horizontal = longClip || body.format !== 'vertical';
     const count = body.count === 'max' ? 'max' : Math.min(10,Math.max(1,Math.trunc(Number(body.count)||5)));
     const enhancementSettings=videoEnhancementOptions();
@@ -3911,18 +3974,20 @@ async function generateProject(body,respond,item) {
       ? { provider:'api', model:settings.apiModel, apiEndpoint:settings.apiEndpoint }
       : { provider:'ollama', model:ollama.selectedModel };
     const trashOriginal = body.trashOriginal ?? (process.env.CORTES_TRASH_ORIGINAL === '1');
-    const input = { url:downloadUrl, localVideo, youtubeSessionSource, duration, count, horizontal, contextRange, ai,
+    const input = {quality:body.quality,profileChoice:body.profileChoice,fixed:body.durationMode==='fixed',url:downloadUrl, localVideo, youtubeSessionSource, duration, count, horizontal, contextRange, ai,
       downloadResolution:body.downloadResolution ?? enhancementSettings.downloadResolution,enhancements: enhancementSettings, memoryProfile:profileName(enhancementSettings.memoryProfile), reviewBeforeExport: body.reviewBeforeExport !== false, burnSubtitles: body.burnSubtitles === true, trashOriginal: !localVideo && trashOriginal === true };
     if (job && !inactivePhases.includes(job.phase)) return respond(409,{ error:'Já existe um processamento em andamento.' });
     if (job?.downloads || job?.cleaningClips) return respond(409,{error:'Aguarde a conclusão do salvamento ou da limpeza dos cortes.'});
     if (subtitleJob || adjustmentJob || job?.reviewClosing) return respond(409,{error:'Aguarde a operação da revisão terminar.'});
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
+    if (needsSetup && ollamaPull.phase==='pulling' && !activeOllamaSetup)
+      return respond(409,{error:'O modelo ainda está sendo baixado. Aguarde a conclusão para gerar cortes.'});
     if (needsSetup && activeOllamaSetup && activeOllamaSetup.model !== ai.model) {
       return respond(409,{error:'Aguarde a configuração do outro modelo de IA terminar.'});
     }
     input.whisperX = typeof body.whisperX === 'boolean' ? body.whisperX : Boolean(whisperXExecutable());
-    if (body.audioFirst && !longClip) {
+    if (body.audioFirst && !longClip && !contextRange?.custom) {
       input.audioFirst = true;
     }
     if (body.simple && !longClip) {
@@ -4152,7 +4217,10 @@ const server = http.createServer(async (req,res) => {
     if (job && !inactivePhases.includes(job.phase)) return json(res,409,{error:'Não dá para trocar o modelo enquanto há um vídeo sendo processado.'});
     let body; try { body=await parseBody(req); } catch(e) { return json(res,400,{error:e.message}); }
     if (!ALLOWED_MODELS.has(body.model)) return json(res,400,{error:'Escolha um dos modelos disponíveis no app.'});
+    if(activeOllamaSetup || ollamaPull.phase==='pulling') return json(res,409,{error:'Aguarde o download terminar.'});
     saveSelectedModel(body.model);
+    ollamaSetup={phase:'idle'};
+    ollamaPull={phase:'idle'};
     return json(res,200,{ok:true,model:body.model});
   }
   if (req.method === 'POST' && url.pathname === '/api/ollama/auto-setup') {
@@ -4411,6 +4479,7 @@ server.setStoragePaths = (settings, persist) => {
 };
 server.hasPendingOriginal = () => job?.result?.originalCleanup === 'pending';
 server.finishReview = () => finishProjectReview(job);
+server.isUpdatingUnsafe = () => server.isBusy() || queueStarting || Boolean(queue.running && queue.active);
 server.isBusy = () => Boolean(startingOllama || waveformTask || adjustmentJob || job?.reviewClosing || subtitleJob || job?.downloads || job?.cleaningClips || (job && !inactivePhases.includes(job.phase)) || ollamaPull.phase === 'pulling' || ['checking', 'downloading', 'verifying', 'installing', 'starting', 'pulling_model'].includes(ollamaSetup.phase));
 server.youtubeSessionStatus = () => ({imported:Boolean(importedYoutubeCookies)});
 server.importYoutubeSession = async file => {

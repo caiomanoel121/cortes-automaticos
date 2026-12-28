@@ -41,6 +41,7 @@ function createFeedbackEntry(project,clip,selected) {
   if (!speech) return null;
 
   const entry = {id:project.id + ':' + id,source:sourceKey(project),format:formatKey(project),decision,speech};
+  if (original.warnings) entry.checks=Object.keys(original.warnings);
   entry.profile = profileName(project.input.memoryProfile);
   if (decision === 'descartado' && Object.hasOwn(discardReasons,clip.discardReason)) entry.discardReason = clip.discardReason;
   if (decision === 'ajustado') {

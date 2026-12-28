@@ -339,7 +339,7 @@ function renderDraftCuts() {
     button.type = 'button';
     button.className = 'secondary clip-card-open';
     button.setAttribute('aria-pressed',String(index === draftIndex));
-    button.textContent = (clip.exported ? 'Exportado · ' : '') + (clip.title || 'Corte ' + (index+1));
+    button.textContent = (clip.exported ? 'Exportado · ' : Object.keys(clip.warnings||{}).length ? '⚠ ' : '') + (clip.title || 'Corte ' + (index+1));
     button.onclick = () => {
       if (draftSubmitting || index === draftIndex || !readDraftBounds()) return;
       list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
@@ -398,6 +398,14 @@ function loadDraftClip() {
   draftVideo.pause();
   $('#draft-preview-title').textContent = clip.title || 'Corte ' + (draftIndex+1);
   const rename = $('#quick-clip-name');
+  let alerts = document.getElementById('draft-quality-alerts');
+  if(!alerts){
+    alerts=document.createElement('p');
+    alerts.id='draft-quality-alerts';
+    $('#draft-preview-title').after(alerts);
+  }
+  alerts.textContent=[...Object.values(clip.warnings||{}),...(clip.frameUnchecked?['Enquadramento não verificado']:[])].join(' · ');
+  alerts.hidden=!alerts.textContent;
   rename.value = clip.title || '';
   rename.disabled = Boolean(clip.exported);
   rename.onchange = () => {
@@ -859,7 +867,7 @@ function setDraftLearning(enabled) {
   $('#draft-learning-note').classList.toggle('hidden',!enabled);
   if (!draftProject) return;
   draftProject.learning = enabled;
-  $('#draft-title').textContent = draftProject.title + (enabled ? ' · Memória ' + draftProject.memoryProfile : '');
+  $('#draft-title').textContent = draftProject.title + (enabled || ['Gameplay','Podcast'].includes(draftProject.memoryProfile) ? ' · Perfil ' + draftProject.memoryProfile : '');
   if (!$('#draft-review').classList.contains('hidden')) {
     renderDraftComparison();
     renderDraftCuts();

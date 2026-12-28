@@ -1572,4 +1572,27 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal(burned.status,200,burned.error);
     assert.ok((await fs.stat(path.join(special,'cortes',burned.captionedName))).size > 0);
   });
+  await t.test('exportação automática mantém alertas na revisão ao reabrir e não repete o MP4',async()=>{
+    const id=randomUUID();
+    const proposals=segments.map(({start,end},i)=>({start,end,id:i,title:'Trecho '+i,selected:true,score:i?10:90}));
+    store.save({version:1,id,archive,video,meta:{title:'Podcast',duration:50},sourceDuration:50,
+      segments,captionSegments:segments,proposals,completed:[],diagnostics:{},
+      input:{localVideo:video,reviewBeforeExport:false,duration:18,count:2,horizontal:true,
+        quality:{captions:'off'},ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+    assert.equal((await api('/api/projects/open',{id})).status,202);
+    const draft=(await state('review')).draft;
+    assert.equal(draft.clips[0].exported,true);
+    assert.equal(draft.clips[1].selected,false);
+    assert.ok(draft.clips[1].warnings.hook);
+    const file=path.join(archive,'cortes',store.read(id).completed[0].name);
+    const stamp=(await fs.stat(file)).mtimeMs;
+    await api('/api/projects/open',{id});
+    const reopened=(await state('review')).draft;
+    assert.equal(reopened.clips[0].exported,true);
+    const clips=reopened.clips.map(({id,start,end})=>({id,start,end,selected:true}));
+    const response=await api('/api/projects/export',{id,clips});
+    assert.equal(response.status,200,response.error);
+    assert.equal((await state('done')).result.clips.length,2);
+    assert.equal((await fs.stat(file)).mtimeMs,stamp);
+  });
 });

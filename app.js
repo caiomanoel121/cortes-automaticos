@@ -159,7 +159,7 @@ async function checkOllama() {
       action.disabled = false;
       action.textContent = 'Modelo instalado';
     }
-    if (pull.phase === 'error' && pull.model !== 'qwen3-embedding:0.6b') {
+    if (pull.phase === 'error' && pull.model === status.selectedModel && !status.selectedInstalled) {
       detail.textContent = `Falha ao baixar o modelo: ${pull.message}`;
       action.disabled = false;
       action.textContent = 'Tentar novamente';
@@ -942,7 +942,19 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+for (const field of document.querySelectorAll('[data-quality],#content-profile,#clip-min,#clip-max')) {
+  const name='cortesPref_'+(field.dataset.quality||field.id);
+  const saved=document.cookie.split('; ').find(v=>v.startsWith(name+'='))?.slice(name.length+1);
+  if (saved && (field.options ? [...field.options].some(o=>o.value===saved) : /^\d{1,4}$/.test(saved))) field.value=saved;
+  field.addEventListener('change',()=>{document.cookie=name+'='+encodeURIComponent(field.value)+'; max-age=31536000; path=/; SameSite=Strict';});
+}
+function projectOptions() {
+  const quality = Object.fromEntries(Array.from(document.querySelectorAll('[data-quality]'),el=>[el.dataset.quality,el.value]));
+  return {quality,profileChoice:$('#content-profile').value,
+    minSeconds:Number($('#clip-min').value),maxSeconds:Number($('#clip-max').value)};
+}
 function showCutDuration() {
+  $('#duration-limits').hidden = durationSelect.value!=='variable-custom';
   const variable = durationSelect.value.startsWith('variable-');
   $('#context-duration-hint').classList.toggle('hidden', !variable);
   $('#scene-snap').disabled = variable;
@@ -986,7 +998,7 @@ $('#create-form').addEventListener('submit', async event => {
     draftVideo.pause();
     await flushCaptionDrafts();
     const direct=autoExport.checked;
-    const started=await api('/api/generate', { ...source, openConcat:direct, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
+    const started=await api('/api/generate', { ...source,...projectOptions(), openConcat:direct, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
     concatAfterExport=direct ? started.projectId : null;
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
@@ -1135,26 +1147,54 @@ cancelButton.addEventListener('click', async () => {
   }
 });
 const checkAppUpdate = $('#check-app-update');
-let lastReadyUpdate;
-function showAppUpdate({phase,version,percent,currentVersion}) {
+let lastReadyUpdate, updateTimer, announcedUpdate=false;
+const updatePrompt = $('#update-prompt');
+const refreshUpdate = () => window.cortesSecure.appUpdateStatus().then(showAppUpdate).catch(error=>toast(error.message));
+function showAppUpdate({phase,version,percent=0,currentVersion,busy,updated}) {
+  clearTimeout(updateTimer);
+  if (updated && !announcedUpdate) {
+    announcedUpdate=true;
+    toast('Aplicativo atualizado para '+currentVersion+'.');
+  }
   const descriptions = {
-    idle:'As atualizações são verificadas automaticamente.',
-    unavailable:'Atualizações automáticas disponíveis no app instalado pelo .exe.',
-    checking:'Consultando o GitHub…',
-    current:'Você está na versão mais recente.',
-    download:'Baixando a versão '+version+'… '+percent+'%',
-    ready:'Versão '+version+' baixada. A instalação será feita ao fechar o app.',
-    error:'A consulta ou o download falhou. Tente novamente.'
+    idle:'Verificação automática ativa.',unavailable:'Disponível no aplicativo instalado.',
+    checking:'Consultando o GitHub…',current:'Você está na versão mais recente.',
+    download:'Baixando '+version+' · '+percent+'%',
+    ready:busy?'Aguardando as tarefas terminarem…':'Versão '+version+' pronta para instalar ao fechar.',
+    installing:'Reiniciando para atualizar…',error:'Atualização interrompida. Tente novamente.'
   };
   $('#app-update-status').textContent = 'Versão '+currentVersion+' · '+descriptions[phase];
-  checkAppUpdate.disabled = ['checking','download','ready','unavailable'].includes(phase);
-  if (phase === 'ready' && lastReadyUpdate !== version) {
-    lastReadyUpdate = version;
-    toast(descriptions.ready);
+  checkAppUpdate.disabled = ['checking','download','ready','unavailable','installing'].includes(phase);
+  $('#update-card').hidden = !['download','ready','error','installing'].includes(phase);
+  $('#update-heading').textContent = phase==='download'?'Atualizando · '+percent+'%':'Atualização do app';
+  $('#update-detail').textContent = phase==='download'?'Versão '+version:descriptions[phase];
+  $('#update-meter').hidden = phase!=='download';
+  $('#update-meter').value = percent;
+  const action=$('#update-action');
+  action.hidden = phase!=='error' && !(phase==='ready' && !busy);
+  action.textContent = phase==='error'?'Tentar novamente':'Ver atualização';
+  action.onclick = phase==='error'?()=>checkAppUpdate.click():()=>{lastReadyUpdate=null;refreshUpdate();};
+  if (phase!=='ready') { if(updatePrompt.open) updatePrompt.close(); return; }
+  if (busy || document.querySelector('dialog[open]:not(#update-prompt)')) {
+    if(updatePrompt.open) updatePrompt.close();
+    updateTimer=setTimeout(refreshUpdate,2500);
+    return;
   }
+  if(lastReadyUpdate===version || updatePrompt.open) return;
+  lastReadyUpdate=version;
+  $('#update-copy').textContent='A versão '+version+' está pronta. Deseja fechar e reiniciar o aplicativo agora? Se preferir, a instalação será feita ao sair.';
+  updatePrompt.showModal();
 }
+$('#install-now').onclick=async()=>{
+  updatePrompt.close();
+  try {
+    const status=await window.cortesSecure.installUpdate();
+    if(status.busy) lastReadyUpdate=null;
+    showAppUpdate(status);
+  } catch(error) { toast(error.message); refreshUpdate(); }
+};
 window.cortesSecure.onAppUpdateStatus(showAppUpdate);
-window.cortesSecure.appUpdateStatus().then(showAppUpdate).catch(error => toast(error.message));
+refreshUpdate();
 checkAppUpdate.onclick = () => window.cortesSecure.checkForAppUpdate().then(showAppUpdate).catch(error => toast(error.message));
 
 window.cortesSecure.onClipSave(({projectId, name, state}) => {

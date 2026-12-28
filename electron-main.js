@@ -666,8 +666,13 @@ async function appToolsDirectory() {
   return directory;
 }
 
+function updateBusy() {
+  return !localServer || Boolean(localServer.isUpdatingUnsafe() || setupStage || probingWhisperVulkan || preparingTools);
+}
+let updated=false;
+function updateReceipt(){return path.join(app.getPath('userData'),'update-receipt.json');}
 function updateStatus() {
-  return {...updateState,currentVersion:app.getVersion()};
+  return {...updateState,currentVersion:app.getVersion(),busy:updateBusy(),updated};
 }
 
 function reportUpdate(phase,details = {}) {
@@ -676,7 +681,7 @@ function reportUpdate(phase,details = {}) {
 }
 
 function checkAppUpdates() {
-  if (!updater || updateState.phase === 'ready') return Promise.resolve(updateStatus());
+  if (!updater || ['ready','installing','download'].includes(updateState.phase)) return Promise.resolve(updateStatus());
   if (updateCheck) return updateCheck;
   lastUpdateCheck = Date.now();
   updateCheck = Promise.resolve().then(() => updater.checkForUpdates())
@@ -688,14 +693,28 @@ function checkAppUpdates() {
   return updateCheck;
 }
 
-ipcMain.handle('app:update', (event,action) => {
+ipcMain.handle('app:update', async (event,action) => {
   if (event.sender !== mainWindow?.webContents) throw new Error('Abra o Cortes Automáticos.');
+  if (action === 'install' && updater && updateState.phase==='ready') {
+    if (updateBusy()) return updateStatus();
+    if (localServer.hasPendingOriginal?.()) await localServer.finishReview();
+    if (updateBusy() || updateState.phase!=='ready') return updateStatus();
+    reportUpdate('installing',{version:updateState.version});
+    try { updater.quitAndInstall(true,true); }
+    catch { reportUpdate('error'); }
+    return updateStatus();
+  }
   return action === 'check' ? checkAppUpdates() : updateStatus();
 });
 
 function startAppUpdates() {
   if (updater) return;
   if (!app.isPackaged) { reportUpdate('unavailable'); return; }
+  try {
+    const receipt=JSON.parse(fs.readFileSync(updateReceipt(),'utf8'));
+    updated=receipt.version===app.getVersion();
+    if(updated) fs.unlinkSync(updateReceipt());
+  } catch(error){ if(error.code!=='ENOENT') console.warn('Confirmação da atualização:',error.message); }
   const electronUpdater = require('electron-updater');
   if (fs.existsSync(path.join(process.resourcesPath,'app-update.yml'))) {
     updater = electronUpdater.autoUpdater;
@@ -721,7 +740,11 @@ function startAppUpdates() {
   updater.on('update-not-available',() => reportUpdate('current'));
   updater.on('update-available',({version}) => reportUpdate('download',{version,percent:0}));
   updater.on('download-progress',({percent}) => reportUpdate('download',{version:updateState.version,percent:Math.round(percent)}));
-  updater.on('update-downloaded',({version}) => reportUpdate('ready',{version}));
+  updater.on('update-downloaded',({version}) => {
+    try { writeAtomicJson(updateReceipt(),{version}); }
+    catch(error){ console.warn('Registro da atualização:',error.message); }
+    reportUpdate('ready',{version});
+  });
   updater.on('error',() => reportUpdate('error'));
   setTimeout(checkAppUpdates,2500).unref();
   setInterval(checkAppUpdates,30*60*1000).unref();
@@ -789,7 +812,7 @@ app.on('second-instance',showMainWindow);
 
 let finishingReviewOnQuit = false;
 app.on('before-quit', event => {
-  if (updater) updater.autoInstallOnAppQuit = !localServer?.isBusy?.() && !setupStage && !probingWhisperVulkan && !preparingTools;
+  if (updater) updater.autoInstallOnAppQuit = !updateBusy();
   if (!finishingReviewOnQuit && localServer?.hasPendingOriginal()) {
     event.preventDefault();
     finishingReviewOnQuit = true;

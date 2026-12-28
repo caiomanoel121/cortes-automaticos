@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('cortesSecure', {
   openYoutubeInBrowser: () => ipcRenderer.invoke('youtube:session', 'open-browser'),
   importYoutubeSession: () => ipcRenderer.invoke('youtube:session', 'import'),
   forgetYoutubeSession: () => ipcRenderer.invoke('youtube:session', 'forget'),
+  installUpdate: () => ipcRenderer.invoke('app:update','install'),
   appUpdateStatus: () => ipcRenderer.invoke('app:update','status'),
   checkForAppUpdate: () => ipcRenderer.invoke('app:update','check'),
   onAppUpdateStatus(callback) { ipcRenderer.on('app:update-status',(_event,state) => callback(state)); },
