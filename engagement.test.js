@@ -23,3 +23,10 @@ test('mantém a escala e distingue dados ausentes de zero',()=>{
   assert.equal(assess({start:0,end:4},{length:0}).score,null);
   assert.equal(assess({...clip,end:5},rows).score,null);
 });
+
+test('revisão privilegia fala e mantém duração e limites',()=>{
+ const window=require('./engagement').reviewWindow;
+ assert.deepEqual(window(rows.slice(1),20,{duration:10}),{start:5,end:15});
+ assert.deepEqual(window([],6,{duration:30}),{start:0,end:6});
+ assert.deepEqual(window([],100,{contextRange:{min:40,max:60}}),{start:0,end:40});
+});

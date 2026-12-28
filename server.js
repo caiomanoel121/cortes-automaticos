@@ -2036,10 +2036,10 @@ async function executeJob(input, videoJob, youtubeSession) {
         retry:() => update('ranking','O Ollama falhou neste trecho. Tentando a análise novamente…',videoJob.percent)})
         .catch(error => {
           if (error.code !== 'NO_CUTS' || !input.reviewBeforeExport) throw error;
-          const end = Math.min(record.sourceDuration,30);
+          const {start,end} = require('./engagement').reviewWindow(segments,record.sourceDuration,input);
           if (end < 1) throw error;
-          record.reviewNotice = 'A IA não encontrou um bom corte. Use as alças ou clique em Novo trecho.';
-          return {proposals:[{id:0,start:0,end,selected:false,manualBounds:true,title:'Trecho para revisar'}],used:new Set()};
+          record.reviewNotice = 'A IA não aprovou nenhum corte. Confira a sugestão baseada na fala antes de exportar.';
+          return {proposals:[{id:0,start,end,selected:false,title:'Trecho para revisar'}],used:new Set()};
         });
       if (input.simple) for (const proposal of proposals) Object.assign(proposal,simpleClip(input.simple,proposal.title));
       record.proposals = proposals;

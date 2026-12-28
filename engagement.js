@@ -54,4 +54,23 @@ function assess(clip,segments=[],metrics={}) {
   return {score,cues,summary:'Interesse estimado '+score+'/100 · '+cues.join(' · ')};
 }
 
-module.exports={assess};
+// Propose one contiguous interval for human review when ranking yields no clips.
+function reviewWindow(rows,total,input) {
+  const range=input.contextRange;
+  const length=Math.min(total,range ? Math.min(range.max,Math.max(range.min,30)) : Number(input.duration)||30);
+  const speech=rows.filter(r=>r.text?.trim() && r.end>r.start && r.end<=total && r.start>=0);
+  let best={start:0,end:length},score=-1,right=0,weight=0;
+  const value=r=>Math.min(10,r.end-r.start)+(/[!?]/.test(r.text)?2:0);
+  for(const row of speech) {
+    const start=Math.min(row.start,total-length),end=start+length;
+    while(right<speech.length && speech[right].start<end) weight+=value(speech[right++]);
+    const last=speech[right-1];
+    const rank=weight-(last.end>end?value(last):0);
+    if(rank>score){best={start,end};score=rank;}
+    weight-=value(row);
+    if(end>=total)break;
+  }
+  return best;
+}
+
+module.exports={assess,reviewWindow};
