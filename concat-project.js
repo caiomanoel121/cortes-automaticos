@@ -60,8 +60,9 @@ module.exports=async function prepareTimeline(project,exe){
   const marker=path.join(location,key+'.json');
   const saved=await fs.readFile(marker,'utf8').catch(()=>null);
   if(saved){
-    const name=JSON.parse(saved);
-    if(path.basename(name)===name && await fs.stat(path.join(location,name,'concat.json')).catch(()=>false))return path.join(location,name);
+    let name;
+    try { name=JSON.parse(saved); } catch { /* Interrupted save: rebuild from exported clips. */ }
+    if(typeof name === "string" && /^Cortes [a-f0-9]{16} [0-9]+$/.test(name) && await fs.stat(path.join(location,name,'concat.json')).catch(()=>false))return path.join(location,name);
   }
   const name='Cortes '+key+' '+Date.now();
   const dir=path.join(location,name);
@@ -78,8 +79,13 @@ module.exports=async function prepareTimeline(project,exe){
     await call('clips_add_sequence',{path:dir,mediaIds,start:0});
     const state=await call('timeline_read',{path:dir});
     if(state.timeline.clips.length!==files.length)throw Error('A linha do tempo ficou incompleta.');
+    const titles = new Map(mediaIds.map((id,index)=>[id,project.clips[index].title?.trim()]));
+    for (const clip of state.timeline.clips) {
+      const title = titles.get(clip.media);
+      if (title && clip.name !== title) await call('clip_update',{path:dir,clipId:clip.id,patch:{name:title}});
+    }
     await call('project_save',{path:dir});
-    await fs.writeFile(marker,JSON.stringify(name));
+    require('./project-store').writeAtomicJson(marker,name);
     return dir;
   });
 };

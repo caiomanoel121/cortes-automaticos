@@ -911,7 +911,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     try {
       assert.equal((await api('/api/projects/open',{id:testId})).status,202);
       const {draft} = await state('review');
-      assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Trecho da live · 0:22',22,45]]);
+      assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Chegamos ao outro lado e vencemos a partida!',22,45]]);
     } finally { mode = 'regular'; }
   });
 
@@ -1355,6 +1355,12 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal(adjusted.status,200,adjusted.error);
     const adjustedCaptions = await fs.readFile(path.join(result.output,adjusted.name.replace(/\.mp4$/,'.srt')),'utf8');
     const shifted=require('./workflow-support').parseSrt(adjustedCaptions); assert.equal(shifted[0].start,1.5); assert.equal(shifted.at(-1).end,2.5); assert.equal(shifted.map(x=>x.text).join(' '),'Legenda sincronizada');
+    const reopened = await api('/api/projects/editor',{id});
+    assert.equal(reopened.status,200,reopened.error);
+    const copy = reopened.draft;
+    assert.notEqual(copy.id,id);
+    const savedCopy = await api('/api/projects/save',{id:copy.id,clips:copy.clips});
+    assert.equal(savedCopy.status,200,savedCopy.error);
   });
 
   await t.test('preenche a descrição com falas verificadas mesmo com Ollama offline ou resposta inválida',async () => {
@@ -1407,6 +1413,20 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         assert.equal(draft.clips.length,1+count,draft.notice);
         assert.deepEqual(draft.clips[0],before.clips[0]);
         assert.equal(new Set(draft.clips.map(clip=>clip.start)).size,1+count);
+        if (count === 1) {
+          let batch = draft.clips;
+          const used = new Set(batch.map(clip=>clip.start));
+          for (const amount of [3,1]) {
+            const response = await api('/api/projects/add-cut',{id:batchId,clips:batch,count:amount,variant:'concat'});
+            assert.equal(response.status,202);
+            batch = (await state('review')).draft.clips;
+            assert.equal(batch.length,amount);
+            for (const clip of batch) {
+              assert.ok(!used.has(clip.start));
+              used.add(clip.start);
+            }
+          }
+        }
       }
     } finally { mode = 'regular'; }
   });

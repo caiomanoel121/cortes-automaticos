@@ -439,11 +439,8 @@ ipcMain.handle('storage:save', async (event, value) => {
     if (!path.isAbsolute(candidate) || candidate.length > 500) throw new Error('Escolha uma pasta válida para cada local.');
     next[key] = path.resolve(candidate);
   }
-  fs.mkdirSync(next.aiModelsDir, { recursive: true });
-  fs.mkdirSync(next.videosDir, { recursive: true });
-  writeAtomicJson(storageSettingsFile,next);
+  localServer.setStoragePaths(next,()=>writeAtomicJson(storageSettingsFile,next));
   storageSettings = next;
-  localServer?.setStoragePaths?.(next);
   const ollamaRestartRequired = next.aiModelsDir !== before.aiModelsDir;
   let modelsRegistered = true;
   if (process.platform === 'win32') {
@@ -785,6 +782,7 @@ app.on('before-quit', event => {
     localServer.finishReview().catch(() => {}).finally(() => app.quit());
     return;
   }
+  localServer?.stopOllama?.();
   if (localServer?.listening) localServer.close();
 });
 

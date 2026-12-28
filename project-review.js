@@ -217,11 +217,18 @@ async function refreshStoredProjects(page = storedProjectsPage) {
           try {
             draftVideo.pause();
             await flushCaptionDrafts();
+            if (project.state === 'done') {
+              $('#clip-preview').pause();
+              releaseSourcePreview();
+              const opened = await window.cortesSecure.openConcat(project.id);
+              if (!opened) toast('O Concat já está aberto ou está iniciando.');
+              return;
+            }
             const {draft} = await api('/api/projects/editor',{id:project.id});
             releaseSourcePreview();
             window.cortesLayout.showPage('review',{focus:true});
             showDraftReview(draft);
-            if(project.state==='done') await window.cortesSecure.openConcat(project.id);
+
           } catch (error) { toast(error.message); }
           finally { button.disabled = edit.disabled = remove.disabled = false; }
         };
@@ -300,6 +307,7 @@ function renderDraftComparison() {
 async function prepareConcat(){
   if(!draftProject || draftSubmitting)return;
   if(!draftProject.clips.some(c=>c.selected&&!c.exported))return toast('Selecione ao menos um corte.');
+  if (!readDraftBounds()) return;
   concatAfterExport=draftProject.id;
   await submitDraft('export');
 }
@@ -389,6 +397,17 @@ function loadDraftClip() {
   draftEnd = null;
   draftVideo.pause();
   $('#draft-preview-title').textContent = clip.title || 'Corte ' + (draftIndex+1);
+  const rename = $('#quick-clip-name');
+  rename.value = clip.title || '';
+  rename.disabled = Boolean(clip.exported);
+  rename.onchange = () => {
+    const title = rename.value.trim().replace(/\s+/g,' ');
+    if (!title || draftSubmitting || clip.exported) { rename.value=clip.title || ''; return; }
+    clip.title=title;
+    clip.titleEdited=true;
+    $('#clip-publish-title').value=title;
+    renderDraftCuts();
+  };
   const media = draftMediaBounds(clip);
   draftMediaStart = media.start;
   const hasFullVideo = draftProject.hasFullVideo !== false;
@@ -868,10 +887,11 @@ async function submitDraft(action,variant) {
     const count = action === 'add-cut' ? Number(draftAddCount.value) : undefined;
     const result = await api('/api/projects/' + action,{id:project.id,variant,count,whisperX:draftWhisperX.checked,...point,clips:project.clips.map(
       ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,title,titleEdited,exported}) => ({
-        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,title:titleEdited ? title : undefined})
+        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,titleEdited,title:titleEdited ? title : undefined})
       }))});
     if (draftProject !== project) return;
     refreshFeedbackTotals();
+    if (action==='add-cut' && variant==='concat') concatBatchId=project.id;
     if (['export','compare','add-cut'].includes(action)) {
       draftVideo.pause();
       draftVideo.removeAttribute('src');
@@ -883,7 +903,7 @@ async function submitDraft(action,variant) {
     } else if (action === 'feedback') {
       $('#draft-message').textContent = result.examples ? result.examples + ' escolha(s) registrada(s) para a IA local.' : 'Nenhum corte novo para registrar.';
     } else $('#draft-message').textContent = 'Revisão salva.';
-  } catch(error) { $('#draft-message').textContent = error.message; }
+  } catch(error) { concatAfterExport=null; $('#draft-message').textContent = error.message; }
   finally {
     draftSubmitting = false;
     buttons.forEach(button => { button.disabled = false; });

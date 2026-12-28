@@ -155,4 +155,50 @@ function matchedSpeech(clip,segments,cues) {
   return spokenSentences(clip,segments).filter(({text}) => reference.includes(' '+words(text)+' '));
 }
 
-module.exports = {filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};
+// Use complete utterances only. Cutting at a comma or stripping prefixes can reverse the meaning.
+function reviewTitle(clip,segments,transcript) {
+  const sentences = spokenSentences(clip,segments || []);
+  const normalize = text => (text.toLowerCase().match(/\p{L}+/gu)||[]).join(' ');
+  const reference = transcript && transcript!==segments
+    ? ' '+normalize(transcript.filter(s=>s.start<clip.end && s.end>clip.start).map(s=>s.text).join(' '))+' ' : '';
+  const speech = (segments || []).filter(s=>s.start>=clip.start-.01 && s.end<=clip.end+.01)
+    .map(s=>s.text).join(' ').replace(/\s+/g,' ');
+  const counts = new Map();
+  for (const word of speech.toLowerCase().match(/\p{L}{4,}/gu) || []) counts.set(word,(counts.get(word)||0)+1);
+  // Repeated plans can be complete clauses inside longer spoken sentences.
+  for (const match of speech.matchAll(/(?:^|,\s+)(?:então )?((?:eu )?vou (?:pegar|escolher|jogar de|tentar) [^,.!?]{3,40})(?=[.!?])/giu)) {
+    if (speech.toLowerCase().split(match[1].toLowerCase()).length >= 3) sentences.push({text:match[1]+'.'});
+  }
+  const topic = /\b(?:partida|portal|tanque|suportes?|personagem|feiticeir[ao]|tancar|matou|matar|cura|voando|gol|time|equipe|inimigo|ataque|defesa|campeonato|ultimate|live|jogo|problema|dinheiro|preço|desafio|ganhamos|perdemos|vencemos)\b/iu;
+  let best, bestScore = -Infinity;
+  for (const sentence of sentences) {
+    const text = sentence.text.replace(/^[-–—]\s*/,'').trim();
+    if (text.length > 64 || /(?:\.{2,}|…|[,;:]| (?:com|na|no|da|de|do|que|pra|para|e|mas|porque|se|é))[\s.!?]*$/iu.test(text)) continue;
+    const words = text.toLowerCase().match(/\p{L}+/gu) || [];
+    const distinct = new Set(words);
+    if (words.length < 3 || distinct.size < words.length*.58) continue;
+    const repeated = [...distinct].filter(word=>counts.get(word)>=2 && !/^(?:aqui|isso|está|cara|esse|essa|você|como|para|então|muito|dele|mais|agora|todo|bateu)$/.test(word));
+    const confirmed = reference.includes(' '+normalize(text)+' ');
+    const score = (confirmed ? 5 : 0) + Math.min(2,repeated.length)*2 + (topic.test(text) ? 10 : 0) + (/[!?]$/.test(text) ? 1 : 0)
+      + Math.min(distinct.size,7) - (words.length-distinct.size)
+      - (/\b(?:caralho|porra|foda|merda)\b/iu.test(text) ? 6 : 0);
+    if (score > bestScore) { best=text; bestScore=score; }
+  }
+  if (bestScore < 8) {
+    const recurring = [...counts].filter(([word,count])=>count>=3 && topic.test(word)).sort((a,b)=>b[1]-a[1]);
+    if (recurring.length) {
+      const keyword = recurring[0][0];
+      const phrases = speech.split(/[,!?.]+/u).map(text=>text.trim()).filter(text=>
+        text.length<=60 && text.toLowerCase().includes(keyword) && text.split(' ').length>=3 &&
+        !/ (?:com|na|no|da|de|do|que|pra|para|e|mas|porque|se|é)$/iu.test(text));
+      const question = phrases.find(text=>/^(?:como assim|por que|quem|onde|quando) /iu.test(text));
+      if (question) return question.charAt(0).toUpperCase()+question.slice(1)+'?';
+      return 'Em foco · '+keyword;
+    }
+  }
+  if (best) return best.charAt(0).toUpperCase()+best.slice(1);
+  const seconds = Math.floor(clip.start);
+  return 'Trecho da live · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+
+module.exports = {reviewTitle,filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};

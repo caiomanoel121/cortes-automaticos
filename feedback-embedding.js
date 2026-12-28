@@ -40,7 +40,7 @@ function queryText(text) {
 }
 
 async function embedBatch(input,signal,keepAlive) {
-  const response = await fetch('http://127.0.0.1:11434/api/embed',{method:'POST',redirect:'error',signal,
+  const response = await fetch((process.env.CORTES_OLLAMA_URL || 'http://127.0.0.1:11434')+'/api/embed',{method:'POST',redirect:'error',signal,
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({model:embeddingModel,input,truncate:true,keep_alive:keepAlive,
       options:{num_gpu:0,num_ctx:2048,num_thread:Math.min(4,availableParallelism())}})});

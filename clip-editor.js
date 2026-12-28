@@ -973,6 +973,7 @@
     clip.title = value;
     clip.titleEdited = true;
     $('#draft-preview-title').textContent = value;
+    $('#quick-clip-name').value = value;
     renderDraftCuts();
     updateTracks();
   };

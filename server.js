@@ -14,7 +14,7 @@ const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnostic
 const {toAss:highlightCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, writeAtomicJson } = require('./project-store');
-const {snapClipToScenes,relatedClips,filterRecognitionLoops,groundClip,spokenSentences,matchedSpeech} = require('./video-analysis');
+const {snapClipToScenes,relatedClips,filterRecognitionLoops,groundClip,reviewTitle,spokenSentences,matchedSpeech} = require('./video-analysis');
 const {runTool,stopVideoProcess,createVideoEncoder} = require('./video-process');
 const {frameSchema,scenePrompt,describeScenes} = require('./publication-context');
 const {performanceMonitor} = require('./performance-monitor');
@@ -52,7 +52,7 @@ const rankers = rankerStore(path.join(DATA,'classificadores-locais.json'));
 const embeddingCache = path.join(DATA,'memoria-vetores.json');
 const inactivePhases = ['done', 'review', 'error', 'cancelled', 'paused'];
 const pausablePhases = ['audio','transcribe','ranking','comparing','adding-cut'];
-const OLLAMA_URL = 'http://127.0.0.1:11434';
+let OLLAMA_URL = 'http://127.0.0.1:11434';
 const DEFAULT_OLLAMA_MODEL = 'qwen3.5:4b';
 const ALLOWED_MODELS = new Set([DEFAULT_OLLAMA_MODEL,'qwen4:35b-a3b-q4_K_M']);
 const PORT = Number(process.env.CORTES_PORT || 8765);
@@ -61,7 +61,7 @@ const CONTEXT_DURATIONS = {
   'variable-short': {min:15, max:180, long:false},
   'variable-long': {min:600, max:1800, long:true},
 };
-const monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
+let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const UI_FILES = new Set(['pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
@@ -226,8 +226,72 @@ function saveSelectedModel(model) {
   try { saved = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch {}
   fs.writeFileSync(CONFIG, JSON.stringify({ ...saved, model }, null, 2), 'utf8');
 }
+
+let privateOllama;
+let startingOllama;
+function stopPrivateOllama() {
+  if (privateOllama) privateOllama.kill();
+  privateOllama = undefined;
+  startingOllama = undefined;
+}
+
+function localOllamaExe() {
+  return [process.env.OLLAMA_INSTALL_DIR, path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama')]
+    .filter(Boolean).map(dir => path.join(dir,'ollama.exe')).find(file=>fs.existsSync(file));
+}
+
+// A tray server may still have the old OLLAMA_MODELS, even after saving the same path again.
+async function startPrivateOllama(exe, modelsDir) {
+  fs.mkdirSync(modelsDir,{recursive:true});
+  fs.accessSync(modelsDir,fs.constants.W_OK);
+  const listener = require('node:net').createServer();
+  listener.listen(0,'127.0.0.1');
+  await require('node:events').once(listener,'listening');
+  const port = listener.address().port;
+  await new Promise(resolve=>listener.close(resolve));
+  if (modelsDir !== process.env.OLLAMA_MODELS || closingOllama) throw Error('Configuração alterada.');
+  const host = '127.0.0.1:'+port;
+  const child = spawn(exe,['serve'],{windowsHide:true,stdio:'ignore',
+    env:{...process.env,OLLAMA_HOST:host,OLLAMA_MODELS:modelsDir,OLLAMA_NOPRUNE:'1'}});
+  privateOllama = child;
+  let failure;
+  child.on('error',err=>{ failure=err; });
+  try {
+    for(let i=0;i<100;i++) {
+      if(failure) throw failure;
+      if(child.exitCode!==null || child.killed) break;
+      const reply=await fetch('http://'+host+'/api/version',{signal:AbortSignal.timeout(500),redirect:'error'}).catch(()=>null);
+      if(reply?.ok && child.exitCode===null && !child.killed) {
+        OLLAMA_URL='http://'+host;
+        process.env.CORTES_OLLAMA_URL=OLLAMA_URL;
+        monitor.close();
+        monitor=performanceMonitor({ollamaPort:port});
+        return;
+      }
+      await sleep(150);
+    }
+    throw Error('Não foi possível iniciar o Ollama em '+modelsDir);
+  } catch(error) {
+    if(privateOllama===child) stopPrivateOllama();
+    throw error;
+  }
+}
+let closingOllama=false;
+async function connectOllama() {
+  if(!process.env.OLLAMA_MODELS || process.platform!=='win32') return true;
+  if(startingOllama) return startingOllama;
+  if(privateOllama && privateOllama.exitCode===null && !privateOllama.killed) return true;
+  const exe=localOllamaExe();
+  if(!exe || closingOllama) return false;
+  const pending=startPrivateOllama(exe,process.env.OLLAMA_MODELS).then(()=>true);
+  startingOllama=pending;
+  try { return await pending; }
+  finally { if(startingOllama===pending) startingOllama=undefined; }
+}
+
 async function getOllamaStatus(model = selectedModel()) {
   try {
+    if(!await connectOllama()) throw Error("Ollama ausente");
     const response = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(2500) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
@@ -240,9 +304,10 @@ async function getOllamaStatus(model = selectedModel()) {
 async function pullOllamaModel(model) {
   ollamaPull = { phase: 'pulling', model, percent: 0, message: 'Conectando ao Ollama…' };
   try {
+    if(!await connectOllama()) throw Error("Instale o Ollama para baixar o modelo.");
     const response = await fetch(`${OLLAMA_URL}/api/pull`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, stream: true })
+      redirect:'error', body: JSON.stringify({ model, stream: true })
     });
     if (!response.ok || !response.body) throw new Error(`O Ollama respondeu HTTP ${response.status}.`);
     const reader = response.body.getReader();
@@ -272,6 +337,7 @@ async function pullOllamaModel(model) {
 }
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 async function ensureOllamaServer() {
+  if(process.platform==='win32' && process.env.OLLAMA_MODELS) return connectOllama();
   if ((await getOllamaStatus()).available) return true;
   const configured = process.env.OLLAMA_INSTALL_DIR || '';
   const guiCandidates = [path.join(configured, 'ollama app.exe'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama app.exe')];
@@ -630,35 +696,10 @@ async function transcribeCloud(audio,task,onProgress,preferWordTimes,modelId,che
   }
 }
 
-function exportTitle(clip,captions,segments){
-  if(clip.titleEdited)return clip.title;
-  const existing=String(clip.title||'').trim();
-  if(existing&&!/^(?:trecho da live|corte|momento|trecho do v[ií]deo)(?:$|\s*[·#:\d])/i.test(existing)&&clip.grounding!=='neutral')return existing;
-  const source=captions?.words?.length?captions.words:captions?.cues?.length?captions.cues:segments;
-  const lines=[];
-  let last=null, buffer='';
-  const flush=()=>{if(buffer.trim())lines.push(buffer.trim());buffer='';};
-  for(const w of source||[]){
-    if(w.start<clip.start-.01||w.end>clip.end+.01)continue;
-    if(last!==null&&w.start-last>.75)flush();
-    buffer+=' '+w.text;last=w.end;
-    if(/[.!?…]$/.test(w.text.trim()))flush();
-  }
-  flush();
-  const topics=/\b(?:partida|jogo|batalha|portal|dinossauro|suportes?|live|personagem|feiticeira|tancar|matou|matar|cura(?:r|m)?|voando|gol|vitória|derrota|time|equipe|inimigo|ataque|defesa|risada|campeonato|vitória|dinheiro|segredo|problema|preço|desafio)\b/iu;
-  const candidates=lines.flatMap(line=>line.split(/(?<=[.!?…])\s+|,\s+(?=[A-ZÁÉÍÓÚ])/u)).map(line=>{
-    const text=line.replace(/,\s*(?:velho|cara|mano|hein)(?:\s*,.*)?[.!?]*$/iu,'').replace(/^.*?\b(?:porra|caralho)\s+(?=\S+\s+\S+\s+\S+)/iu,'').replace(/\s+(?:e|o|a|de|um|uma|que|do|da)$/iu,'').replace(/^(?:(?:ah|é|ô|ei|pô|caralho|porra|mano|velho|caramba)[,!]?\s+)+/iu,'').replace(/,? (?:mano|velho|cara|né|hein)[.!?]*$/iu,'').trim();
-    const tokens=text.split(/\s+/);
-    const terms=new Set(tokens.map(t=>t.toLowerCase().replace(/[^\p{L}]/gu,'')).filter(t=>t.length>=4&&!/^(esse|essa|aqui|isso|cara|ainda|agora|muito|tudo|todo|como|porque|você|para|então|também)$/.test(t)));
-    const score=(topics.test(text)?4:0)+Math.min(terms.size,4)*2-Math.abs(tokens.length-6)*.45+(/[!?]$/.test(text)?1:0)
-      -(/\b(?:porra|caralho|foda|autista)\b/i.test(text)?5:0)-(/^(?:e|mas|que|porque) /i.test(text)?1:0);
-    const repetitions=tokens.length-new Set(tokens.map(t=>t.toLowerCase().replace(/[^\p{L}]/gu,''))).size;
-    return {text,score:score-repetitions*1.5};
-  }).filter(x=>x.text.length>=6&&!/^\[.*\]$/.test(x.text)).sort((a,b)=>b.score-a.score);
-  let title=candidates[0]?.text;
-  if(!title)return existing||'Sem fala reconhecida';
-  if(title.length>60)title=title.slice(0,59).replace(/\s+\S*$/,'')+'…';
-  return title.charAt(0).toUpperCase()+title.slice(1);
+function exportTitle(clip,captions,segments) {
+  if (clip.titleEdited || !clip.grounding && clip.title) return clip.title;
+  const source = captions?.words?.length ? captions.words : captions?.cues?.length ? captions.cues : segments;
+  return reviewTitle(clip,source,segments);
 }
 
 function slug(s) {
@@ -928,6 +969,30 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
   return selectRankedClips(candidates,count,heatmap,5,ai,signal);
 }
 
+// Check only sparse short clips. Static interviews and replay peaks should stay eligible.
+async function likelyWaitingScreen(file,clip,signal) {
+  const duration = clip.end-clip.start;
+  const words = clip.text?.match(/\p{L}+/gu) || [];
+  if (duration < 15 || duration > 45 || words.length > Math.min(16,duration*.85) || clip.heatmapScore >= 75) return false;
+  const size = 48*27;
+  try {
+    const {stdout} = await execLocal(tool('ffmpeg'),[
+      '-loglevel','error','-threads','3','-ss',String(clip.start),'-t',String(duration),'-i',file,
+      '-vf','fps=1,scale=48:27:flags=area,format=gray','-an','-f','rawvideo','-'
+    ],{encoding:'buffer',windowsHide:true,signal,timeout:15000});
+    if (stdout.length < Math.floor(duration-1)*size) return false;
+    for (let i=size;i+size<=stdout.length;i+=size) {
+      let difference = 0;
+      for (let j=i;j<i+size;j++) difference += Math.abs(stdout[j]-stdout[j-size]);
+      if (difference >= size*6) return false;
+    }
+    return true;
+  } catch {
+    signal.throwIfAborted();
+    return false;
+  }
+}
+
 async function selectRankedClips(candidates, count, heatmap, overlapTolerance, ai, signal) {
   const automatic = count === 'max';
   for (const candidate of candidates) {
@@ -947,16 +1012,22 @@ async function selectRankedClips(candidates, count, heatmap, overlapTolerance, a
   }
   candidates.sort((a,b) => (b.learnedScore ?? b.score)-(a.learnedScore ?? a.score));
   const shortlist = candidates.slice(0,automatic ? 80 : Math.max(24,count*4));
-  const allowedOverlap = automatic ? 0 : overlapTolerance;
+  const allowedOverlap = automatic || ai.openRanges ? 0 : overlapTolerance;
   const related = ai.diverse && shortlist.length > 1 ?
     await relatedClips(OLLAMA_URL,shortlist,ai.provider === 'ollama',signal,method => { ai.diagnostics.diversity = method; }) : null;
   const picked = [];
   const used = new Set();
+  const waiting = new Set();
   for (const applyDiversity of related ? [true,false] : [false]) {
     for (const [index,c] of candidates.entries()) {
       if (!automatic && picked.length >= count) break;
-      if (used.has(index) || picked.some(p => c.end > p.start + allowedOverlap && c.start < p.end - allowedOverlap)) continue;
+      if (waiting.has(index) || used.has(index) || picked.some(p => c.end > p.start + allowedOverlap && c.start < p.end - allowedOverlap)) continue;
       if (applyDiversity && (index >= shortlist.length || [...used].some(prior => related(prior,index)))) continue;
+      if (ai.motionFile && !ai.provisional && await likelyWaitingScreen(ai.motionFile,c,signal)) {
+        waiting.add(index);
+        ai.diagnostics.skippedWaiting = (ai.diagnostics.skippedWaiting || 0)+1;
+        continue;
+      }
       picked.push(c);
       used.add(index);
     }
@@ -2003,7 +2074,11 @@ async function executeJob(input, videoJob, youtubeSession) {
       const c = clips[index];
       const alignedCaptions = aligned.get(c.id);
       const captionAlternative = proposal.captionAlternative || alignedCaptions;
-      c.title=exportTitle(c,captionAlternative,segments);
+      const titleSource = captionEdits?.length ? {cues:draftCaptionCues(record,{...c,captionAlternative,captionEdits})} : captionAlternative;
+      c.title=exportTitle(c,titleSource,segments);
+      if (input.simple?.hook && c.layout?.title && c.layout.title.text === proposal.title?.slice(0,72)) {
+        c.layout = {...c.layout,title:{...c.layout.title,text:c.title.slice(0,72)}};
+      }
       const base = slug(c.title || proposal.title || meta.title) + '_' + key + '_corte_' + String(record.proposals.indexOf(proposal) + 1).padStart(2,'0');
       const mp4 = path.join(downloadStage,base + '.mp4');
       const srt = path.join(downloadStage,base + '.srt');
@@ -2113,6 +2188,7 @@ function clearRankingCheckpoints(record,...phases) {
 function naturalReviewBounds(clips,segments,duration,sourceDuration) {
   const endsSentence = segment => /[.!?…]["')\]”]*\s*$/.test(segment.text);
   const pause = (before,after) => !before || !after || after.start-before.end >= .58 || endsSentence(before);
+  let lastAdjustedEnd = 0;
   return clips.map((clip,index) => {
     const first = segments.findIndex(segment => segment.end > clip.start && segment.start < clip.end);
     if (first < 0) return clip;
@@ -2120,7 +2196,7 @@ function naturalReviewBounds(clips,segments,duration,sourceDuration) {
     while (last+1 < segments.length && segments[last+1].start < clip.end) last++;
     const previous = clips[index-1];
     const next = clips[index+1];
-    const minStart = Math.max(0,clip.start-7,clip.end-duration,
+    const minStart = Math.max(lastAdjustedEnd,clip.start-7,clip.end-duration,
       previous && previous.end > clip.start ? clip.start : previous?.end || 0);
     let start = clip.start, end = clip.end;
     for (let i=first; i>=0 && segments[i].start>=minStart; i--) {
@@ -2133,6 +2209,7 @@ function naturalReviewBounds(clips,segments,duration,sourceDuration) {
         if (segments[i].end >= clip.end && pause(segments[i],segments[i+1])) { end=segments[i].end; break; }
       }
     }
+    lastAdjustedEnd = end;
     return start === clip.start && end === clip.end ? clip : {...clip,start,end,contextAdjusted:true};
   });
 }
@@ -2149,7 +2226,11 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const prefs = processingPreferences();
   const signature = [input.ai,range,input.duration,seed,ollamaPerformanceOptions().num_ctx,prefs.adaptiveContext !== false];
   const rankingCache = checkpoint && resumeChunks(rankingCheckpoint(record,checkpoint),JSON.stringify(signature));
-  const ai = {...input.ai,openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
+  const media = fullVideo(record);
+  const gameplay = input.memoryProfile === 'Gameplay' || (input.memoryProfile !== 'Podcast' &&
+    segments.some(s=>/\b(?:gameplay|respawn|ultimate|ruxando|rushando|lobby|headshot|partida|jogabilidade)\b/iu.test(s.text)));
+  const checkMotion = media && gameplay && sourceDuration >= 180 && !range?.long && !LONG_CLIP_DURATIONS.has(input.duration);
+  const ai = {...input.ai, motionFile:checkMotion ? media.file : null, openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
     feedbackExamples:examples,onRankingRetry:retry,onSemantic,onModelUsed,seed,trainedRanker,
     semanticSearch:input.ai.provider === 'ollama' && examples.length > 1 && videoEnhancementOptions().semanticMemory === true};
   const work = [segments,range || input.duration];
@@ -2205,7 +2286,8 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const proposals = limited.map((clip,index) => {
     const bounds = {...clip,end:Math.min(clip.end,sourceDuration)};
     const {title,reason,grounding,evidence} = groundClip(bounds,segments);
-    return {...bounds,title,reason,grounding,evidence,id:offset+index,selected:true};
+    const draftTitle = grounding === 'neutral' ? reviewTitle(bounds,segments) : title;
+    return {...bounds,title:draftTitle,reason,grounding,evidence,id:offset+index,selected:true};
   });
   return {proposals,used:ai.usedFeedback};
 }
@@ -2272,7 +2354,7 @@ function extraClipRanges(record) {
   const minimum = input.contextRange?.min ?? (LONG_CLIP_DURATIONS.has(input.duration) ? input.duration : 15);
   const ranges = [];
   let cursor = 0;
-  for (const clip of [...record.proposals].sort((a,b) => a.start-b.start)) {
+  for (const clip of [...(record.previousRanges || []),...record.proposals].sort((a,b) => a.start-b.start)) {
     if (clip.start-cursor >= minimum) ranges.push({start:cursor,end:clip.start});
     cursor = Math.max(cursor,clip.end);
   }
@@ -2353,10 +2435,15 @@ async function addProjectCut(project) {
       ...(record.input.simple ? simpleClip(record.input.simple,clip.title) : {})}));
     newMedia = await prepareAdditionalMedia(project,newClips);
     signal.throwIfAborted();
-    const proposals = [...record.proposals,...newClips];
+    const proposals = record.concatBatch ? newClips : [...record.proposals,...newClips];
     const next = {...record,proposals};
     delete next.extraCutRequest;
-    if (record.comparison) {
+    if (record.concatBatch) {
+      next.previousRanges = [...(record.previousRanges || []), ...record.proposals.map(({start,end})=>({start,end}))];
+      delete next.concatBatch;
+      delete next.comparison;
+    }
+    if (next.comparison) {
       const {active,variants,ratings} = record.comparison;
       const updatedRatings = {...ratings};
       delete updatedRatings[active];
@@ -2374,6 +2461,7 @@ async function addProjectCut(project) {
     await Promise.allSettled(newMedia.map(file => fs.promises.unlink(file)));
     if (project.phase === 'pausing' && signal.aborted) return;
     if (!signal.aborted) clearRankingCheckpoints(record,'adding-cut');
+    delete record.concatBatch;
     delete record.extraCutRequest;
     try { projects.save(record); } catch (saveError) { console.warn('Busca de cortes:',saveError.message); }
     project.reviewNotice = signal.aborted ? 'Busca cancelada. Seus cortes e ajustes foram salvos.' : error.message;
@@ -2412,6 +2500,8 @@ function reopenForEditing(record) {
   if (!record.result && !record.completed.length) return record;
   const id = randomUUID();
   const originals = path.resolve(record.archive,'originais');
+  const previousId = record.id;
+  const copied = new Set();
   const links = new Map();
   function keepSource(file) {
     if (!mediaFileExists(file)) return undefined;
@@ -2444,6 +2534,15 @@ function reopenForEditing(record) {
         }
       }
       clip.sourceVideo = keepSource(last?.sourceVideo || clip.sourceVideo);
+      for (const layer of clip.effects?.overlays || []) {
+        if (layer.kind !== 'image' || copied.has(layer.asset)) continue;
+        const source = editorAsset(previousId,layer.asset);
+        if (!source || !fs.existsSync(source)) throw Error('Imagem ausente em '+clip.title);
+        const dest = editorAsset(id,layer.asset);
+        fs.mkdirSync(path.dirname(dest),{recursive:true});
+        fs.copyFileSync(source,dest,fs.constants.COPYFILE_EXCL);
+        copied.add(layer.asset);
+      }
     }
     record.completed = [];
     record.exportRequested = false;
@@ -2453,6 +2552,7 @@ function reopenForEditing(record) {
     projects.save(record);
     return record;
   } catch (error) {
+    for (const asset of copied) fs.rmSync(editorAsset(id,asset),{force:true});
     for (const target of links.values()) fs.rmSync(target,{force:true});
     throw error;
   }
@@ -3197,11 +3297,11 @@ async function handleProjects(req,res,action,params) {
           throw new Error('Informe um título de até 90 caracteres para o corte pendente.');
         }
         const editedTitle = title.replace(/\s+/g,' ').trim();
-        if (editedTitle !== clip.title) Object.assign(clip,{title:editedTitle,titleEdited:true});
+        if (editedTitle !== clip.title || changes.titleEdited === true) Object.assign(clip,{title:editedTitle,titleEdited:true});
       }
       if (clip.grounding && !clip.titleEdited && (clip.start !== record.proposals[index].start || clip.end !== record.proposals[index].end)) {
         const {title:safeTitle,reason,grounding,evidence} = groundClip(clip,record.segments || []);
-        Object.assign(clip,{title:safeTitle,reason,grounding,evidence});
+        Object.assign(clip,{title:grounding==='neutral' ? reviewTitle(clip,record.segments || []) : safeTitle,reason,grounding,evidence});
       }
       if (effects !== undefined) {
         if (exported.has(clip.id)) throw new Error('Os efeitos podem ser editados antes de exportar.');
@@ -3231,6 +3331,10 @@ async function handleProjects(req,res,action,params) {
         }
         clip.layout = normalized;
       }
+      const priorTitle = record.proposals[index].title;
+      if (record.input.simple?.hook && clip.layout?.title && clip.layout.title.text === priorTitle?.slice(0,72) && priorTitle !== clip.title) {
+        clip.layout = {...clip.layout,title:{...clip.layout.title,text:clip.title.slice(0,72)}};
+      }
       const captionKeys = ['captionEdits','captionTimes','captionStyle','burnCaptions'];
       if (!captionKeys.some(key => changes[key] !== undefined)) continue;
       if (exported.has(clip.id)) throw new Error('Revise a legenda dos cortes já exportados na tela de resultados.');
@@ -3257,7 +3361,7 @@ async function handleProjects(req,res,action,params) {
         for (const part of parts) {
           if (part.grounding && !part.titleEdited) {
             const {title,reason,grounding,evidence} = groundClip(part,record.segments || []);
-            Object.assign(part,{title,reason,grounding,evidence});
+            Object.assign(part,{title:grounding==='neutral' ? reviewTitle(part,record.segments || []) : title,reason,grounding,evidence});
           }
         }
         proposals.splice(index,1,...parts);
@@ -3268,6 +3372,7 @@ async function handleProjects(req,res,action,params) {
         if (!coversRange(whole || segmentVideo(record,joined),joined.start,joined.end)) {
           throw new Error('Para juntar estes cortes, é preciso ter o vídeo completo ou os dois trechos no mesmo arquivo.');
         }
+        if (joined.grounding && !joined.titleEdited) joined.title=reviewTitle(joined,record.segments || []);
         proposals.splice(index,2,joined);
       } else if (action === 'duplicate-cut') {
         const clip = proposals[index];
@@ -3300,6 +3405,7 @@ async function handleProjects(req,res,action,params) {
       if (queueStarting || ollamaPull.phase === 'pulling' || activeOllamaSetup) {
         return json(res,409,{error:'Aguarde o processamento ou a preparação da IA terminar.'});
       }
+      next.concatBatch = body.variant === 'concat' && !record.completed.length;
       next.extraCutRequest = count;
       projects.save(next);
       queue.running = false;
@@ -4016,6 +4122,7 @@ const server = http.createServer(async (req,res) => {
     const messages = [{ role:'system', content:system }, ...history, { role:'user', content:message }];
     const isApi = settings.provider === 'api';
     if (isApi && (!globalThis.CORTES_AI_API_KEY || !settings.apiModel)) return json(res,400,{error:'Configure a chave e o modelo da API antes de conversar.'});
+    if (!isApi && !(await getOllamaStatus()).available) return json(res,503,{error:'Não consegui iniciar o Ollama. Verifique a pasta dos modelos.'});
     const endpoint = isApi ? `${settings.apiEndpoint.replace(/\/+$/, '')}/chat/completions` : `${OLLAMA_URL}/api/chat`;
     const headers = { 'Content-Type':'application/json' };
     if (isApi) headers.Authorization = `Bearer ${globalThis.CORTES_AI_API_KEY}`;
@@ -4030,7 +4137,7 @@ const server = http.createServer(async (req,res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/ollama/status') {
     const status = await getOllamaStatus();
-    return json(res,200,{ ...status, recommendedModel: DEFAULT_OLLAMA_MODEL });
+    return json(res,200,{ ...status, modelsDir:process.env.OLLAMA_MODELS, recommendedModel: DEFAULT_OLLAMA_MODEL });
   }
   if (req.method === 'POST' && url.pathname === '/api/ollama/model') {
     if (job && !inactivePhases.includes(job.phase)) return json(res,409,{error:'Não dá para trocar o modelo enquanto há um vídeo sendo processado.'});
@@ -4057,6 +4164,7 @@ const server = http.createServer(async (req,res) => {
     if (!ollama.available) return json(res,400,{error:'Instale e abra o Ollama antes de baixar um modelo.'});
     if (ollamaPull.phase === 'pulling' || activeOllamaSetup) return json(res,409,{error:'Já há um modelo sendo preparado.'});
     saveSelectedModel(body.model);
+    ollamaSetup={phase:'idle'};
     pullOllamaModel(body.model);
     return json(res,202,{ok:true});
   }
@@ -4191,7 +4299,8 @@ server.listen(PORT,'127.0.0.1',()=>{
   console.log(`Cortes Automáticos aberto em ${address}`);
   if (!process.env.CORTES_EMBEDDED && process.platform==='win32') execFile('cmd.exe',['/c','start','',address]);
 });
-server.once('close',monitor.close);
+server.stopOllama = () => { closingOllama=true; stopPrivateOllama(); };
+server.once('close',()=>{ server.stopOllama(); monitor.close(); });
 server.on('error',err=>{ console.error('Não foi possível iniciar o app:',err.message); process.exitCode=1; });
 async function publicationFromFrames(project,clip,ollama,controller) {
   const {signal} = controller;
@@ -4265,7 +4374,7 @@ server.beginClipDownload = (projectId, name) => {
     }
   };
 };
-server.setStoragePaths = settings => {
+server.setStoragePaths = (settings, persist) => {
   if (job && !inactivePhases.includes(job.phase)) throw new Error('Espere o processamento atual terminar antes de alterar as pastas.');
   if (job?.downloads || job?.cleaningClips) throw new Error('Aguarde a conclusão do salvamento ou da limpeza dos cortes.');
   if (subtitleJob || adjustmentJob || job?.reviewClosing) throw new Error('Aguarde a operação da revisão terminar.');
@@ -4273,19 +4382,27 @@ server.setStoragePaths = settings => {
   const modelsDir = path.resolve(String(settings.aiModelsDir || ''));
   const installDir = path.resolve(String(settings.ollamaInstallDir || ''));
   if (![videoDir, modelsDir, installDir].every(path.isAbsolute)) throw new Error('Os locais escolhidos precisam ser pastas absolutas.');
+  const cuts = path.join(videoDir,'cortes');
+  const originals = path.join(videoDir,'originais');
+  for (const dir of [modelsDir,cuts,originals]) {
+    fs.mkdirSync(dir,{recursive:true});
+    fs.accessSync(dir,fs.constants.W_OK);
+  }
+  persist?.();
   VIDEO_ARCHIVE = videoDir;
-  OUTPUT = path.join(VIDEO_ARCHIVE, 'cortes');
-  ORIGINALS = path.join(VIDEO_ARCHIVE, 'originais');
-  fs.mkdirSync(OUTPUT, { recursive: true });
-  fs.mkdirSync(ORIGINALS, { recursive: true });
+  OUTPUT = cuts;
+  ORIGINALS = originals;
   process.env.CORTES_VIDEOS_DIR = videoDir;
+  if(process.env.OLLAMA_MODELS!==modelsDir || process.env.OLLAMA_INSTALL_DIR!==installDir) stopPrivateOllama();
+  ollamaPull={phase:'idle'};
+  ollamaSetup={phase:'idle'};
   process.env.OLLAMA_MODELS = modelsDir;
   process.env.OLLAMA_INSTALL_DIR = installDir;
   return { videosDir: VIDEO_ARCHIVE, cutsDir: OUTPUT, originalsDir: ORIGINALS };
 };
 server.hasPendingOriginal = () => job?.result?.originalCleanup === 'pending';
 server.finishReview = () => finishProjectReview(job);
-server.isBusy = () => Boolean(waveformTask || adjustmentJob || job?.reviewClosing || subtitleJob || job?.downloads || job?.cleaningClips || (job && !inactivePhases.includes(job.phase)) || ollamaPull.phase === 'pulling' || ['checking', 'downloading', 'verifying', 'installing', 'starting', 'pulling_model'].includes(ollamaSetup.phase));
+server.isBusy = () => Boolean(startingOllama || waveformTask || adjustmentJob || job?.reviewClosing || subtitleJob || job?.downloads || job?.cleaningClips || (job && !inactivePhases.includes(job.phase)) || ollamaPull.phase === 'pulling' || ['checking', 'downloading', 'verifying', 'installing', 'starting', 'pulling_model'].includes(ollamaSetup.phase));
 server.youtubeSessionStatus = () => ({imported:Boolean(importedYoutubeCookies)});
 server.importYoutubeSession = async file => {
   importedYoutubeCookies = await readYoutubeCookies(file);

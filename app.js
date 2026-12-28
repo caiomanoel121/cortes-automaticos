@@ -101,6 +101,7 @@ async function checkOllama() {
   try {
     const status = await api('/api/ollama/status');
     if (status.selectedModel && modelSelect.value !== status.selectedModel) modelSelect.value = status.selectedModel;
+    $('#model-location').textContent = status.modelsDir ? 'Pasta dos modelos · '+status.modelsDir : '';
     const badge = $('#ai-badge');
     const action = $('#ai-action');
     const detail = $('#ai-detail');
@@ -217,9 +218,17 @@ function renderJob(job) {
   if (!job) return;
   renderDiagnostics(job.diagnostics,true);
   $('#draft-review').classList.add('hidden');
-  if (job.phase === 'review' && job.draft) { showDraftReview(job.draft); return; }
+  if (job.phase === 'review' && job.draft) {
+    showDraftReview(job.draft);
+    if (concatBatchId === job.draft.id) {
+      concatBatchId = null;
+      if (job.draft.addedClipId != null) prepareConcat();
+    }
+    return;
+  }
   if (job.phase === 'done' && job.result) { showResults(job.result); refreshStoredProjects(); return; }
   if (['error', 'cancelled'].includes(job.phase)) {
+    concatBatchId=concatAfterExport=null;
     stopPolling(); showIdle(); refreshStoredProjects();
     if (job.diagnostics && Object.keys(job.diagnostics).length) setProjectStatusVisible(true);
     if (job.phase === 'error') {
@@ -293,11 +302,14 @@ function showIdle() {
   statusTitle.textContent = 'Tudo pronto para começar';
   $('#progress-bar').style.width = '0%';
 }
+let pollGeneration = 0;
 function stopPolling() {
+  pollGeneration++;
   if (poller) { clearTimeout(poller); poller = null; }
   jobPollActive = false;
 }
 async function pollJobStatus() {
+  const generation = ++pollGeneration;
   if (!jobPollActive) return;
   if (document.hidden) {
     poller = setTimeout(pollJobStatus, 6000);
@@ -305,13 +317,14 @@ async function pollJobStatus() {
   }
   try {
     const status = await api('/api/status');
-    if (jobPollActive && status.job) renderJob(status.job);
+    if (generation === pollGeneration && jobPollActive && status.job) renderJob(status.job);
   } catch (error) {
+    if (generation !== pollGeneration) return;
     stopPolling();
     errorBox.textContent = error.message;
     errorBox.classList.remove('hidden');
   }
-  if (jobPollActive) poller = setTimeout(pollJobStatus, 1500);
+  if (generation === pollGeneration && jobPollActive) poller = setTimeout(pollJobStatus, 1500);
 }
 let jobPollActive = false;
 document.addEventListener('visibilitychange', () => {
@@ -321,6 +334,7 @@ document.addEventListener('visibilitychange', () => {
   else pollJobStatus();
 });
 let concatAfterExport=null;
+let concatBatchId=null;
 function showResults(result, focusName) {
   if(concatAfterExport && concatAfterExport===result.id && result.clips.length) {
     concatAfterExport=null;
@@ -971,7 +985,7 @@ $('#create-form').addEventListener('submit', async event => {
     releaseSourcePreview();
     draftVideo.pause();
     await flushCaptionDrafts();
-    const direct=autoExport.checked && !$('#create-trash-original').checked;
+    const direct=autoExport.checked;
     const started=await api('/api/generate', { ...source, openConcat:direct, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
     concatAfterExport=direct ? started.projectId : null;
     window.cortesLayout.showPage('review',{focus:true});
@@ -997,8 +1011,12 @@ for (const button of document.querySelectorAll('.open-concat')) {
     button.textContent='Preparando Concat…';
     try {
       await flushCaptionDrafts();
+      $('#clip-preview').pause();
+      draftVideo.pause();
+      sourcePreview.pause();
       toast(button.id==='result-concat'?'Montando a linha do tempo com os cortes…':'Preparando o editor integrado. Primeiro uso: 126 MB.');
-      await window.cortesSecure.openConcat(button.id==='result-concat'?reviewResult?.id:null);
+      const opened = await window.cortesSecure.openConcat(button.id==='result-concat'?reviewResult?.id:null);
+      if (!opened) toast('O Concat já está aberto ou está iniciando.');
     } catch(error) { toast(error.message); }
     finally { button.textContent=label; button.disabled=false; }
   };
@@ -1010,7 +1028,7 @@ window.cortesSecure?.onConcatMore?.(async(id,count)=>{
     showDraftReview(draft);
     if (!draft.canGenerateMore) return toast('Não há mais trechos disponíveis.');
     draftAddCount.value=String(count);
-    await submitDraft('add-cut');
+    await submitDraft('add-cut','concat');
   } catch(error) { toast(error.message); }
 });
 function setVideoSource(file) {
@@ -1605,12 +1623,11 @@ $('#save-storage').addEventListener('click', async () => {
       videosDir: $('#videos-dir').value
     };
     const saved = await window.cortesSecure.saveStorageSettings(settings);
+    await checkOllama();
     if (!saved.modelsRegistered) {
-      toast('Pastas salvas. O Windows não registrou o local do Ollama. Tente salvar de novo para concluir essa etapa.');
-    } else if (saved.ollamaRestartRequired) {
-      toast('Pastas salvas. Para aplicar a pasta de modelos, reinicie o Ollama pelo ícone dele perto do relógio.');
+      toast('Pasta aplicada no app. O Windows não atualizou a preferência para outros programas.');
     } else {
-      toast('Pastas salvas. Os próximos downloads já usam o local escolhido.');
+      toast('Modelos do Ollama em '+saved.aiModelsDir);
     }
   } catch (error) { toast(error.message || 'Não consegui salvar as pastas.'); }
   finally { button.disabled = false; }
