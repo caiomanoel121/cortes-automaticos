@@ -25,8 +25,18 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   if (red || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
   if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed);
   if (fx.fps !== 'original') filters.push('fps='+fx.fps);
-  addFades(filters,'fade',fx.videoIn,fx.videoOut,seconds,':color='+fx.fadeColor);
-  parts.push(source+[...filters,'setsar=1'].join(',')+'[filtered]');
+  const wipe = ['wipeX','wipeY'].includes(fx.transition) && (fx.videoIn || fx.videoOut);
+  if (wipe) {
+    const from = effects.fadeLength(fx.videoIn,seconds), to = effects.fadeLength(fx.videoOut,seconds);
+    const visibility = 'min('+(from ? 'T/'+from : '1')+','+(to ? '('+seconds+'-T)/'+to : '1')+')';
+    const axis = fx.transition === 'wipeX' ? 'X/W' : 'Y/H';
+    parts.push(source+[...filters,'setsar=1','split=2'].join(',')+'[wipeBase][wipeFill]');
+    parts.push('[wipeFill]drawbox=w=iw:h=ih:t=fill:color='+fx.fadeColor+'[wipeMatte]');
+    parts.push("[wipeBase][wipeMatte]blend=all_expr='if(lt("+axis+","+visibility+"),A,B)'[filtered]");
+  } else {
+    addFades(filters,'fade',fx.videoIn,fx.videoOut,seconds,':color='+fx.fadeColor);
+    parts.push(source+[...filters,'setsar=1'].join(',')+'[filtered]');
+  }
 
   // Map the compacted output clock back to the original, including after speed changes.
   let sourceTime = 't*'+fx.speed+'+'+(clipStart+ranges.at(-1).start-ranges.at(-1).outputStart).toFixed(6);
@@ -89,7 +99,8 @@ function audioGraph(fx,seconds) {
   if (fx.voice) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
   if (fx.normalizeAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');
   if (fx.mute || fx.volume !== 100) filters.push('volume='+(fx.mute ? 0 : fx.volume/100));
-  addFades(filters,'afade',fx.audioIn,fx.audioOut,seconds);
+  const curve = ['qsin','qua'].includes(fx.audioCurve) ? ':curve='+fx.audioCurve : '';
+  addFades(filters,'afade',fx.audioIn,fx.audioOut,seconds,curve);
   return filters.join(',');
 }
 

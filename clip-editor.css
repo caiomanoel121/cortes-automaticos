@@ -268,3 +268,7 @@
     grid-template-areas:"player" "timeline" "properties" "library";
   }
 }
+.clip-track-lane[data-lane="overlay"] { overflow-y:auto; scrollbar-width:thin; }
+#app-shell .clip-layer-timing { bottom:auto; height:21px; box-sizing:border-box; }
+#app-shell .clip-layer-timing:active { cursor:grabbing; z-index:2; }
+#app-shell .clip-layer-timing:focus-visible { outline:2px solid #fff; outline-offset:-2px; }

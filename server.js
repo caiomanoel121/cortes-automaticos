@@ -67,7 +67,7 @@ const CONTEXT_DURATIONS = {
 let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
-const UI_FILES = new Set(['pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -187,17 +187,22 @@ function processingPreferences() {
   try { return JSON.parse(process.env.CORTES_AI_PERFORMANCE || '{}') || {}; }
   catch { return {}; }
 }
+const pilot=require('./pilot');
+const scheduler = require('./scheduler');
+const memoryPressure = scheduler.memoryMonitor();
+const lowMemory = () => memoryPressure(processingPreferences(),os.freemem()/os.totalmem());
+function batchCapacity() {
+  const pref = processingPreferences();
+  return scheduler.parallelism(pref,processingThreads(pref));
+}
 function processingThreads(pref = processingPreferences()) {
-  const available = os.availableParallelism();
-  const configured = Number(pref.cpuThreads);
-  if (Number.isInteger(configured) && configured > 0) return Math.min(available,configured);
-  return pref.profile === 'fast' ? Math.max(1,Math.ceil(available/2)) : Math.min(4,available);
+  return pilot.threads(pref,os.availableParallelism(),lowMemory());
 }
 function ollamaPerformanceOptions() {
   const pref = processingPreferences();
   const options = { num_ctx: [2048,4096,8192,16384,32768].includes(Number(pref.contextTokens)) ? Number(pref.contextTokens) : 8192 };
   const threads = Number(pref.cpuThreads);
-  if ((Number.isInteger(threads) && threads > 0) || pref.profile === 'fast') options.num_thread = processingThreads(pref);
+  if (pref.profile || threads>0) options.num_thread = processingThreads(pref);
   if (pref.gpuMode === 'cpu') options.num_gpu = 0;
   else if (pref.gpuMode === 'manual' && Number.isInteger(Number(pref.gpuLayers)) && Number(pref.gpuLayers) >= 1) options.num_gpu = Number(pref.gpuLayers);
   return options;
@@ -243,7 +248,7 @@ function ollamaDirectory() {
 }
 
 function localOllamaExe() {
-  return ollamaStorage.executable(ollamaDirectory());
+  return ollamaStorage.executable(ollamaDirectory()) || process.env.CORTES_REUSE_EXE;
 }
 
 // A tray server may still have the old OLLAMA_MODELS, even after saving the same path again.
@@ -308,24 +313,26 @@ async function getOllamaStatus(model = selectedModel()) {
     return { available: false, models: [], selectedModel: model, selectedInstalled: false, pull: ollamaPull, setup: ollamaSetup };
   }
 }
+let transferControl;
 async function pullOllamaModel(model) {
+  const control=transferControl=require('./model-download').transfer();
   ollamaPull = { phase: 'pulling', model, percent: 0, message: 'Conectando ao Ollama…' };
   try {
-    await require('./model-download').download({
-      connect:connectOllama,closing:()=>closingOllama,
+    await control.run(interrupt=>require('./model-download').download({
+      connect:connectOllama,closing:()=>closingOllama||interrupt.aborted,
       installed:async()=> (await getOllamaStatus(model)).selectedInstalled,
       request:signal=>fetch(OLLAMA_URL+'/api/pull',{
         method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
-        body:JSON.stringify({model,stream:true}),signal
+        body:JSON.stringify({model,stream:true}),signal:AbortSignal.any([signal,interrupt])
       }),
       progress:(message,percent=ollamaPull.percent)=>{
         ollamaPull={phase:'pulling',model,percent,message};
       }
-    });
+    }));
     ollamaPull = {phase:'done',model,percent:100,message:'Modelo instalado.'};
   } catch (error) {
     ollamaPull = { phase: 'error', model, percent: 0, message: error.message || 'Falha ao baixar o modelo.' };
-  }
+  }finally{transferControl=null;}
 }
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 async function ensureOllamaServer() {
@@ -350,6 +357,7 @@ async function runAutoOllamaSetup(model) {
   let available = (await getOllamaStatus()).available;
   if (!available) available = await ensureOllamaServer();
   if (!available) {
+    if(process.env.CORTES_PILOT)throw Error('Não consegui iniciar o Ollama isolado. Escolha uma pasta com a versão portátil do Ollama em Configurações → Pastas e ferramentas. A instalação global foi preservada.');
     const installDir = ollamaDirectory();
     if (!ollamaStorage.validFolder(installDir)) throw Error('Escolha uma pasta válida para o Ollama.');
     fs.mkdirSync(installDir,{recursive:true});
@@ -381,6 +389,10 @@ async function runAutoOllamaSetup(model) {
     }
     ollamaSetup = { phase: 'starting', percent: 100, message: 'Iniciando o serviço de IA local…' };
     if (!await ensureOllamaServer()) throw new Error('Ollama foi instalado, mas o serviço local não iniciou. Reinicie o computador e tente novamente.');
+  }
+  if(process.env.CORTES_PILOT){
+    ollamaSetup={phase:'verifying',percent:0,message:'Verificando modelos existentes para reutilização local…'};
+    await require('./model-reuse').reuse(model,process.env.OLLAMA_MODELS);
   }
   const status = await getOllamaStatus();
   if (!status.models.includes(model)) {
@@ -815,7 +827,7 @@ async function requestRankingItems(ai,messages,signal,key,scores,maxTokens,local
   signal.throwIfAborted();
   const guided = guideRanking(messages,ai.provider === 'ollama' ? ai.feedbackExamples : null,scores);
   messages = guided.messages;
-  const extra = (ai.hook ? ' O título deve ser um gancho curto e chamativo, fiel ao que é dito.' : '') +
+  const extra = (ai.moments ? ' Dê prioridade a reações, humor, mudança de emoção, conflitos, jogadas e surpresas com preparação e consequência. Evite trechos que entreguem o desfecho na primeira frase. Explique sua escolha usando evidências da fala.' : '') + (ai.hook ? ' O título deve ser um gancho curto e chamativo, fiel ao que é dito.' : '') +
     (ai.request ? ' Pedido especial do criador, a respeitar quando a transcrição permitir: ' + ai.request : '');
   if (extra) messages = messages.map(message => message.role === 'system' ? {...message,content:message.content + extra} : message);
   const fingerprint = ai.rankingCache && createHash('sha256').update(JSON.stringify(messages)).digest('hex');
@@ -1392,7 +1404,7 @@ async function detectSilenceRanges(runVideo,video,clip) {
   return keepOutsideSilences(clip,await silenceInRange(runVideo,video,clip));
 }
 
-async function sharedSilenceRanges(runVideo,video,clips) {
+async function sharedSilenceRanges(runVideo,video,clips,signal) {
   const ranges = [];
   const output = new Map();
   for (const clip of clips.slice().sort((a,b) => a.start-b.start)) {
@@ -1402,10 +1414,10 @@ async function sharedSilenceRanges(runVideo,video,clips) {
       last.clips.push(clip);
     } else ranges.push({start:clip.start,end:clip.end,clips:[clip]});
   }
-  for (const range of ranges) {
+  await scheduler.batches(ranges,batchCapacity,async range => {
     const pauses = await silenceInRange(runVideo,video,range);
     for (const clip of range.clips) output.set(clip.id,keepOutsideSilences(clip,pauses));
-  }
+  },signal);
   return output;
 }
 function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart) {
@@ -1606,7 +1618,7 @@ async function downloadSelectiveClipSections({proposals,url,destDir,key,sourceOp
   }
 }
 
-async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,captionSegments,input,reviewedSrt,alignedWords,onReframe,onEncoder,projectId}) {
+async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,keep,captionSegments,input,reviewedSrt,alignedWords,onReframe,onEncoder,projectId}) {
   const {enhancements} = input;
   const {start:clipStart,end:clipEnd} = localBounds(c,media);
   const clipVideo = media.file;
@@ -1625,14 +1637,16 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
     const end = Math.min(range.end,word.end-c.start);
     return end > start ? [{text:word.text,start:(range.outputStart+start-range.start)/fx.speed,
       end:(range.outputStart+end-range.start)/fx.speed}] : [];
-  })) : [];
+  })).sort((a,b)=>a.start-b.start) : [];
   const captionFilter = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle,words) : null;
   const ffmpeg = tool('ffmpeg');
   const preferences = processingPreferences();
-  const fast = preferences.profile === 'fast';
-  const threads = processingThreads(preferences);
-  const render = (before,after,cwd) => encodeVideo(
-    (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,threads,signal,onEncoder,limitCpu:true});
+  const encoder=preferences.profile==='custom'?preferences.encoder:'auto';
+  const fast = !lowMemory()&&(preferences.profile === 'fast'||(preferences.profile==='custom'&&encoder!=='cpu'));
+  const threads = Math.max(1,Math.floor(processingThreads(preferences)/width));
+  const encodeClip = width > 1 ? createVideoEncoder() : encodeVideo;
+  const render = (before,after,cwd) => encodeClip(
+    (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,encoder,threads,signal,onEncoder,limitCpu:true});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
   const renderGraph = async (before,parts,picture,audio,maxDuration) => {
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
@@ -1651,7 +1665,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
       filters = ['-/filter_complex',file];
     }
     await render([...before,...inputs,'-t',maxDuration.toFixed(6),
-      ...((fast || layout || hasEffects) ? ['-filter_complex_threads',String(fast ? threads : 2)] : []),
+      ...((fast || layout || hasEffects || preferences.profile==='custom' || lowMemory()) ? ['-filter_complex_threads',String(fast ? threads : Math.min(2,threads))] : []),
       ...filters,'-map','[vout]','-map',audio],
       ['-c:a','aac','-b:a','160k','-movflags','+faststart',mp4],path.dirname(srt));
   };
@@ -1671,7 +1685,7 @@ async function renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,capt
         '--video-args',...videoArgs],line => {
         if (line.startsWith('TalkNet:')) onReframe?.(line);
       },null,burn ? path.dirname(srt) : undefined);
-      await encodeVideo(args => runVideo(ffmpeg,args),[],[],{fast,threads,signal,onEncoder,encode,limitCpu:true});
+      await encodeClip(args => runVideo(ffmpeg,args),[],[],{fast,encoder,threads,signal,onEncoder,encode,limitCpu:true});
       if (!hasEffects) return Boolean(burn);
     } else {
       onEncoder?.('ClipsAI · codificação interna');
@@ -1748,7 +1762,7 @@ async function screenProposals(record,runVideo,signal,energy) {
     const media=fullVideo(record)||segmentVideo(record,clip);
     if(!media || !clip.selected) continue;
     const local=localBounds(clip,media);
-    const metrics={short:input.fixed && clip.end-clip.start<input.duration-.01,silence:0};
+    const metrics={short:!clip.adjustment && input.fixed && clip.end-clip.start<input.duration-.01,silence:0};
     if(levels.captions){
       const speech=timeline.overlap(segments,clip.start,clip.end)
         .map(s=>({start:Math.max(clip.start,s.start),end:Math.min(clip.end,s.end)}));
@@ -1778,6 +1792,10 @@ async function screenProposals(record,runVideo,signal,energy) {
       }
       if(metrics.frameRisk===undefined) clip.frameUnchecked=true;
     }
+    if(input.signals?.retention && Number.isFinite(clip.aiScore??clip.score)){
+      const score=Math.max(0,Math.min(100,Math.round(clip.aiScore??clip.score)));
+      clip.estimate='Interesse estimado '+score+'/100 · '+String(clip.reason||'Seleção pelo conteúdo da fala').slice(0,155);
+    }
     clip.warnings=checks.assess(clip,segments,previous,levels,metrics);
     if(metrics.audioFailed) clip.warnings.audio='Não foi possível conferir o áudio';
     if(clip.frameUnchecked && levels.frame===3) clip.warnings.frame='Enquadramento sem confirmação visual';
@@ -1800,6 +1818,14 @@ async function executeJob(input, videoJob, youtubeSession) {
   const kickSource = input.url?.startsWith(KICK_ORIGIN);
   const signal = videoJob.controller.signal;
   const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,videoJob,cwd);
+  // Each simultaneous child needs its own handle for cancellation.
+  const runBatchVideo = async (exe,args,onLine,env,cwd) => {
+    const task = {controller:videoJob.controller};
+    const stop = () => stopVideoProcess(task.child);
+    signal.addEventListener('abort',stop,{once:true});
+    try { return await run(exe,args,onLine,env,task,cwd); }
+    finally { signal.removeEventListener('abort',stop); }
+  };
   let timedPhase;
   let phaseStarted = performance.now();
   const update = (phase, message, percent) => {
@@ -1854,7 +1880,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         }
       }
       const minimum = range?.min || (longClip ? input.duration : 15);
-      if ((range || longClip) && Number(meta.duration) > 0 && meta.duration < minimum) {
+      if (!input.fixed && (range || longClip) && Number(meta.duration) > 0 && meta.duration < minimum) {
         const size = minimum >= 60 ? minimum / 60 + ' minutos' : minimum + ' segundos';
         throw new Error('O vídeo tem menos de ' + size + '. Escolha outro vídeo.');
       }
@@ -1934,7 +1960,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       const showProgress = percent => { videoJob.percent = Math.min(72,65+Math.round(percent*0.07)); };
       energy = await scanWavEnergy(audio,signal);
       let hooks = null;
-      if (audioFirstMode) {
+      if (audioFirstMode && input.signals?.visual!==false) {
         update('audio','Procurando os picos e ganchos no áudio…',56);
         hooks = await findAudioHooks(audio,{energy,duration:meta?.duration,count:input.count,heatmap:meta?.heatmap});
         if (hooks.length) {
@@ -2094,11 +2120,11 @@ async function executeJob(input, videoJob, youtubeSession) {
     }
     let silenceByClip = new Map();
     if (enhancements.trimPauses && !input.fixed && clips.length) {
-      if (whole) silenceByClip = await sharedSilenceRanges(runVideo,whole.file,clips);
-      else for (const clip of clips) {
+      if (whole) silenceByClip = await sharedSilenceRanges(runBatchVideo,whole.file,clips,signal);
+      else await scheduler.batches(clips,batchCapacity,async clip => {
         const media = mediaByClip.get(clip.id);
-        silenceByClip.set(clip.id,await detectSilenceRanges(runVideo,media.file,localBounds(clip,media)));
-      }
+        silenceByClip.set(clip.id,await detectSilenceRanges(runBatchVideo,media.file,localBounds(clip,media)));
+      },signal);
     }
     record.diagnostics.exportPreparation = (record.diagnostics.exportPreparation || 0) + Math.round(performance.now()-preparedAt);
     const whisperXAuto = !input.manual && (input.whisperX === true || input.burnSubtitles || selected.some(c=>c.burnCaptions));
@@ -2129,7 +2155,9 @@ async function executeJob(input, videoJob, youtubeSession) {
     }
     const autoLearnCaptions = videoEnhancementOptions().learnFromSubtitleExports === true;
 
-    for (const [index, proposal] of selected.entries()) {
+    const exportCapacity = () => enhancements.speakerReframe || autoLearnCaptions && selected.some(p=>p.captionEdits?.length)
+      ? 1 : batchCapacity();
+    await scheduler.batches(selected,exportCapacity,async (proposal,index,width) => {
       signal.throwIfAborted();
       const {captionEdits,burnCaptions} = proposal;
       const c = clips[index];
@@ -2146,37 +2174,40 @@ async function executeJob(input, videoJob, youtubeSession) {
       update('export','Exportando corte ' + (index + 1) + ' de ' + selected.length + '…',85 + Math.round(index / selected.length * 14));
       const full = [{start:0,end:c.end-c.start,outputStart:0}];
       const trimmed = silenceByClip.get(c.id) || full;
-      const keep = input.fixed || range && trimmed.reduce((total,item) => total + item.end - item.start,0) < range.min ? full : trimmed;
-      const reviewedSrt = record.captionTiming === 2 || captionEdits || c.captionTimes || captionAlternative || burnCaptions !== undefined
+      const hookRanges=!c.manualBounds&&!c.faceTrack&&pilot.ranges(c,c.teaser);
+      const keep = hookRanges || (input.fixed || range && trimmed.reduce((total,item) => total + item.end - item.start,0) < range.min ? full : trimmed);
+      const reviewedSrt = hookRanges || record.captionTiming === 2 || captionEdits || c.captionTimes || captionAlternative || burnCaptions !== undefined
         ? exportDraftCaptions(record,{...c,captionEdits,captionAlternative},keep) : undefined;
       const renderStarted = performance.now();
-      const burnSubtitles = await renderClip({runVideo,signal,media:mediaByClip.get(c.id),folder,base,mp4,srt,c,keep,captionSegments,reviewedSrt,
+      const burnSubtitles = await renderClip({runVideo:runBatchVideo,signal,width,media:mediaByClip.get(c.id),folder,base,mp4,srt,c,keep,captionSegments,reviewedSrt,
         alignedWords:captionAlternative?.words,projectId:record.id,
         input:{...input,burnSubtitles:burnCaptions ?? input.burnSubtitles},
         onEncoder:name => { record.diagnostics.videoEncoder = name; },
         onReframe:message => { if (message) videoJob.message = message; }});
       signal.throwIfAborted();
       record.diagnostics.renderClips = (record.diagnostics.renderClips || 0) + Math.round(performance.now()-renderStarted);
-      publishClip(srt,mp4,path.join(output,base + '.srt'),path.join(output,base + '.mp4'));
-      if (input.simple?.cover) {
-        try { await runVideo(tool('ffmpeg'),['-y','-ss','1','-i',path.join(output,base + '.mp4'),'-frames:v','1','-q:v','2',path.join(output,base + '.jpg')],() => {}); }
-        catch (error) { signal.throwIfAborted(); console.warn('Capa do corte:',error.message); }
-      }
-      let learnedCaptions, captionLearningFailed;
-      if (autoLearnCaptions && captionEdits?.length) {
-        try { learnedCaptions = learnDraftCaptions(record,{...c,captionAlternative},new Map(captionEdits),keep).learned; }
-        catch (error) {
-          captionLearningFailed = true;
-          console.warn('Não consegui aprender com a legenda exportada:',error.message);
+      return async () => {
+        publishClip(srt,mp4,path.join(output,base + '.srt'),path.join(output,base + '.mp4'));
+        if (input.simple?.cover) {
+          try { await runVideo(tool('ffmpeg'),['-y','-ss','1','-i',path.join(output,base + '.mp4'),'-frames:v','1','-q:v','2',path.join(output,base + '.jpg')],() => {}); }
+          catch (error) { signal.throwIfAborted(); console.warn('Capa do corte:',error.message); }
         }
-      }
-      const excerpt = clipTranscript(segments,c,longClip);
-      record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:base + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
-        captionEngine:alignedCaptions ? 'Large-v3' : proposal.captionEngine,
-        captionTimeline:enhancements.trimPauses ? keep : undefined,
-        text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
-      projects.save(record);
-    }
+        let learnedCaptions, captionLearningFailed;
+        if (autoLearnCaptions && captionEdits?.length) {
+          try { learnedCaptions = learnDraftCaptions(record,{...c,captionAlternative},new Map(captionEdits),keep).learned; }
+          catch (error) {
+            captionLearningFailed = true;
+            console.warn('Não consegui aprender com a legenda exportada:',error.message);
+          }
+        }
+        const excerpt = clipTranscript(segments,c,longClip);
+        record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:base + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
+          captionEngine:alignedCaptions ? 'Large-v3' : proposal.captionEngine,
+          captionTimeline:enhancements.trimPauses || hookRanges ? keep : undefined,
+          text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
+        projects.save(record);
+      };
+    },signal);
     if (!input.reviewBeforeExport && record.proposals.some(c=>!c.selected && Object.keys(c.warnings||{}).length)) {
       input.reviewBeforeExport=true;
       record.reviewNotice=record.completed.length+' exportado(s). Revise os alertas e marque os cortes que deseja liberar.';
@@ -2287,6 +2318,11 @@ function naturalReviewBounds(clips,segments,duration,sourceDuration) {
 async function analyzeProject(record,{examples,signal,seed,offset = 0,count = record.input.count,openRanges,checkpoint,progress,retry,onSemantic,onModelUsed,diagnostics = {},withLearning = true}) {
   const {input,meta,sourceDuration} = record;
   const segments = input.enhancements.recognitionCleanup === false ? record.segments : filterRecognitionLoops(record.segments).segments;
+  if(input.fixed && sourceDuration>0 && sourceDuration<input.duration && !openRanges) {
+    const notice='Duração ajustada de '+input.duration+' s para '+Number(sourceDuration.toFixed(2))+' s. O vídeo original é mais curto.';
+    record.reviewNotice=notice;
+    return {proposals:[{id:offset,start:0,end:sourceDuration,title:meta.title||'Vídeo completo',text:segments.map(s=>s.text).join(' ').slice(0,220),selected:true,adjustment:notice}],used:new Set()};
+  }
   const range = input.contextRange;
   const rank = range ? rankContextClips : LONG_CLIP_DURATIONS.has(input.duration) ? rankLongClips : rankClips;
   const settings = videoEnhancementOptions();
@@ -2299,12 +2335,12 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const media = fullVideo(record);
   const gameplay = input.memoryProfile === 'Gameplay' || (input.memoryProfile !== 'Podcast' &&
     segments.some(s=>/\b(?:gameplay|respawn|ultimate|ruxando|rushando|lobby|headshot|partida|jogabilidade)\b/iu.test(s.text)));
-  const checkMotion = media && gameplay && sourceDuration >= 180 && !range?.long && !LONG_CLIP_DURATIONS.has(input.duration);
-  const ai = {...input.ai, motionFile:checkMotion ? media.file : null, openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
+  const checkMotion = input.signals?.visual!==false && media && gameplay && sourceDuration >= 180 && !range?.long && !LONG_CLIP_DURATIONS.has(input.duration);
+  const ai = {...input.ai, moments:input.signals?.moments, hook:input.signals?.hooks??input.ai.hook, motionFile:checkMotion ? media.file : null, openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
     feedbackExamples:examples,onRankingRetry:retry,onSemantic,onModelUsed,seed,trainedRanker,
     semanticSearch:input.ai.provider === 'ollama' && examples.length > 1 && videoEnhancementOptions().semanticMemory === true};
   const work = [segments,range || input.duration];
-  const heatmap = replayTimeline(meta.heatmap);
+  const heatmap = input.signals?.moments===false?[]:replayTimeline(meta.heatmap);
   let clips;
   if (prefs.twoPassRanking === true && checkpoint === 'ranking' && ai.provider === 'ollama' &&
       ai.model !== DEFAULT_OLLAMA_MODEL && (await getOllamaStatus(DEFAULT_OLLAMA_MODEL)).selectedInstalled) {
@@ -2360,6 +2396,11 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
       bounds.text=clipTranscript(segments,bounds,false).slice(0,220);
       bounds.contextAdjusted=true;
     }
+    if(input.signals?.hooks && !input.enhancements.trimPauses){
+      bounds.teaser=pilot.hook(bounds,timeline.overlap(segments,bounds.start,bounds.end));
+      if(bounds.teaser)bounds.hookNote='Na exportação, a pergunta em +'+(bounds.teaser.start-bounds.start).toFixed(1)+' s abre o vídeo. Prévia em ordem original.';
+    }
+    if(input.signals?.hooks && bounds.contextAdjusted)bounds.adjustment='Início reajustado para preservar a duração e o desfecho.';
     const {title,reason,grounding,evidence} = groundClip(bounds,segments);
     const draftTitle = grounding === 'neutral' ? reviewTitle(bounds,segments) : title;
     return {...bounds,title:draftTitle,reason,grounding,evidence,id:offset+index,selected:true};
@@ -3109,10 +3150,23 @@ async function handleProjects(req,res,action,params) {
   try {
     if (req.method === 'GET' && action === 'list') return json(res,200,projects.list({page:Number(params.get('page'))}));
     if (req.method !== 'POST') return json(res,404,{error:'Opção de projeto desconhecida.'});
-    const capacities = ['save','feedback','export','compare','switch','rate','add-cut','split','manual-cut','duplicate-cut','join-cut'];
+    const capacities = ['pilot-history','covers','save','feedback','export','compare','switch','rate','add-cut','split','manual-cut','duplicate-cut','join-cut'];
     const teachesCaptions = action === 'learn-captions';
     const body = await parseBody(req,teachesCaptions || action === 'caption-draft' || capacities.includes(action) ? 1_600_000 : undefined);
     const previous = job;
+    if(action==='pilot-history'){
+      const file=path.join(DATA,'pilot-history.json');
+      if(Array.isArray(body.items)){
+        if(body.items.length>250 || Buffer.byteLength(JSON.stringify(body.items))>400000)return json(res,400,{error:'Histórico muito grande'});
+        writeAtomicJson(file,body.items);
+      }
+      return json(res,200,{items:fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[]});
+    }
+    if(action==='covers'){
+      const project=projects.read(body.id);
+      if(!project?.proposals?.some(c=>c.id===body.clipId))return json(res,404,{error:'Corte não encontrado.'});
+      return json(res,200,pilot.covers(DATA,body));
+    }
     if (action === 'manual') {
       if (server.isBusy() || queueStarting) return json(res,409,{error:'Aguarde o processamento atual terminar.'});
       const file = selectedVideo;
@@ -3878,7 +3932,7 @@ async function handleQueue(req,res) {
       const entries = body.sources.map(source => {
         if (!source || typeof source.value !== 'string' || source.value.length > 4096) throw new Error('Confira as origens da fila.');
         const {value} = source, opts = body.options;
-        const request = {quality:opts.quality,profileChoice:opts.profileChoice,minSeconds:opts.minSeconds,maxSeconds:opts.maxSeconds,duration:opts.duration,durationMode:opts.durationMode,count:opts.count,format:opts.format,
+        const request = {signals:opts.signals,quality:opts.quality,profileChoice:opts.profileChoice,minSeconds:opts.minSeconds,maxSeconds:opts.maxSeconds,duration:opts.duration,durationMode:opts.durationMode,count:opts.count,format:opts.format,
           downloadResolution:opts.downloadResolution,reviewBeforeExport:true,burnSubtitles:opts.burnSubtitles === true,whisperX:opts.whisperX,standardCaptions:opts.standardCaptions === true,fixedFrame:opts.fixedFrame === true,
           useYoutubeSession:opts.useYoutubeSession === true,youtubeSessionSource:opts.youtubeSessionSource};
         if (source.kind === 'file') {
@@ -3982,7 +4036,7 @@ async function generateProject(body,respond,item) {
       ? { provider:'api', model:settings.apiModel, apiEndpoint:settings.apiEndpoint }
       : { provider:'ollama', model:ollama.selectedModel };
     const trashOriginal = body.trashOriginal ?? (process.env.CORTES_TRASH_ORIGINAL === '1');
-    const input = {quality:body.quality,profileChoice:body.profileChoice,fixed:body.durationMode==='fixed',url:downloadUrl, localVideo, youtubeSessionSource, duration, count, horizontal, contextRange, ai,
+    const input = {signals:body.signals,quality:body.quality,profileChoice:body.profileChoice,fixed:body.durationMode==='fixed',url:downloadUrl, localVideo, youtubeSessionSource, duration, count, horizontal, contextRange, ai,
       downloadResolution:body.downloadResolution ?? enhancementSettings.downloadResolution,enhancements: enhancementSettings, memoryProfile:profileName(enhancementSettings.memoryProfile), reviewBeforeExport: body.reviewBeforeExport !== false, burnSubtitles: body.burnSubtitles === true, trashOriginal: !localVideo && trashOriginal === true };
     if (job && !inactivePhases.includes(job.phase)) return respond(409,{ error:'Já existe um processamento em andamento.' });
     if (job?.downloads || job?.cleaningClips) return respond(409,{error:'Aguarde a conclusão do salvamento ou da limpeza dos cortes.'});
@@ -4226,9 +4280,16 @@ const server = http.createServer(async (req,res) => {
       return json(res,200,{reply});
     } catch(error) { return json(res,502,{error:error.message || 'Não consegui conversar com a IA.'}); }
   }
+  if(req.method==='POST'&&url.pathname==='/api/ollama/transfer'){
+    if(!transferControl)return json(res,409,{error:'Nenhum download em andamento.'});
+    const {pause}=await parseBody(req,100);
+    if(typeof pause!=='boolean'||!transferControl)return json(res,400,{error:'Ação indisponível.'});
+    if(pause) transferControl.pause(); else transferControl.resume();
+    return json(res,200,{paused:transferControl.paused});
+  }
   if (req.method === 'GET' && url.pathname === '/api/ollama/status') {
     const status = await getOllamaStatus();
-    return json(res,200,{ ...status, modelsDir:process.env.OLLAMA_MODELS, recommendedModel: DEFAULT_OLLAMA_MODEL });
+    return json(res,200,{ ...status, paused:!!transferControl?.paused, modelsDir:process.env.OLLAMA_MODELS, recommendedModel: DEFAULT_OLLAMA_MODEL });
   }
   if (req.method === 'POST' && url.pathname === '/api/ollama/model') {
     if (job && !inactivePhases.includes(job.phase)) return json(res,409,{error:'Não dá para trocar o modelo enquanto há um vídeo sendo processado.'});
@@ -4274,8 +4335,9 @@ const server = http.createServer(async (req,res) => {
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/dashboard/live') {
+    // O piloto só mede o processo privado que ele iniciou.
     const ollamaAnalyzing = ['ranking','comparing','adding-cut'].includes(job?.phase) && job.record.input.ai.provider === 'ollama';
-    const reading = monitor.sample({includeOllama:showOllamaUsage && ollamaAnalyzing});
+    const reading = monitor.sample({includeOllama:showOllamaUsage && ollamaAnalyzing && (!process.env.CORTES_PILOT || !!privateOllama?.pid)});
     return json(res,200,{...reading,showOllamaUsage,ollamaAnalyzing});
   }
   if (req.method === 'GET' && url.pathname === '/api/dashboard/projects') {
@@ -4298,7 +4360,7 @@ const server = http.createServer(async (req,res) => {
       job.message = stage.message || 'Preparando a IA local…';
       job.percent = stage.percent || 0;
     }
-    return json(res,200,{ ready: available, job: job && { id:job.record.id, phase:job.phase, canPause:pausablePhases.includes(job.phase), pausedPhase:job.record.pausedPhase, message:job.message, percent:job.percent, source:job.source, draft:job.phase === 'review' ? projectDraft(job.record,job.reviewNotice,job.addedClipId) : null, diagnostics:job.record?.diagnostics, youtubeLoginRequired:job.youtubeLoginRequired === true, result:job.result || null } });
+    return json(res,200,{ ready: available, lowMemory:lowMemory(), job: job && { id:job.record.id, phase:job.phase, canPause:pausablePhases.includes(job.phase), pausedPhase:job.record.pausedPhase, message:job.message, percent:job.percent, source:job.source, draft:job.phase === 'review' ? projectDraft(job.record,job.reviewNotice,job.addedClipId) : null, diagnostics:job.record?.diagnostics, youtubeLoginRequired:job.youtubeLoginRequired === true, result:job.result || null } });
   }
   if (req.method === 'POST' && url.pathname === '/api/generate') {
     let body; try { body = await parseBody(req); } catch (error) { return json(res,400,{error:error.message}); }
@@ -4395,7 +4457,7 @@ server.listen(PORT,'127.0.0.1',()=>{
   console.log(`Cortes Automáticos aberto em ${address}`);
   if (!process.env.CORTES_EMBEDDED && process.platform==='win32') execFile('cmd.exe',['/c','start','',address]);
 });
-server.stopOllama = () => { closingOllama=true; stopPrivateOllama(); };
+server.stopOllama = () => { closingOllama=true; transferControl?.resume(); stopPrivateOllama(); };
 server.once('close',()=>{ server.stopOllama(); monitor.close(); });
 server.on('error',err=>{ console.error('Não foi possível iniciar o app:',err.message); process.exitCode=1; });
 async function publicationFromFrames(project,clip,ollama,controller) {

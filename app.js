@@ -110,6 +110,16 @@ async function checkOllama() {
     const detail = $('#ai-detail');
     const progress = $('#ai-download-progress');
     const pull = status.pull || {};
+    let pauseButton=$('#pause-model050');
+    if(!pauseButton){
+      pauseButton=document.createElement('button');pauseButton.id='pause-model050';pauseButton.type='button';pauseButton.className='secondary';
+      progress.after(pauseButton);
+    }
+    pauseButton.hidden=pull.phase!=='pulling';
+    pauseButton.textContent=status.paused?'Retomar download':'Pausar download';
+    pauseButton.onclick=async()=>{try{await api('/api/ollama/transfer',{pause:!status.paused});await checkOllama()}catch(e){toast(e.message)}};
+    if(status.paused)pull.message='Download pausado';
+
     const setup = status.setup || {};
     const setupActive = ['checking', 'downloading', 'verifying', 'installing', 'starting', 'pulling_model'].includes(setup.phase);
     if (setupActive) {
@@ -146,15 +156,15 @@ async function checkOllama() {
     if (!status.available) {
       badge.textContent = 'Ollama necessário';
       badge.classList.add('missing');
-      detail.innerHTML = 'Instale o Ollama uma vez; depois o modelo local poderá ser baixado aqui. <a href="https://ollama.com/download/windows" target="_blank" rel="noreferrer">Baixar Ollama para Windows ↗</a>';
+      detail.textContent='Escolha uma pasta com o Ollama portátil em Configurações → Pastas e ferramentas. Esta edição não altera a instalação do Windows.';
       action.disabled = false;
-      action.textContent = 'Instalar e baixar IA';
+      action.textContent = 'Verificar novamente';
     } else if (!status.selectedInstalled) {
       badge.textContent = 'Modelo pendente';
       badge.classList.add('missing');
       detail.textContent = `Ollama está ativo. Baixe ${status.selectedModel} para habilitar a análise de cortes; o download é de vários GB e só acontece uma vez.`;
       action.disabled = false;
-      action.textContent = 'Baixar modelo';
+      action.textContent = 'Preparar modelo';
     } else {
       badge.textContent = 'IA local pronta';
       badge.classList.add('ready');
@@ -323,6 +333,7 @@ async function pollJobStatus() {
   try {
     const status = await api('/api/status');
     if (generation === pollGeneration && jobPollActive && status.job) {
+      window.pilotUI?.pressure(status.lowMemory);
       pollFailures=0;
       renderJob(status.job);
     }
@@ -959,11 +970,23 @@ for (const field of document.querySelectorAll('[data-quality],#content-profile,#
   const name='cortesPref_'+(field.dataset.quality||field.id);
   const saved=document.cookie.split('; ').find(v=>v.startsWith(name+'='))?.slice(name.length+1);
   if (saved && (field.options ? [...field.options].some(o=>o.value===saved) : /^\d{1,4}$/.test(saved))) field.value=saved;
-  field.addEventListener('change',()=>{document.cookie=name+'='+encodeURIComponent(field.value)+'; max-age=31536000; path=/; SameSite=Strict';});
+  field.addEventListener('change',()=>{
+    if(['clip-min','clip-max'].includes(field.id)){
+      if(!validPilotBounds())return;
+      for(const id of ['clip-min','clip-max'])document.cookie='cortesPref_'+id+'='+$('#'+id).value+'; max-age=31536000; path=/; SameSite=Strict';
+      return;
+    }
+    document.cookie=name+'='+encodeURIComponent(field.value)+'; max-age=31536000; path=/; SameSite=Strict';});
 }
+function validPilotBounds(){
+  const min=Number($('#clip-min').value),max=Number($('#clip-max').value);
+  return Number.isInteger(min)&&Number.isInteger(max)&&min>=1&&min<=max&&max<=1800;
+}
+if(!validPilotBounds()){$('#clip-min').value='15';$('#clip-max').value='180';}
 function projectOptions() {
+  if($('#clip-duration').value==='variable-custom'&&!validPilotBounds())throw Error('Escolha limites de 1 a 1800 segundos. O mínimo não pode superar o máximo.');
   const quality = Object.fromEntries(Array.from(document.querySelectorAll('[data-quality]'),el=>[el.dataset.quality,el.value]));
-  return {quality,profileChoice:$('#content-profile').value,
+  return {signals:window.pilotUI?.signals(),quality,profileChoice:$('#content-profile').value,
     minSeconds:Number($('#clip-min').value),maxSeconds:Number($('#clip-max').value)};
 }
 function showCutDuration() {
@@ -1319,7 +1342,7 @@ $('#ai-action').addEventListener('click', async () => {
       return;
     }
     if (status.selectedInstalled) { toast('Este modelo já está instalado.'); return; }
-    await api('/api/ollama/pull', { model: modelSelect.value });
+    await api('/api/ollama/auto-setup', { model: modelSelect.value });
     await checkOllama();
   } catch (error) {
     $('#ai-detail').textContent = error.message;
@@ -1609,7 +1632,12 @@ $('#gpu-mode').addEventListener('change', updateGpuLayerVisibility);
 async function loadAiPerformance() {
   try {
     aiPerformance = await window.cortesSecure.getAiPerformance();
-    $('#performance-profile').value = aiPerformance.profile === 'fast' ? 'fast' : 'balanced';
+    $('#performance-profile').value = ['fast','light'].includes(aiPerformance.profile)?aiPerformance.profile:'custom';
+    $('#performance-profile').dispatchEvent(new Event('change'));
+    $('#pilot-workers').value=aiPerformance.concurrency||1;
+    $('#pilot-mem').value=aiPerformance.memoryLimitPercent||92;
+    $('#pilot-encoder').value=aiPerformance.encoder||'auto';
+    $('#pilot-priority').value=aiPerformance.priority||'normal';
     $('#cpu-threads').value = aiPerformance.cpuThreads;
     $('#gpu-mode').value = aiPerformance.gpuMode;
     $('#gpu-layers').value = aiPerformance.gpuLayers || 20;
@@ -1622,7 +1650,7 @@ async function loadAiPerformance() {
 $('#save-ai-performance').addEventListener('click', async () => {
   const button = $('#save-ai-performance'); button.disabled = true;
   try {
-    aiPerformance = await window.cortesSecure.saveAiPerformance({ profile:$('#performance-profile').value, cpuThreads:Number($('#cpu-threads').value), gpuMode:$('#gpu-mode').value, gpuLayers:Number($('#gpu-layers').value), contextTokens:Number($('#context-tokens').value),adaptiveContext:$('#adaptive-context').checked,twoPassRanking:$('#two-pass-ranking').checked });
+    aiPerformance = await window.cortesSecure.saveAiPerformance({concurrency:Number($('#pilot-workers').value),memoryLimitPercent:Number($('#pilot-mem').value),encoder:$('#pilot-encoder').value,priority:$('#pilot-priority').value, profile:$('#performance-profile').value, cpuThreads:Number($('#cpu-threads').value), gpuMode:$('#gpu-mode').value, gpuLayers:Number($('#gpu-layers').value), contextTokens:Number($('#context-tokens').value),adaptiveContext:$('#adaptive-context').checked,twoPassRanking:$('#two-pass-ranking').checked });
     toast('Processamento salvo. A preferência será usada na próxima operação.');
   } catch (error) { toast(error.message || 'Não consegui salvar os limites.'); }
   finally { button.disabled = false; }

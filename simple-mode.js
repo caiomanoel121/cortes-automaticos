@@ -53,7 +53,7 @@
   const layout = group('Layout', 'layout', [['split', 'Câmera em cima'], ['full', 'Tela cheia'], ['webcam', 'Só câmera']]);
   const caption = group('Legenda · uma palavra por vez', 'captionStyle', [['clean', 'Clássica'], ['bold', 'Destaque'], ['pink', 'Rosa'], ['gold', 'Amarela'], ['box', 'Caixa'], ['off','Sem']]);
   const auto = $('#auto-export');
-  auto.checked = true;
+  auto.checked = false;
   const direct=auto.closest('label');direct.className='simple-toggle';direct.querySelector('span').textContent='Abrir direto no Concat após gerar';
   const appearance=make('section',{className:'cut-extras'});
   const amount=make('div',{className:'choice-group pick-amount'});
@@ -81,7 +81,7 @@
 
   window.cortesSimple = {options: () => ({audioFirst: state.audioFirst, simple: {...state, captionStyle:state.captionStyle==='off'?'clean':state.captionStyle, request: ''}})};
   const dashboard = $('.workspace-nav [data-page="dashboard"]');
-  dashboard.style.display = 'none';
+  dashboard.style.display = '';
   const performance = make('button', {type: 'button', className: 'secondary', textContent: 'Ver desempenho'});
   performance.onclick = () => window.cortesLayout.showPage('dashboard', {focus: true});
   panel.append(performance);

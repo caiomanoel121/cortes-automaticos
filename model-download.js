@@ -66,3 +66,26 @@ async function download({request,connect,installed,progress,wait=delay,closing=(
   }
 }
 module.exports={download};
+// Restart the Ollama pull after a pause so its own partial blob cache can resume.
+function transfer(){
+  let gate,release,request;
+  return {
+    get paused(){return !!gate},
+    pause(){
+      if(gate)return;
+      gate=new Promise(resolve=>{release=resolve});
+      request?.abort();
+    },
+    resume(){if(gate){gate=null;release();}},
+    async run(start){
+      for(;;){
+        if(gate)await gate;
+        const ctl=request=new AbortController();
+        try{return await start(ctl.signal)}
+        catch(error){if(!ctl.signal.aborted)throw error}
+        finally{request=null;}
+      }
+    }
+  };
+}
+module.exports.transfer=transfer;

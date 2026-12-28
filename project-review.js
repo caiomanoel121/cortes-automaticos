@@ -250,6 +250,7 @@ function showDraftReview(project) {
   const previousId = sameProject ? draftProject.clips[draftIndex]?.id : null;
   const hadComparison = sameProject && draftProject.comparison;
   draftProject = project;
+  window.pilotUI?.review(project);
   draftWhisperX.checked = Boolean(project.whisperX);
   draftWhisperX.disabled = !project.whisperAlignment;
   $('#draft-whisperx-status').textContent = project.whisperAlignment ? 'Aplica aos cortes sem legenda já revisada.' :
@@ -258,7 +259,7 @@ function showDraftReview(project) {
   $('#draft-add-cut').disabled = !project.canGenerateMore;
   if (!pendingSubtitleLearningPreference) draftCaptionAutoLearn.checked = project.learnFromSubtitleExports === true;
   if (!sameProject) {
-    draftReview.dataset.mode = 'quick';
+    draftReview.dataset.mode = document.body.classList.contains('pro050')?'edit':'quick';
     draftCaptionPanel.open = false;
     draftPreviewMode.value = 'clip';
     $('#draft-play').textContent = 'Assistir trecho';
@@ -404,7 +405,7 @@ function loadDraftClip() {
     alerts.id='draft-quality-alerts';
     $('#draft-preview-title').after(alerts);
   }
-  alerts.textContent=[...Object.values(clip.warnings||{}),...(clip.frameUnchecked?['Enquadramento não verificado']:[])].join(' · ');
+  alerts.textContent=[...[clip.adjustment,clip.estimate,clip.hookNote].filter(Boolean),...Object.values(clip.warnings||{}),...(clip.frameUnchecked?['Enquadramento não verificado']:[])].join(' · ');
   alerts.hidden=!alerts.textContent;
   rename.value = clip.title || '';
   rename.disabled = Boolean(clip.exported);
@@ -926,7 +927,7 @@ async function submitDraft(action,variant) {
 }
 $('#draft-save').onclick = () => submitDraft('save');
 $('#draft-learn').onclick = () => submitDraft('feedback');
-$('#draft-export').onclick = prepareConcat;
+$('#draft-export').onclick = () => document.body.classList.contains('pro050') ? submitDraft('export') : prepareConcat();
 $('#draft-add-cut').onclick = () => submitDraft('add-cut');
 $('#draft-split').onclick = () => submitDraft('split');
 $('#draft-duplicate').onclick = () => submitDraft('duplicate-cut');

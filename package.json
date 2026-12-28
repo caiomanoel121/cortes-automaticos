@@ -1,6 +1,6 @@
 {
-  "name": "cortes-automaticos",
-  "version": "0.4.21",
+  "name": "cortes-automaticos-testes",
+  "version": "0.5.0",
   "private": true,
   "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
   "main": "electron-main.js",
@@ -11,15 +11,15 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
     "electron-builder": "latest"
   },
   "build": {
-    "appId": "br.cortesautomaticos.app",
-    "productName": "Cortes Automaticos",
+    "appId": "br.cortesautomaticos.testes050",
+    "productName": "Cortes Automaticos Testes 0.5",
     "directories": {
       "output": "release"
     },
@@ -75,7 +75,15 @@
       "simple-mode.js",
       "simple-mode.css",
       "audio-hooks.js",
-      "pix-qrcode.png"
+      "pix-qrcode.png",
+      "maintenance.js",
+      "maintenance-ui.js",
+      "scheduler.js",
+      "pilot.js",
+      "pilot-ui.js",
+      "pilot.css",
+      "studio-cover.js",
+      "model-reuse.js"
     ],
     "publish": {
       "provider": "github",
@@ -92,7 +100,18 @@
         "from": "tools",
         "to": "tools",
         "filter": [
-          "*.py"
+          "*.py",
+          "ffmpeg.exe",
+          "ffprobe.exe",
+          "ffplay.exe",
+          "yt-dlp.exe",
+          "node.exe",
+          "*.dll",
+          "whisper/Release/*.dll",
+          "whisper/Release/whisper-cli.exe",
+          "whisper/Release/parakeet-cli.exe",
+          "whisper-vulkan/1.9.5/*.dll",
+          "whisper-vulkan/1.9.5/whisper-cli.exe"
         ]
       },
       {
@@ -108,7 +127,7 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "CortesAutomaticos-Setup-${version}.${ext}"
+      "artifactName": "CortesAutomaticos-Testes-${version}.${ext}"
     },
     "nsis": {
       "include": "build/installer.nsh",
@@ -117,7 +136,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "runAfterFinish": true
+      "runAfterFinish": false
     }
   },
   "dependencies": {

@@ -9,7 +9,7 @@
     videoIn:[0,0,5], videoOut:[0,0,5], audioIn:[0,0,5], audioOut:[0,0,5]
   };
   const switches = ['flipX','flipY','mute','denoise','voice','normalizeAudio','stabilize'];
-  const choices = {look:['original','mono','warm','cool','vivid'],resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
+  const choices = {transition:['fade','wipeX','wipeY'],audioCurve:['tri','qsin','qua'],look:['original','mono','warm','cool','vivid'],resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
   const chromaColors = {green:'#00ff00',blue:'#0000ff'};
   const titleStyles = {
     plain:{label:'Texto simples',animation:'none',color:'#ffffff',box:'',size:5,x:50,y:50},
@@ -70,6 +70,26 @@
   }
 
   function fadeLength(value,duration) { return Math.min(value,duration/2); }
+  function audioGain(progress,curve) {
+    const p = Math.max(0,Math.min(1,progress));
+    return curve === 'qsin' ? Math.sin(p*Math.PI/2) : curve === 'qua' ? p*p : p;
+  }
+
+  // Pack overlapping intervals without changing the compositing order.
+  function timelineRows(layers,clip) {
+    const ends = [], rows = [];
+    const intervals = layers.map(({start,end},index) => ({
+      index,start:Math.max(start,clip.start),end:Math.min(end,clip.end)
+    })).filter(item => item.end > item.start).sort((a,b) => a.start-b.start);
+    for (const {index,start,end} of intervals) {
+      const free = ends.findIndex(until => until <= start);
+      const row = free < 0 ? ends.length : free;
+      rows[index] = row;
+      ends[row] = end;
+    }
+    return {rows,count:Math.max(1,ends.length)};
+  }
+
   function titleLines(layer,horizontal) {
     const ratio = horizontal ? 16/9 : 1;
     const limit = Math.max(4,Math.floor(ratio*85/(layer.size*.66)));
@@ -102,5 +122,5 @@
     return style.animation === 'none' ? 0 : Math.min(duration/3,style.animation === 'pop' ? .28 : .42);
   }
 
-  return {normalize,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
+  return {normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
 });

@@ -9,7 +9,7 @@ const {version,build} = require('../package.json');
 
 const output = path.resolve(process.argv[2] || 'release');
 const resources = path.join(output,'win-unpacked','resources');
-const name = 'CortesAutomaticos-Setup-'+version+'.exe';
+const name = build.win.artifactName.replace('${version}',version).replace('${ext}','exe');
 const setup = path.join(output,name);
 const stat = fs.statSync(setup);
 const feed = load(fs.readFileSync(path.join(resources,'app-update.yml'),'utf8'));

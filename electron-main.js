@@ -8,6 +8,8 @@ const {profileName} = require('./review-preferences');
 const {writeAtomicJson} = require('./project-store');
 const { createYoutubeBrowserSession } = require('./youtube-browser');
 
+app.setPath('userData',path.join(app.getPath('appData'),'Cortes-Testes-050'));
+app.setPath('sessionData',app.getPath('userData'));
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 let mainWindow;
@@ -263,13 +265,16 @@ async function setupAdvanced(options) {
   return { installed: true, pythonPath: basePython, installDir: root };
 }
 
+function pilotRoot(){
+  return app.isPackaged ? path.join(path.dirname(path.dirname(process.execPath)),'Cortes Testes 050 - Dados') : app.getPath('userData');
+}
 function defaultStorageSettings() {
   return {
-    ...ollamaStorage.defaults(app.getPath('home'),process.env.LOCALAPPDATA || path.join(app.getPath('home'),'AppData','Local'),
-      app.isPackaged ? path.dirname(process.execPath) : null),
-    videosDir: path.join(app.getPath('videos'), 'Cortes Automáticos'),
+    ollamaInstallDir:path.join(pilotRoot(),'Ollama'),
+    aiModelsDir:path.join(pilotRoot(),'modelos'),
+    videosDir:path.join(app.getPath('videos'),'Cortes Testes 050'),
     trashOriginal: false,
-    aiPerformance: { profile: 'balanced', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
+    aiPerformance: { profile: 'light', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
     videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: false, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
   };
 }
@@ -284,8 +289,7 @@ function readStorageSettings() {
   if (!ollamaStorage.validFolder(saved.videoEnhancements?.advancedAiDir) && saved.videoEnhancements) {
     delete saved.videoEnhancements.advancedAiDir;
   }
-  ollamaStorage.reconcile(saved,app.getPath('home'),process.env.LOCALAPPDATA || path.join(app.getPath('home'),'AppData','Local'),
-    app.isPackaged ? path.dirname(process.execPath) : null);
+
   storageSettings = { ...defaults, ...saved, trashOriginal:saved.trashOriginal === true, aiPerformance: { ...defaults.aiPerformance, ...(saved.aiPerformance || {}) }, videoEnhancements: { ...defaults.videoEnhancements, ...(saved.videoEnhancements || {}) } };
   storageSettings.videoEnhancements.transcriptionModel = 'large-v3';
   storageSettings.videoEnhancements.preciseCaptions = false;
@@ -452,16 +456,12 @@ ipcMain.handle('storage:save', async (event, value) => {
     if (!ollamaStorage.validFolder(candidate) || candidate.length > 500) throw new Error('Escolha uma pasta válida para cada local.');
     next[key] = path.resolve(candidate);
   }
+  require('./model-reuse').check(next);
   next.modelsFollowInstall = value.modelsFollowInstall === true;
   localServer.setStoragePaths(next,()=>writeAtomicJson(storageSettingsFile,next));
   storageSettings = next;
   const ollamaRestartRequired = next.aiModelsDir !== before.aiModelsDir;
-  let modelsRegistered = true;
-  if (process.platform === 'win32') {
-    try { await runFile('reg.exe',['add','HKCU\\Environment','/v','OLLAMA_MODELS','/t','REG_SZ','/d',next.aiModelsDir,'/f']); }
-    catch { modelsRegistered = false; }
-  }
-  return {...next,ollamaRestartRequired,modelsRegistered,videosDirChanged:next.videosDir !== before.videosDir};
+  return {...next,ollamaRestartRequired,modelsRegistered:true,videosDirChanged:next.videosDir !== before.videosDir};
 });
 ipcMain.handle('ai-performance:get', () => readStorageSettings().aiPerformance);
 ipcMain.handle('video-enhancements:get', () => readStorageSettings().videoEnhancements);
@@ -517,6 +517,7 @@ ipcMain.handle('video-enhancements:save', (_event, value) => {
   const pythonPath=String(value?.pythonPath||'').trim();
   const advancedAiDir=String(value?.advancedAiDir||path.join(app.getPath('userData'),'advanced-ai')).trim();
   if(pythonPath&&(!path.isAbsolute(pythonPath)||pythonPath.length>500))throw new Error('O caminho do Python deve ser absoluto.');
+  if(process.env.CORTES_PILOT)require('./model-reuse').check({aiModelsDir:advancedAiDir,ollamaInstallDir:advancedAiDir,videosDir:advancedAiDir});
   if(!path.isAbsolute(advancedAiDir)||advancedAiDir.length>500)throw new Error('Escolha uma pasta válida para Python e dependências.');
   const vulkanDir = String(value?.vulkanDir || '').trim();
   if (vulkanDir && (!path.isAbsolute(vulkanDir) || vulkanDir.length > 500)) throw new Error('Escolha uma pasta válida para o Whisper Vulkan.');
@@ -535,7 +536,7 @@ ipcMain.handle('video-enhancements:save', (_event, value) => {
 });
 ipcMain.handle('ai-performance:save', (_event, value) => {
   if (localServer?.isBusy?.()) throw new Error('Espere o processamento atual terminar antes de alterar o uso de hardware.');
-  const profile = value?.profile === 'fast' ? 'fast' : 'balanced';
+  const profile = ['fast','custom'].includes(value?.profile)?value.profile:'light';
   const cpuThreads = Number(value?.cpuThreads);
   const contextTokens = Number(value?.contextTokens);
   const gpuMode = ['auto', 'cpu', 'manual'].includes(value?.gpuMode) ? value.gpuMode : '';
@@ -544,7 +545,12 @@ ipcMain.handle('ai-performance:save', (_event, value) => {
   if (!gpuMode) throw new Error('Escolha o modo de uso da GPU.');
   if (gpuMode === 'manual' && (!Number.isInteger(gpuLayers) || gpuLayers < 1 || gpuLayers > 256)) throw new Error('Camadas de GPU: escolha um número entre 1 e 256.');
   if (![2048, 4096, 8192, 16384, 32768].includes(contextTokens)) throw new Error('Escolha um contexto de memória válido.');
-  const aiPerformance = {profile,cpuThreads,gpuMode,gpuLayers:gpuMode === 'manual' ? gpuLayers : 0,contextTokens,adaptiveContext:value?.adaptiveContext !== false,twoPassRanking:value?.twoPassRanking === true};
+  const encoder=['amf','nvenc','qsv','cpu'].includes(value?.encoder)?value.encoder:'auto';
+  const priority=value?.priority==='low'?'low':'normal';
+  const concurrency=Number(value?.concurrency??1),memoryLimitPercent=Number(value?.memoryLimitPercent??92);
+  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>4)throw Error('Escolha entre 1 e 4 operações.');
+  if(!Number.isInteger(memoryLimitPercent)||memoryLimitPercent<50||memoryLimitPercent>95)throw Error('Escolha um limite de 50 a 95% de RAM.');
+  const aiPerformance = {profile,concurrency,memoryLimitPercent,encoder,priority,cpuThreads,gpuMode,gpuLayers:gpuMode === 'manual' ? gpuLayers : 0,contextTokens,adaptiveContext:value?.adaptiveContext !== false,twoPassRanking:value?.twoPassRanking === true};
   const next = {...readStorageSettings(),aiPerformance};
   writeAtomicJson(storageSettingsFile,next);
   storageSettings = next;
@@ -574,7 +580,7 @@ function createWindow(port) {
     minWidth: 780,
     minHeight: 640,
     backgroundColor: '#f5f7f5',
-    title: 'Cortes Automáticos',
+    title: 'Cortes Automáticos · Testes 0.5.0',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -590,6 +596,7 @@ function createWindow(port) {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(`http://127.0.0.1:${port}/`)) event.preventDefault();
   });
+  mainWindow.on('page-title-updated',event=>event.preventDefault());
   mainWindow.loadURL(`http://127.0.0.1:${port}`);
   startupWindow?.destroy();
   startupWindow = null;
@@ -633,7 +640,7 @@ async function appToolsDirectory() {
   if (!app.isPackaged) return path.join(__dirname,'tools');
   const supplied = path.join(process.resourcesPath,'tools');
   if (fs.existsSync(path.join(supplied,'ffmpeg.exe'))) return supplied;
-  const directory = path.join(app.getPath('userData'),'componentes');
+  const directory = path.join(pilotRoot(),'componentes');
   const ready =
     ['ffmpeg.exe','ffprobe.exe','ffplay.exe','yt-dlp.exe','node.exe'].every(file => fs.existsSync(path.join(directory,file))) &&
     ['whisper/whisper-cli.exe','whisper/Release/whisper-cli.exe'].some(file => fs.existsSync(path.join(directory,file)));
@@ -774,7 +781,10 @@ app.whenReady().then(async () => {
   activateEnvironment(advancedAiDir);
   activateTalkNet(advancedAiDir);
   process.env.CORTES_APP_DATA = dataRoot;
-  startAppUpdates();
+  // Edição local isolada. Nenhum acesso ao canal de atualização público.
+  process.env.CORTES_PILOT='1';
+  require('./model-reuse').discover(app.getPath('appData'),app.getPath('home'),paths);
+  require('./model-reuse').check(paths);
   const toolsDirectory = await appToolsDirectory();
   if (!toolsDirectory) return;
   process.env.CORTES_TOOLS_DIR = toolsDirectory;
@@ -784,7 +794,10 @@ app.whenReady().then(async () => {
   youtubeBrowser = createYoutubeBrowserSession(app.getPath('userData'));
   localServer.readYoutubeBrowserSession = youtubeBrowser.read;
   localServer.trashItem = file => shell.trashItem(file);
-  localServer.once('listening', () => createWindow(localServer.address().port));
+  localServer.once('listening', () => {
+    createWindow(localServer.address().port);
+    require('./maintenance').register({ipcMain,app,mainWindow,toolsDirectory,paths:readStorageSettings,dataRoot});
+  });
   localServer.once('error', async error => {
     await dialog.showMessageBox({ type: 'error', title: 'Cortes Automáticos', message: `Não consegui iniciar o app local.\n${error.message}` });
     app.quit();

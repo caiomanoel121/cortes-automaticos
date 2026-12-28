@@ -24,6 +24,15 @@ async function prepareModel(dir, modelId, signal, update) {
   const model = models.get(modelId);
   if (!model?.file) throw new Error('Escolha um modelo local de transcrição disponível.');
   const file = path.join(dir, model.file);
+  if(process.env.CORTES_LEGACY_CAPTIONS && !fs.existsSync(file)){
+    const original=path.join(process.env.CORTES_LEGACY_CAPTIONS,model.file);
+    if(fs.existsSync(original)){
+      const hash=crypto.createHash('sha256');
+      update('Conferindo o modelo existente…');
+      for await(const chunk of fs.createReadStream(original,{signal}))hash.update(chunk);
+      if(hash.digest('hex')===model.hash)return original;
+    }
+  }
   await fs.promises.mkdir(dir, { recursive: true });
   const existing = await fs.promises.stat(file).catch(error => {
     if (error.code !== 'ENOENT') throw error;

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/clip-editor.css">
   <link rel="stylesheet" href="/app-polish.css">
   <link rel="stylesheet" href="/simple-mode.css">
-</head>
+<link rel="stylesheet" href="/pilot.css"></head>
 <body id="app-shell">
   <a class="skip-to-content" href="#workspace">Ir para o conteúdo</a>
   <aside class="workspace-nav">
@@ -720,9 +720,11 @@
               <summary>Processamento e aceleração</summary>
               <div class="ai-performance-grid">
                 <label>Perfil de processamento
-                  <select id="performance-profile"><option value="balanced">Equilibrado</option><option value="fast">Acelerado · CPU e GPU disponíveis</option></select>
+                  <select id="performance-profile"><option value="light">Leve</option><option value="fast">Desempenho</option><option value="custom">Personalizado</option></select></label><label>Codificação · personalizado<select id="pilot-encoder"><option value="auto">GPU automática com reserva em CPU</option><option value="amf">AMD AMF</option><option value="nvenc">NVIDIA NVENC</option><option value="qsv">Intel Quick Sync</option><option value="cpu">CPU H.264</option></select></label><label>Prioridade das ferramentas<select id="pilot-priority"><option value="normal">Normal</option><option value="low">Baixa</option></select>
                 </label>
-                <label>Threads da CPU<input id="cpu-threads" type="number" min="0" max="128" value="0"></label>
+                <label>Operações simultâneas · personalizado<input id="pilot-workers" type="number" min="1" max="4" value="1"></label>
+                  <label>Reduzir carga com RAM ocupada (%)<input id="pilot-mem" type="number" min="50" max="95" value="92"></label>
+                  <label>Threads da CPU<input id="cpu-threads" type="number" min="0" max="128" value="0"></label>
                 <label>GPU da análise no Ollama<select id="gpu-mode"><option value="auto">Automático</option><option value="cpu">Somente CPU</option><option value="manual">Definir camadas</option></select></label>
                 <label id="gpu-layers-row" class="hidden">Camadas na GPU<input id="gpu-layers" type="number" min="1" max="256" value="20"></label>
                 <label>Contexto de memória<select id="context-tokens"><option value="2048">2.048 · menor memória</option><option value="4096">4.096</option><option value="8192" selected>8.192 · recomendado</option><option value="16384">16.384</option><option value="32768">32.768 · maior memória</option></select></label>
@@ -819,5 +821,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-</body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script></body>
 </html>

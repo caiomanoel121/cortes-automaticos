@@ -10,6 +10,14 @@ function runTool(toolsDirectory,exe,args,onLine,envOverrides = null,videoJob = n
       envOverrides = { ...envOverrides, [pathKey]: toolsDirectory + path.delimiter + (process.env[pathKey] || '') };
     }
     const child = spawn(exe, args, { windowsHide: true, shell: false, cwd, ...(envOverrides ? { env: { ...process.env, ...envOverrides } } : {}) });
+    if(child.pid){
+      try{
+        const pref=JSON.parse(process.env.CORTES_AI_PERFORMANCE||'{}');
+        if(pref.profile==='light'||pref.profile==='custom'&&pref.priority==='low'){
+          const os=require('node:os');os.setPriority(child.pid,os.constants.priority.PRIORITY_BELOW_NORMAL);
+        }
+      }catch{}
+    }
     if (videoJob) videoJob.child = child;
     const recentErrors = [];
     let explicitError;
@@ -71,11 +79,13 @@ const hardwareEncoders = [
 ];
 
 function createVideoEncoder() {
-  let preferred;
-  return async (run,before,after,{fast,threads,signal,onEncoder,limitCpu = false,encode}) => {
+  let preferred,lastEncoder;
+  return async (run,before,after,{fast,encoder:choice="auto",threads,signal,onEncoder,limitCpu = false,encode}) => {
+    if(lastEncoder!==choice){preferred=undefined;lastEncoder=choice;}
     const render = encode || (args => run([...before,...args,...after]));
     if (fast && preferred === undefined) {
       for (const encoder of hardwareEncoders) {
+        if(choice!=='auto'&&!encoder[1].includes('h264_'+choice))continue;
         signal.throwIfAborted();
         try {
           await run(['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=30',

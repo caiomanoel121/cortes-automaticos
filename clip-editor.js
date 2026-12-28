@@ -38,6 +38,20 @@
   const ruler = $('#clip-ruler-labels');
   const lanes = Object.fromEntries([...document.querySelectorAll('[data-lane]')].map(lane => [lane.dataset.lane,lane]));
   const fxForms = ['#clip-effects-form','#clip-audio-form','#clip-overlay-form'].map(id => $(id));
+  function addChoice(anchor,key,label,options) {
+    const field = document.createElement('label');
+    const select = document.createElement('select');
+    select.dataset.effect = key;
+    for (const [value,text] of Object.entries(options)) select.add(new Option(text,value));
+    field.append(label,select);
+    anchor.after(field);
+  }
+  addChoice($('[data-effect="fadeColor"]').closest('label'),'transition','Transição de entrada e saída',{
+    fade:'Dissolver',wipeX:'Varredura horizontal',wipeY:'Varredura vertical'
+  });
+  addChoice($('[data-effect="audioIn"]').closest('.editor-fx-grid'),'audioCurve','Curva de entrada e saída',{
+    tri:'Linear',qsin:'Senoidal',qua:'Quadrática'
+  });
   const fxInputs = [...document.querySelectorAll('[data-effect]')];
   const overlayInputs = [...document.querySelectorAll('[data-overlay]')];
   const overlayList = $('#clip-overlay-list');
@@ -239,8 +253,10 @@
       const visibility = Math.max(0,Math.min(1,fadeIn ? elapsed/fadeIn : 1,fadeOut ? (duration-elapsed)/fadeOut : 1));
       if (visibility < 1) {
         const rgb = fx.fadeColor === 'white' ? '255,255,255' : '0,0,0';
-        ctx.fillStyle = 'rgba('+rgb+','+(1-visibility)+')';
-        ctx.fillRect(0,0,width,height);
+        const left = fx.transition === 'wipeX' ? width*visibility : 0;
+        const top = fx.transition === 'wipeY' ? height*visibility : 0;
+        ctx.fillStyle = 'rgba('+rgb+','+(left || top ? 1 : 1-visibility)+')';
+        ctx.fillRect(left,top,width-left,height-top);
       }
       paintOverlays(ctx,width,height,current.id,fx.overlays,time,() => {
         if (target === canvas) draw();
@@ -421,10 +437,12 @@
     }
     const bounds = start + ':' + end + ':' + clip.id;
     const layers = clip.effects?.overlays || [];
-    const signature = bounds+JSON.stringify(layers.map(({kind,text,start,end}) => [kind,text,start,end]));
+    const signature = bounds+':'+clip.start+':'+clip.end+JSON.stringify(layers.map(({kind,text,start,end}) => [kind,text,start,end]));
     if (signature !== overlaySignature && !timelineDrag) {
       overlaySignature = signature;
       lanes.overlay.replaceChildren();
+      const {rows,count} = effects.timelineRows(layers,clip);
+      lanes.overlay.parentElement.style.height = 25*Math.min(count,4)+'px';
       for (const [index,layer] of layers.entries()) {
         const left = Math.max(start,clip.start,layer.start), right = Math.min(end,clip.end,layer.end);
         if (right <= left) continue;
@@ -432,8 +450,10 @@
         block.type = 'button';
         block.className = 'clip-layer-timing';
         block.dataset.overlayIndex = index;
+        block.style.top = (rows[index]*25+2)+'px';
+        block.setAttribute('aria-label',(layer.text || overlayName(layer))+' de '+left.toFixed(2)+' a '+right.toFixed(2)+' segundos');
         block.textContent = layer.text || overlayName(layer);
-        block.title = 'Arraste para mover. Arraste as pontas para ajustar a duração.';
+        block.title = 'Arraste para mover. Arraste as pontas para ajustar a duração. Use as setas para mover, Ctrl + seta para o início e Alt + seta para o fim.';
         block.style.left = (left-start)/span*100 + '%';
         block.style.width = (right-left)/span*100 + '%';
         for (const edge of ['start','end']) {
@@ -534,6 +554,7 @@
     const span = drag.end-drag.start;
     const from = Math.max(drag.start,clip.start,position.start);
     const to = Math.min(drag.end,clip.end,position.end);
+    drag.block.title = from.toFixed(2)+' s – '+to.toFixed(2)+' s';
     drag.block.style.left = (from-drag.start)/span*100+'%';
     drag.block.style.width = (to-from)/span*100+'%';
   });
@@ -720,7 +741,7 @@
       previewAudioKey = key;
       const duration = (clip.end-clip.start)/speed, elapsed = (time-clip.start)/speed;
       const from = effects.fadeLength(fx?.audioIn || 0,duration), to = effects.fadeLength(fx?.audioOut || 0,duration);
-      const gain = Math.max(0,Math.min(1,from ? elapsed/from : 1,to ? (duration-elapsed)/to : 1));
+      const gain = effects.audioGain(Math.min(from ? elapsed/from : 1,to ? (duration-elapsed)/to : 1),fx?.audioCurve);
       const volume = fx?.mute ? 0 : Math.min(1,(fx?.volume ?? 100)/100)*gain;
       if (Math.abs(draftVideo.volume-volume) > .005) draftVideo.volume = volume;
     }
@@ -816,7 +837,7 @@
     const change = () => {
       if (!canEditEffects() || (input.type === 'number' && !input.checkValidity())) return;
       const value = input.type === 'checkbox' ? input.checked :
-        ['look','resolution','fps','fadeColor'].includes(key) ? input.value : Number(input.value);
+        ['look','resolution','fps','fadeColor','transition','audioCurve'].includes(key) ? input.value : Number(input.value);
       clip.effects = effects.normalize({...clip.effects,[key]:value},clip);
       const output = input.closest('label').querySelector('output');
       if (output) output.textContent = clip.effects[key];

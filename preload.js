@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cortesSecure', {
+  maintenance:(action,options)=>ipcRenderer.invoke('app:maintenance',action,options),
   openClipUpload: (platform, projectId, name) => ipcRenderer.invoke('clips:open-upload', platform, projectId, name),
   sessionToken: () => ipcRenderer.invoke('app:session-token'),
   openConcat: project => ipcRenderer.invoke('concat:open',project),
