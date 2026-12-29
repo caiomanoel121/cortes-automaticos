@@ -800,8 +800,10 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
   const requestBody = isApi
     ? { model: ai.model, stream: false, response_format: { type: 'json_object' }, messages, temperature: 0.15, max_tokens: maxTokens }
     : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: 0.15, num_predict: localMaxTokens } };
+  let contextLimit;
   if (!isApi) {
-    requestBody.options.num_ctx = rankingContext(messages,localMaxTokens,ai.plannedContext||requestBody.options.num_ctx,
+    contextLimit = rankingContext(messages,localMaxTokens,ai.plannedContext || requestBody.options.num_ctx,false);
+    requestBody.options.num_ctx = rankingContext(messages,localMaxTokens,contextLimit,
       processingPreferences().adaptiveContext !== false && !ai.forceRankingContext);
     if (ai.diagnostics) ai.diagnostics.rankingContext = Math.max(ai.diagnostics.rankingContext || 0,requestBody.options.num_ctx);
     if (!ai.rankingWithoutFormat) requestBody.format = messages[0]?.content.includes('"start_id":inteiro') ? {
@@ -819,7 +821,7 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
   if (!response.ok) {
     let detail = await rankingErrorDetail(response);
     const memoryError = /out of memory|not enough (?:available )?(?:system )?memory|requires more (?:system )?memory|failed to allocate|cannot allocate memory/i.test(detail);
-    if (!isApi && response.status === 500 && !memoryError) {
+    if (requestBody.format && response.status === 500 && !memoryError) {
       // Keep the same input and settings. The parser still validates the model's JSON.
       delete requestBody.format;
       ai.onRankingRetry?.();
@@ -842,7 +844,7 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
       if (Number.isFinite(payload?.[field]) && payload[field] > 0) ai.diagnostics[key] = (ai.diagnostics[key] || 0) + payload[field];
     }
   }
-  if (!isApi && requestBody.options.num_ctx < ollamaPerformanceOptions().num_ctx &&
+  if (!isApi && !ai.forceRankingContext && requestBody.options.num_ctx < contextLimit &&
       (payload?.prompt_eval_count >= requestBody.options.num_ctx-256 || payload?.done_reason === 'length')) {
     ai.onRankingRetry?.();
     return requestClipRanking({...ai,forceRankingContext:true},messages,signal,maxTokens,localMaxTokens);
@@ -971,17 +973,20 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
     for (let start = range.start; start < range.end; start += chunkSeconds - overlap) {
       const stop = Math.min(range.end, start + chunkSeconds);
       const inside = timeline.overlap(segments,start,stop);
-      if (inside.length && (!ai.openRanges || stop-start >= 15)) chunks.push({start,end:stop,inside});
+      if (inside.length && stop-start >= 15) chunks.push({start,end:stop,inside});
+      // The next overlapping window would repeat the tail already covered.
+      if (stop >= range.end) break;
     }
   }
   const candidates = [];
   let invalid = false;
-  const scores = ai.semanticSearch ? await prepareSemanticScores(ai,chunks.map(chunk =>
+  const scores = ai.semanticSearch && chunks.length ? await prepareSemanticScores(ai,chunks.map(chunk =>
     chunk.inside.map(segment => segment.text).join(' ')),signal) : null;
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
     const byId = ai.provider==='ollama' && Boolean(ai.plannedContext);
-    const transcript = chunk.inside.map((s,id) => `${byId?'#'+id+' ':''}${s.start.toFixed(2)}–${s.end.toFixed(2)}: ${s.text}`).join('\n');
+    const seconds = value => byId ? Number(value.toFixed(2)) : value.toFixed(2);
+    const transcript = chunk.inside.map((s,id) => `${byId?'#'+id+' ':''}${seconds(s.start)}–${seconds(s.end)}: ${s.text}`).join('\n');
     const system = `Você é um editor de vídeos curtos. Analise uma transcrição em português com tempos absolutos em segundos e selecione momentos que funcionem como cortes independentes. Prefira reações fortes, humor, surpresa, conflito, revelação, opinião marcante ou uma história que tenha payoff. Para title, escolha uma frase completa e literal dita dentro do trecho, incluindo negações. Evite conversa genérica, cumprimentos, anúncios, repetição e trechos sem conclusão. Comece com o gancho ou a frase imediatamente anterior que dá contexto. Termine depois da reação ou desfecho. Descarte cenas de passagem e falas genéricas. ${editorialEvidence} Na justificativa, diga qual acontecimento concreto tem valor e como ele termina. Se faltar um momento completo, sugira menos cortes. Os tempos precisam cair perto de falas completas. Retorne JSON válido no formato {"clips":[{"start":numero,"end":numero,"title":"título curto","reason":"por que funciona como corte","score":0}]} com no máximo ${limitPerBlock} sugestões. Justifique com até 14 palavras. score é um número de 0 a 100. Duração desejada: ${duration} segundos; cada corte deve ter entre 15 e ${duration} segundos. Os limites desta parte do vídeo são ${chunk.start.toFixed(2)} e ${chunk.end.toFixed(2)} segundos. Não invente falas nem tempos fora desse intervalo. ${automatic ? maxCutGuidance : ''}`;
     const hints = ai.audioPeaks ? audioHint(ai.audioPeaks,chunk.start,chunk.end) : automatic ? replayHint(heatmap,chunk.start,chunk.end) : '';
     const messages = [{role:'system',content:system},{role:'user',content:'Transcrição:\n'+transcript+hints}];
@@ -1054,7 +1059,7 @@ async function selectRankedClips(candidates, count, heatmap, overlapTolerance, a
   candidates.sort((a,b) => (b.learnedScore ?? b.score)-(a.learnedScore ?? a.score));
   const shortlist = candidates.slice(0,automatic ? 80 : Math.max(24,count*4));
   const allowedOverlap = automatic || ai.openRanges ? 0 : overlapTolerance;
-  const related = ai.diverse && shortlist.length > 1 ?
+  const related = ai.diverse && (automatic || count > 1) && shortlist.length > 1 ?
     await relatedClips(OLLAMA_URL,shortlist,ai.provider === 'ollama',signal,method => { ai.diagnostics.diversity = method; }) : null;
   const picked = [];
   const used = new Set();
@@ -1242,7 +1247,7 @@ async function rankContextClips(segments, range, count, ai, onProgress, heatmap,
     'Use first e last como números das linhas fornecidas, incluindo as duas linhas. As durações são a diferença entre o início da primeira e o fim da última.',
     'Retorne somente JSON no formato {"clips":[{"first":1,"last":5,"title":"título","reason":"por que o trecho se sustenta sozinho","score":90}]}. Se nenhuma faixa servir, retorne {"clips":[]}.',
   ].join(' ');
-  const scores = ai.semanticSearch ? await prepareSemanticScores(ai,windows.map(window => window.text),signal) : null;
+  const scores = ai.semanticSearch && windows.length ? await prepareSemanticScores(ai,windows.map(window => window.text),signal) : null;
   for (let i = 0; i < windows.length; i++) {
     signal.throwIfAborted();
     const window = windows[i];
