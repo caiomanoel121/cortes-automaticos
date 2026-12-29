@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+#[path = "../whisper.rs"]
+mod whisper;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -419,6 +421,9 @@ fn main() -> Result<()> {
         let result = levels(io::stdin().lock())?;
         serde_json::to_writer(io::stdout(), &result)?;
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--transcribe") {
+        return whisper::main(&std::env::args().nth(2).ok_or("pedido ausente")?);
     }
     let req: Value = serde_json::from_reader(io::stdin())?;
     let v = if req["action"] == "plan" {

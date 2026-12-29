@@ -60,3 +60,17 @@ test('planejamento nativo preserva a cauda fracionária e rejeita duração nega
  assert.deepEqual((await plan(180.25,signal))[1],{i:1,start:180,end:180.25,offset:177,span:3.25});
  await assert.rejects(plan(-1,signal));
 });
+
+test('chave do cache ignora threads e separa modelo, idioma, palavras e GPU',async t=>{
+ const {keyOptions}=require('./speech-cache.cjs');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chave8-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'pcm');fs.writeFileSync(file,'a');
+ const base={modelId:'large-v3',language:'pt',splitWords:false,threads:4,vulkan:true,profile:'fast',gpu:true};
+ const read=change=>recognize(dir,file,[],keyOptions({...base,...change}),new AbortController().signal,
+  async()=>({backend:'CPU',cues:[{start:0,end:1,text:'oi'}]}));
+ await read();
+ assert.equal((await read({threads:8})).cacheHit,true);
+ for(const change of [{modelId:'large-v3-turbo'},{language:'auto'},{splitWords:true},{gpu:false}])
+  assert.equal((await read(change)).cacheHit,undefined,JSON.stringify(change));
+});

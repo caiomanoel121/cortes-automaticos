@@ -501,12 +501,18 @@ async function probeWhisperVulkan(folder) {
   }
 }
 
-async function transcribeWithOptionalGpu(model,audio,output,options,onLine,task,settings,onBackend) {
-  diag?.interrupt();
-  const useVulkan = diag ? settings.whisperVulkan!==false && diag.plan().gpu : settings.whisperVulkan || processingPreferences().profile === 'fast';
+function whisperGpu(settings) {
+  const useVulkan = Boolean(diag ? settings.whisperVulkan!==false && diag.plan().gpu : settings.whisperVulkan || processingPreferences().profile === 'fast');
   const folder = settings.vulkanDir || path.join(TOOLS,'whisper-vulkan','1.9.5');
   const binary = path.join(folder,'whisper-cli.exe');
-  if (useVulkan && path.isAbsolute(folder) && fs.existsSync(binary) && fs.existsSync(path.join(folder,'ggml-vulkan.dll'))) {
+  const available = useVulkan && path.isAbsolute(folder) && fs.existsSync(binary) && fs.existsSync(path.join(folder,'ggml-vulkan.dll'));
+  return {useVulkan,binary:available ? binary : null};
+}
+
+async function transcribeWithOptionalGpu(model,audio,output,options,onLine,task,settings,onBackend) {
+  diag?.interrupt();
+  const {useVulkan,binary} = whisperGpu(settings);
+  if (binary) {
     let gpuSeen = false;
     try {
       await runLocalTranscription(model,audio,output,options,line => {
@@ -618,7 +624,7 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
   const duration = pcmDuration>0 ? pcmDuration : await transcriptionAudioDuration(audio,task);
   const block = 180, overlap = 3;
   const chunked = duration > block;
-  const cache = resumeChunks(file,JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap]));
+  const signature = JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap]);
   const planned=diag ? (pcmPlan ?? await require('./speech-cache.cjs').plan(duration,signal)) : null;
   const available = planned?.length ?? Math.ceil(duration/block);
   const batchSize = available >= (diag?2:3) ? (diag ? (lowMemory()?1:diag.plan().batch) : 4) : 1;
@@ -626,6 +632,29 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
   const cues = [], nativeBlocks=[], backends = new Set();
   const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
   if (splitWords) options.push('--max-len','1','--split-on-word');
+  if (diag) {
+    diag.interrupt();
+    const gpu = whisperGpu(settings);
+    try {
+      return await require('./speech-cache.cjs').transcribe({audio,duration,batch:batchSize,model,options,splitWords,signature,
+        checkpoint:file,useGpu:gpu.useVulkan,gpuExe:gpu.binary,cpuExe:whisperPath()},run,task,event => {
+        if (event.event === 'progress') onProgress(event.percent);
+        else if (event.event === 'gpu-failed') {
+          require('./support-log').log('whisper-gpu',new Error(event.message),task.percent,task.audioPart,task.audioTotal);
+          task.message = 'Vulkan indisponível. Tentando transcrever pela CPU…';
+        } else if (event.event === 'backend') {
+          diag.active(event.gpu ? (event.confirmed?'Whisper · GPU Vulkan confirmada':'Whisper · GPU sem confirmação')
+            : event.wanted ? 'Whisper · CPU após falha da GPU' : 'Whisper · CPU');
+        }
+      });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error.whisper) throw error;
+      require('./support-log').log('whisper-rust',error,task.percent,task.audioPart,task.audioTotal);
+    }
+  }
+  // Opened after the native attempt so the fallback keeps the blocks it finished.
+  const cache = resumeChunks(file,signature);
   for (let index = 0; index < available; index += batchSize) {
     signal.throwIfAborted();
     const batch = [];
@@ -1992,7 +2021,7 @@ async function executeJob(input, videoJob, youtubeSession) {
           finally{if(timer)clearTimeout(timer)}
         };
         const recognized = process.env.CORTES_LAB === "1" ? await require("./speech-cache.cjs").recognize(
-          DATA,audio,[model,whisperPath()],[modelId,language,splitWords,threads,enhancements.whisperVulkan,processingPreferences().profile,diag.plan().gpu],signal,compute
+          DATA,audio,[model,whisperPath()],require("./speech-cache.cjs").keyOptions({modelId,language,splitWords,vulkan:enhancements.whisperVulkan,profile:processingPreferences().profile,gpu:diag.plan().gpu}),signal,compute
         ) : await compute();
         record.diagnostics.whisperBackend = modelLabel + " · " + recognized.backend + (recognized.cacheHit ? " · cache" : "");
         captionSegments = recognized.cues;

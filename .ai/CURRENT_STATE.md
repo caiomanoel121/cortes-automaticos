@@ -1,4 +1,4 @@
-# Alpha 7
-Consulte AUDITORIA-ALPHA7.md, .ai/TASKS.json e .ai/CONTRACTS.md. Não publicar sem aprovação. Tauri ainda requer Node. Compilar motor e desktop em release, preparar face-assets, executar scripts/stage-lab.cjs release e depois desktop/lab.nsi. Se os atalhos de cargo ou rustfmt falharem, usar os executáveis da pasta toolchains. O laboratório requer speech.exe para transcrição e selector.exe para ajustar os limites editoriais. Preservar o projeto e a seleção manual de modelo.
+# Alpha 8
+Consulte AUDITORIA-ALPHA8.md, .ai/TASKS.json e .ai/CONTRACTS.md. Não publicar sem aprovação. Tauri ainda requer Node. Compilar motor e desktop em release, preparar face-assets, executar scripts/stage-lab.cjs release e depois desktop/lab.nsi. Se os atalhos de cargo ou rustfmt falharem, usar os executáveis da pasta toolchains. O laboratório requer speech.exe para transcrição e selector.exe para ajustar os limites editoriais. Preservar o projeto e a seleção manual de modelo.
 
-Pendente para a Alpha 8: a chave do cache de transcrição inclui threads e pode forçar nova transcrição. O modo Normal não ficou mais rápido que na Alpha 6.
+A transcrição em blocos roda em desktop/src/whisper.rs, com volta ao JavaScript. O modo Normal não ficou mais rápido: adiar o carregamento do Qwen piorou o tempo. A escolha dos cortes varia entre rodadas com a mesma transcrição.

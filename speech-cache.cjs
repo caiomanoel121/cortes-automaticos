@@ -3,10 +3,13 @@ const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:c
 const valid=v=>v && typeof v.backend==='string' && Array.isArray(v.cues) &&
  v.cues.length>0 && v.cues.every((c,i,a)=>typeof c.text==='string' && Number.isFinite(c.start)&&
  Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&(!i||a[i-1].start<=c.start));
+function program(){
+ const local=path.join(__dirname,'speech.exe');
+ return fs.existsSync(local)?local:path.join(__dirname,'desktop/target/release/speech.exe');
+}
 function native(request,signal){
  signal.throwIfAborted();
- const local=path.join(__dirname,'speech.exe');
- const exe=fs.existsSync(local)?local:path.join(__dirname,'desktop/target/release/speech.exe');
+ const exe=program();
  return new Promise((resolve,reject)=>{
   const input=JSON.stringify(request);
   const child=execFile(exe,[],{windowsHide:true,signal,timeout:180000,maxBuffer:(request.action==='stitch'?64:12)*1024*1024},(err,out)=>{
@@ -17,6 +20,8 @@ function native(request,signal){
   child.stdin.end(input);
  });
 }
+// Threads change speed, not text, and vary when hardware detection fails.
+const keyOptions=({modelId,language,splitWords,vulkan,profile,gpu})=>[modelId,language,splitWords,vulkan,profile,gpu];
 async function slice(file,ids,signal){
  const result=await native({action:'slice',file,ids},signal);
  if(result.count!==ids.length)throw Error('Blocos incompletos');
@@ -47,5 +52,26 @@ function canOverlap(input,prefs,duration,gpu,free,pressure){
    prefs.gpuMode!=='manual' && prefs.gpuMode!=='cpu' && prefs.adaptiveContext!==false &&
    gpu && !pressure && free>14*1024**3;
 }
+// run() keeps task.child, so cancelling a job also ends Whisper, a child of speech.exe.
+async function transcribe(request,run,task,onEvent){
+ const base=path.join(path.dirname(request.audio),'transcricao-rust');
+ const input=base+'-pedido.json',result=base+'-resultado.json';
+ let failed,done=false;
+ try{
+  fs.writeFileSync(input,JSON.stringify({...request,result}));
+  await run(program(),['--transcribe',input],line=>{
+   if(line[0]!=='{')return;
+   const event=JSON.parse(line);
+   if(event.event==='failed')failed=event.message;
+   else if(event.event==='done')done=true;
+   else onEvent(event);
+  },null,task);
+  if(failed)throw Object.assign(Error(failed),{whisper:true});
+  if(!done)throw Error('Transcrição nativa incompleta');
+  const value=JSON.parse(fs.readFileSync(result,'utf8'));
+  if(!Array.isArray(value.cues)||typeof value.backend!=='string')throw Error('Transcrição nativa inválida');
+  return value;
+ }finally{for(const file of [input,result])fs.rmSync(file,{force:true})}
+}
 const plan=(duration,signal)=>native({action:"plan",duration},signal);
-module.exports={plan,canOverlap,recognize,slice,transcriptions,stitch};
+module.exports={transcribe,keyOptions,plan,canOverlap,recognize,slice,transcriptions,stitch};
