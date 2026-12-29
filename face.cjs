@@ -27,7 +27,125 @@ async function prepare() {
 
 const clamp = n => Math.max(0,Math.min(1,n));
 const size = 640, pixels = size*size;
-async function detect(frame,ort,session) {
+// Sample luminance in mouth coordinates, using the nose as a motion control.
+function patches(frame,k) {
+  const dx=k[8]-k[6], dy=k[9]-k[7];
+  if (!(Math.hypot(dx,dy)>=9)) return null;
+  const values=[];
+  for (const [cx,cy] of [[(k[6]+k[8])/2,(k[7]+k[9])/2],[k[4],k[5]]]) {
+    const start=values.length;
+    let sum=0;
+    for(let j=-3;j<=3;j++) for(let i=-6;i<=6;i++) {
+      const x=Math.round(cx+(dx*i-dy*j)/12);
+      const y=Math.round(cy+(dy*i+dx*j)/12);
+      if (!(x>=0 && y>=0 && x<size && y<size)) return null;
+      const p=(y*size+x)*3;
+      const luma=(frame[p]+2*frame[p+1]+frame[p+2])/4;
+      values.push(luma);
+      sum+=luma;
+    }
+    for(let i=start;i<values.length;i++) values[i]-=sum/(values.length-start);
+  }
+  return values;
+}
+
+function motion(a,b) {
+  if(!a || !b) return 0;
+  const n=a.length/2;
+  let lips=0,nose=0;
+  for(let i=0;i<n;i++) {
+    lips+=Math.abs(a[i]-b[i]);
+    nose+=Math.abs(a[i+n]-b[i+n]);
+  }
+  return Math.max(0,Math.min(25,(lips-nose*.85)/n));
+}
+
+function speakers(frames,levels,fps) {
+  let tracks=[], active, pending, streak=0;
+  const points=[];
+  for(const [i,row] of frames.entries()) {
+    tracks=tracks.filter(t=>i-t.seen<=Math.ceil(fps*.4));
+    const visible=[];
+    for(const face of row) {
+      let best, cost=Infinity;
+      for(const t of tracks) {
+        if(t.seen===i || Math.abs(Math.log(t.r/face.r))>.45) continue;
+        const d=Math.hypot(t.x-face.x,t.y-face.y);
+        if(d<Math.min(.15,1.3*face.r) && d<cost) {best=t;cost=d;}
+      }
+      if(!best) {
+        best={x:face.x,y:face.y,score:0};
+        tracks.push(best);
+      }
+      const moving=best.seen===i-1 ? motion(best.patch,face.patch) : 0;
+      const voiced=levels[i]>.005;
+      best.score=voiced ? .55*best.score+.45*moving : 0;
+      best.x=.45*best.x+.55*face.x;
+      best.y=.45*best.y+.55*face.y;
+      Object.assign(best,{r:face.r,seen:i,patch:face.patch,moving});
+      visible.push(best);
+    }
+    const [first,second]=visible.sort((a,b)=>b.score-a.score);
+    if(!first || first.score<3 || first.moving<1 ||
+       (second && first.score<second.score*1.3)) {
+      pending=null;
+      streak=0;
+      continue;
+    }
+    if(first!==active) {
+      streak=pending===first ? streak+1 : 1;
+      pending=first;
+      if(streak<(active && tracks.includes(active)?3:2)) continue;
+      active=first;
+    }
+    pending=null;
+    streak=0;
+    points.push([i/fps,active.x,active.y]);
+  }
+  // Keep the endpoint and stay within normalizeFaceTrack's 2001-point limit.
+  if(points.length<=2001) return points;
+  return Array.from({length:2001},(_,i)=>points[Math.round(i*(points.length-1)/2000)]);
+}
+
+// Decode the same interval as video, preserving gaps and delayed audio.
+async function audioLevels({file,from,to,ffmpeg,signal},fps) {
+  const child=spawn(ffmpeg,['-nostdin','-loglevel','error','-ss',String(from),'-i',file,
+    '-t',String(to-from),'-vn','-ac','1','-af',
+    'aresample=8000:async=1:first_pts=0,highpass=f=120,lowpass=f=3400','-f','s16le','pipe:1'],
+    {windowsHide:true,stdio:['ignore','pipe','ignore']});
+  const closed=new Promise(resolve=>{
+    child.once('error',resolve);
+    child.once('close',resolve);
+  });
+  const abort=()=>child.kill();
+  signal?.addEventListener('abort',abort,{once:true});
+  const levels=[];
+  let low, sum=0, count=0;
+  try {
+    for await(const chunk of child.stdout) {
+      signal?.throwIfAborted();
+      for(const byte of chunk) {
+        if(low===undefined) {low=byte;continue;}
+        const sample=((byte<<24)>>16)+low;
+        low=undefined;
+        sum+=sample*sample;
+        if(++count===8000/fps) {
+          levels.push(Math.sqrt(sum/count)/32768);
+          count=sum=0;
+        }
+      }
+    }
+    const code=await closed;
+    signal?.throwIfAborted();
+    if(code instanceof Error) throw code;
+    return code===0 ? levels : [];
+  } finally {
+    signal?.removeEventListener('abort',abort);
+    if(child.exitCode===null) child.kill();
+  }
+}
+
+async function detect(frame,ort,session,automatic) {
   const data = new Float32Array(3*pixels);
   for (let i=0;i<pixels;i++) {
     data[i] = frame[i*3];
@@ -44,17 +162,22 @@ async function detect(frame,ort,session) {
       if (score < 0.65) continue;
       const x = clamp((i%width+box[i*4])/width);
       const y = clamp((Math.floor(i/width)+box[i*4+1])/width);
-      faces.push({x,y,score,r:Math.exp(box[i*4+2])/width/2});
+      const k=automatic && Array.from(out['kps_'+stride].data.subarray(i*10,i*10+10),
+        (v,j)=>stride*(v+(j%2?Math.floor(i/width):i%width)));
+      faces.push({x,y,score,k,r:Math.exp(box[i*4+2])/width/2});
     }
   }
-  return faces.sort((a,b)=>b.score-a.score).slice(0,64);
+  const sorted=faces.sort((a,b)=>b.score-a.score).slice(0,64);
+  if(!automatic) return sorted;
+  const unique=[];
+  for(const face of sorted) {
+    if(unique.some(t=>Math.hypot(t.x-face.x,t.y-face.y)<face.r)) continue;
+    const patch=patches(frame,face.k);
+    if(patch) unique.push({x:face.x,y:face.y,r:face.r,patch:Float32Array.from(patch)});
+  }
+  return unique;
 }
 function follow(frames,anchor,fps) {
-  if(!anchor){
-    const i=frames.findIndex(row=>row.length);
-    if(i<0)return [];
-    anchor={time:i/fps,x:frames[i][0].x,y:frames[i][0].y};
-  }
   const start = Math.min(frames.length-1,Math.round(anchor.time*fps));
   const points = [];
   for (const direction of [1,-1]) {
@@ -91,7 +214,9 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
     .catch(error=>{loaded=null;throw error;});
   const session = await loaded;
   signal?.throwIfAborted();
-  const fps = 4;
+  const fps = anchor ? 4 : 8;
+  const levels=anchor ? null : await audioLevels({file,from,to,ffmpeg,signal},fps);
+  if(levels && !levels.some(level=>level>.005)) return [];
   const child = spawn(ffmpeg,['-nostdin','-loglevel','error','-ss',String(from),'-i',file,
     '-t',String(to-from),'-an','-vf','fps='+fps+',scale=640:640','-pix_fmt','bgr24','-f','rawvideo','pipe:1'],
     {windowsHide:true,stdio:['ignore','pipe','ignore']});
@@ -111,7 +236,7 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
         pos += count;
         used += count;
         if (used===frame.length) {
-          frames.push(await detect(frame,ort,session));
+          frames.push(await detect(frame,ort,session,!anchor));
           used = 0;
         }
       }
@@ -119,10 +244,10 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
     const code = await closed;
     signal?.throwIfAborted();
     if (code!==0 || used) throw Error('Falha ao extrair quadros com FFmpeg.');
-    return follow(frames,anchor,fps);
+    return anchor ? follow(frames,anchor,fps) : speakers(frames,levels,fps);
   } finally {
     signal?.removeEventListener('abort',abort);
     if (child.exitCode===null) child.kill();
   }
 }
-module.exports = {prepare,track};
+module.exports = {prepare,track,patches,speakers};
