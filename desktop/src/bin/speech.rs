@@ -175,9 +175,117 @@ fn timestamps() {
     );
     assert!(cues(&json!({"segments":[{"text":"oi","start":1}]})).is_err());
 }
+fn number(v: &Value, key: &str) -> Result<f64> {
+    v[key].as_f64().ok_or_else(|| "tempo ausente".into())
+}
+
+fn ends_sentence(text: &str) -> bool {
+    let mut chars = text.chars().rev();
+    let last = match chars.next() {
+        Some('"' | '\'' | '’' | '”' | ')') => chars.next(),
+        other => other,
+    };
+    matches!(last, Some('.' | '!' | '?' | '…'))
+}
+
+fn merge_speech_segments(cues: &[Value]) -> Result<Vec<Value>> {
+    let mut merged: Vec<Value> = Vec::new();
+    for cue in cues {
+        let start = number(cue, "start")?;
+        number(cue, "end")?;
+        let text = field(cue, "text")?;
+        if let Some(last) = merged.last_mut() {
+            let previous = field(last, "text")?;
+            if start - number(last, "end")? < 0.9
+                && previous.split(' ').count() < 24
+                && !ends_sentence(previous)
+            {
+                last["text"] = Value::String(format!("{previous} {text}"));
+                last["end"] = cue["end"].clone();
+                continue;
+            }
+        }
+        merged.push(cue.clone());
+    }
+    Ok(merged)
+}
+
+fn stitch(req: &Value) -> Result<Value> {
+    let batches = req["batches"].as_array().ok_or("blocos ausentes")?;
+    let mut cues = Vec::new();
+    for batch in batches {
+        let rows = batch["cues"].as_array().ok_or("legendas ausentes")?;
+        if req["chunked"] != true {
+            cues.extend_from_slice(rows);
+            continue;
+        }
+        let duration = number(req, "duration")?;
+        let start = number(batch, "start")?;
+        let end = number(batch, "end")?;
+        let offset = number(batch, "offset")?;
+        for row in rows {
+            let from = number(row, "start")?;
+            let to = number(row, "end")?;
+            // Assign each overlapping cue to the half-open block containing its midpoint.
+            let midpoint = offset + (from + to) / 2.;
+            let from = offset + from;
+            let to = duration.min(offset + to);
+            if midpoint >= start && midpoint < end && to > from {
+                cues.push(json!({"start":from,"end":to,"text":field(row,"text")?}));
+            }
+        }
+    }
+    let mut result = json!({});
+    if req["splitWords"] == true {
+        result["phrases"] = Value::Array(merge_speech_segments(&cues)?);
+    }
+    result["cues"] = Value::Array(cues);
+    Ok(result)
+}
+
+#[test]
+fn stitch_boundary_and_tail() {
+    let output = stitch(&json!({
+        "duration":185,"chunked":true,"splitWords":false,
+        "batches":[
+            {"start":0,"end":180,"offset":0,"cues":[
+                {"start":179,"end":181,"text":"duplicate"}]},
+            {"start":180,"end":185,"offset":177,"cues":[
+                {"start":0,"end":1,"text":"context"},
+                {"start":2,"end":4,"text":"boundary"},
+                {"start":6,"end":9,"text":"tail"}]}
+        ]
+    })).unwrap();
+    assert_eq!(output, json!({"cues":[
+        {"start":179.0,"end":181.0,"text":"boundary"},
+        {"start":183.0,"end":185.0,"text":"tail"}
+    ]}));
+}
+
+#[test]
+fn stitch_preserves_words_and_breaks_phrases() {
+    let words = json!([
+        {"start":0,"end":1,"text":"Olá"},
+        {"start":1,"end":2,"text":"mundo!”"},
+        {"start":2,"end":3,"text":"Sim"},
+        {"start":4,"end":5,"text":"claro"}
+    ]);
+    let output = stitch(&json!({
+        "chunked":false,"splitWords":true,"batches":[{"cues":words}]
+    })).unwrap();
+    assert_eq!(output["cues"], words);
+    assert_eq!(output["phrases"], json!([
+        {"start":0,"end":2,"text":"Olá mundo!”"}, words[2], words[3]
+    ]));
+    let repeated = vec![json!({"start":0,"end":1,"text":"a"}); 25];
+    assert_eq!(merge_speech_segments(&repeated).unwrap().len(), 2);
+}
+
 fn main() -> Result<()> {
     let req: Value = serde_json::from_reader(io::stdin())?;
-    let v = if req["action"] == "transcriptions" {
+    let v = if req["action"] == "stitch" {
+        stitch(&req)?
+    } else if req["action"] == "transcriptions" {
         transcriptions(&req)?
     } else if req["action"] == "slice" {
         slice(&req)?
