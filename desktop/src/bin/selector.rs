@@ -114,6 +114,80 @@ fn choose(input: &Value) -> Option<Value> {
         .min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
         .map(|v| v.1)
 }
+fn line(segment: &Value) -> &str {
+    segment[2].as_str().unwrap_or_default().trim()
+}
+
+fn terminal(text: &str) -> Option<char> {
+    text.trim_end_matches(['"', '\'', '”', ')']).chars().next_back()
+}
+
+fn complete(text: &str) -> bool {
+    matches!(terminal(text), Some('.' | '!' | '?' | '…'))
+}
+
+fn adjacent(left: &Value, right: &Value) -> bool {
+    let (Some(end), Some(start)) = (left[1].as_f64(), right[0].as_f64()) else {
+        return false;
+    };
+    !line(left).is_empty() && !line(right).is_empty() && (-0.25..=1.2).contains(&(start - end))
+}
+
+// Match the ASCII word boundaries used by the editorial patterns.
+fn boundary(c: char) -> bool {
+    !c.is_ascii_alphanumeric() && c != '_'
+}
+
+fn continues(left: &Value, right: &Value) -> bool {
+    let text = line(left);
+    if !adjacent(left, right) || complete(text) {
+        return false;
+    }
+    text.ends_with([',', ';', ':'])
+        || line(right).starts_with(char::is_lowercase)
+        || matches!(
+            text.rsplit(boundary).next().unwrap_or_default().to_ascii_lowercase().as_str(),
+            "porque" | "mas" | "quando" | "se" | "que" | "e"
+        )
+}
+
+fn answer(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    ["sim", "não", "eu", "porque", "por isso", "na verdade", "foi", "claro"]
+        .iter()
+        .any(|prefix| {
+            lower.strip_prefix(*prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with(boundary))
+        })
+}
+
+// Only expand to nearby sentence boundaries. Keep unpunctuated streams unchanged.
+fn refine(segments: &[Value], first: usize, last: usize) -> (usize, usize) {
+    let mut start = first;
+    let mut end = last;
+    while start > first.saturating_sub(2) && continues(&segments[start - 1], &segments[start]) {
+        start -= 1;
+    }
+    if start > 0 && adjacent(&segments[start - 1], &segments[start])
+        && !complete(line(&segments[start - 1]))
+    {
+        start = first;
+    }
+    if start > 0 && adjacent(&segments[start - 1], &segments[start])
+        && terminal(line(&segments[start - 1])) == Some('?')
+        && terminal(line(&segments[start])) != Some('?')
+        && answer(line(&segments[start]))
+    {
+        start -= 1;
+    }
+    while end - last < 2 && end + 1 < segments.len() && continues(&segments[end], &segments[end + 1]) {
+        end += 1;
+    }
+    if !complete(line(&segments[end])) {
+        end = last;
+    }
+    (start, end)
+}
+
 fn resolve(data: &Value) -> Option<Value> {
     let segments = data["segments"].as_array()?;
     let mut out = vec![];
@@ -122,10 +196,14 @@ fn resolve(data: &Value) -> Option<Value> {
         let (Some(a), Some(b)) = (item["start_id"].as_u64(), item["end_id"].as_u64()) else {
             continue;
         };
-        if a > b || b >= segments.len() as u64 || !seen.insert((a, b)) {
+        if a > b || b >= segments.len() as u64 {
             continue;
         }
-        let span = &segments[a as usize..=b as usize];
+        let (a, b) = refine(segments, a as usize, b as usize);
+        if !seen.insert((a, b)) {
+            continue;
+        }
+        let span = &segments[a..=b];
         let mut last = -1.;
         let mut valid = true;
         for pair in span {
@@ -141,6 +219,8 @@ fn resolve(data: &Value) -> Option<Value> {
         }
         if valid {
             let mut candidate = item.clone();
+            candidate["start_id"] = json!(a);
+            candidate["end_id"] = json!(b);
             candidate["start"] = span.first()?[0].clone();
             candidate["end"] = span.last()?[1].clone();
             out.push(candidate);
@@ -156,6 +236,33 @@ fn timeline() {
     assert_eq!(clips[0]["start"], 0);
     assert_eq!(clips[0]["end"], 22);
 }
+#[test]
+fn expands_and_deduplicates_answers_before_resolving_times() {
+    let q = json!({
+        "segments": [[0,2,"Você saiu?”"], [2,4,"Não, fiquei porque"],
+                     [4,6,"a ponte caiu."], [6,8,"E amanhã?"]],
+        "items": [{"start_id":1,"end_id":1}, {"start_id":2,"end_id":2}]
+    });
+    assert_eq!(resolve(&q).unwrap(), json!([{"start_id":0,"end_id":2,"start":0,"end":6}]));
+}
+
+#[test]
+fn respects_pauses_questions_and_word_boundaries() {
+    let lines = json!([[0,0.5,"Tudo certo?"],[2,4,"Eu corro."],[4,6,"Eu posso?"],
+                       [6,8,"Foi ontem?"],[8,10,"Simples assim."]]);
+    for index in [1, 3, 4] {
+        assert_eq!(refine(lines.as_array().unwrap(), index, index), (index, index));
+    }
+}
+
+#[test]
+fn leaves_unfinished_or_distant_sentences_alone() {
+    let lines = json!([[0,2,"essa"],[2,4,"foi"],[4,6,"a"],[6,8,"última"],[8,10,"vez"]]);
+    let lines = lines.as_array().unwrap();
+    assert_eq!(refine(lines, 3, 3), (3, 3));
+    assert_eq!(refine(lines, 0, 0), (0, 0));
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data: Value = serde_json::from_reader(io::stdin())?;
     println!(
