@@ -130,8 +130,23 @@ function speakers(frames,levels,fps) {
   return Array.from({length:2001},(_,i)=>points[Math.round(i*(points.length-1)/2000)]);
 }
 
+// The editor interpolates between points. Across a break, stay on the last
+// speaker and cut to a distant one instead of panning through empty space.
+function hold(points,fps) {
+  const held=[];
+  for(const p of points) {
+    const q=held.at(-1);
+    if(q && p[0]-q[0]>1.5/fps && Math.hypot(p[1]-q[1],p[2]-q[2])>.08)
+      held.push([p[0]-.5/fps,q[1],q[2]]);
+    held.push(p);
+  }
+  return held.length<=2001 ? held : points;
+}
+
+const nativeMeter=[path.join(__dirname,'speech.exe'),path.join(__dirname,'desktop/target/release/speech.exe')]
+  .find(file=>require('node:fs').existsSync(file));
 // Decode the same interval as video, preserving gaps and delayed audio.
-async function audioLevels({file,from,to,ffmpeg,signal},fps) {
+async function audioLevels({file,from,to,ffmpeg,signal,meter=nativeMeter},fps) {
   const child=spawn(ffmpeg,['-nostdin','-loglevel','error','-ss',String(from),'-i',file,
     '-t',String(to-from),'-vn','-ac','1','-af',
     'aresample=8000:async=1:first_pts=0,highpass=f=120,lowpass=f=3400','-f','s16le','pipe:1'],
@@ -142,6 +157,29 @@ async function audioLevels({file,from,to,ffmpeg,signal},fps) {
   });
   const abort=()=>child.kill();
   signal?.addEventListener('abort',abort,{once:true});
+  if(fps===8 && meter){
+    const reader=spawn(meter,['--levels'],{windowsHide:true,stdio:['pipe','pipe','ignore'],signal});
+    const done=new Promise((resolve,reject)=>{
+      reader.once('error',reject);
+      reader.once('close',code=>code===0?resolve():reject(Error('Falha ao medir o áudio local.')));
+    });
+    const chunks=[];
+    reader.stdout.on('data',data=>chunks.push(data));
+    try{
+      const [,code]=await Promise.all([require('node:stream/promises').pipeline(child.stdout,reader.stdin,{signal}),closed,done]);
+      signal?.throwIfAborted();
+      if(code instanceof Error)throw code;
+      return code===0?JSON.parse(Buffer.concat(chunks).toString('utf8')):[];
+    }catch(error){
+      if(signal?.aborted)throw error;
+    }finally{
+      signal?.removeEventListener('abort',abort);
+      if(child.exitCode===null)child.kill();
+      if(reader.exitCode===null)reader.kill();
+    }
+    // The helper failed. Measure again with the JavaScript reader.
+    return audioLevels({file,from,to,ffmpeg,signal,meter:null},fps);
+  }
   const levels=[];
   let low, sum=0, count=0;
   try {
@@ -273,10 +311,10 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
     const code = await closed;
     signal?.throwIfAborted();
     if (code!==0 || used) throw Error('Falha ao extrair quadros com FFmpeg.');
-    return anchor ? follow(frames,anchor,fps) : speakers(frames,levels,fps);
+    return anchor ? follow(frames,anchor,fps) : hold(speakers(frames,levels,fps),fps);
   } finally {
     signal?.removeEventListener('abort',abort);
     if (child.exitCode===null) child.kill();
   }
 }
-module.exports = {prepare,track,patches,speakers};
+module.exports = {prepare,track,patches,speakers,hold,audioLevels};

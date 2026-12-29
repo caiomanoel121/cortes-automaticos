@@ -24,7 +24,7 @@ test('PCM nativo mantém sobreposição e último trecho sem substituir blocos e
  header.writeUInt32LE(pcm.length,40);
  fs.writeFileSync(file,Buffer.concat([header,pcm]));
  let duration;
- await recognize(dir,file,[],[],new AbortController().signal,async n=>{duration=n;return {backend:'test',cues:[]}});
+ await recognize(dir,file,[],[],new AbortController().signal,async (n,plan)=>{assert.equal(plan.length,3);assert.equal(plan[2].offset,357);duration=n;return {backend:'test',cues:[]}});
  assert.equal(duration,390);
  const run=()=>require('./speech-cache.cjs').slice(file,[0,1,2],new AbortController().signal);
  await run();
@@ -53,4 +53,10 @@ test('pré-carregamento respeita recursos, opções manuais e modo de qualidade'
  const check=(change={},prefs={},duration=45,gpu=true,free=16,pressure=false)=>canOverlap({...input,...change},prefs,duration,gpu,free*1024**3,pressure);
  assert.ok(check());
  for(const args of [[{count:2}],[{quality:{mode:'maximum'}}],[{ai:{provider:'api'}}],[{},{gpuMode:'manual'}],[{},{gpuMode:'cpu'}],[{}, {},91],[{}, {},45,false],[{}, {},45,true,8],[{}, {},45,true,16,true]])assert.ok(!check(...args));
+});
+
+test('planejamento nativo preserva a cauda fracionária e rejeita duração negativa',async()=>{
+ const {plan}=require('./speech-cache.cjs'),signal=new AbortController().signal;
+ assert.deepEqual((await plan(180.25,signal))[1],{i:1,start:180,end:180.25,offset:177,span:3.25});
+ await assert.rejects(plan(-1,signal));
 });

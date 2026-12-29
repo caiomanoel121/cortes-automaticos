@@ -63,6 +63,8 @@ module.exports={discover,reuse};
 function physical(value){
   let folder=path.resolve(value),tail=[];
   while(!fs.existsSync(folder)){
+    // A link that exists but cannot be followed may point at a protected folder.
+    if(fs.lstatSync(folder,{throwIfNoEntry:false}))throw Error('Não foi possível confirmar o destino desta pasta. Escolha outra.');
     const next=path.dirname(folder);
     if(next===folder)throw Error('Unidade indisponível para a edição de testes.');
     tail.unshift(path.basename(folder));folder=next;

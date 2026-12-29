@@ -22,15 +22,15 @@ async function slice(file,ids,signal){
  if(result.count!==ids.length)throw Error('Blocos incompletos');
 }
 async function recognize(dir,file,dependencies,options,signal,compute){
- let id,hit,duration;
+ let id,hit,duration,plan;
  signal.throwIfAborted();
  try{
   const stamp=dependencies.map(p=>{const s=fs.statSync(p,{bigint:true});return [p,String(s.size),String(s.mtimeNs),String(s.ctimeNs)]});
-  ({id,hit,duration}=await native({action:'lookup',dir,file,prefix:JSON.stringify([1,stamp,options])},signal));
+  ({id,hit,duration,plan}=await native({action:'lookup',dir,file,prefix:JSON.stringify([1,stamp,options])},signal));
  }catch{signal.throwIfAborted()}
  signal.throwIfAborted();
  if(valid(hit))return {...hit,cacheHit:true};
- const fresh=await compute(duration);
+ const fresh=await compute(duration,plan);
  signal.throwIfAborted();
  if(id&&valid(fresh)){
   try{
@@ -47,4 +47,5 @@ function canOverlap(input,prefs,duration,gpu,free,pressure){
    prefs.gpuMode!=='manual' && prefs.gpuMode!=='cpu' && prefs.adaptiveContext!==false &&
    gpu && !pressure && free>14*1024**3;
 }
-module.exports={canOverlap,recognize,slice,transcriptions,stitch};
+const plan=(duration,signal)=>native({action:"plan",duration},signal);
+module.exports={plan,canOverlap,recognize,slice,transcriptions,stitch};

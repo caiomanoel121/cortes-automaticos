@@ -22,12 +22,17 @@ function policy(h,tests=[]){
  batch:h.ramGB<12?1:h.ramGB<24?2:4,
  amd:h.gpus.some(g=>g.vendor==='AMD')&&!h.gpus.some(g=>g.vendor==='NVIDIA')};
 }
-function detect(){
+let measuredAt=0;
+// A failed refresh must not erase a GPU that was already found.
+const fallback=previous=>previous&&!previous.partial?previous:{cpu:os.cpus()[0]?.model,threads:os.availableParallelism(),ramGB:Math.round(os.totalmem()/2**30),gpus:[],partial:true};
+function detect(refresh=false){
+ if(refresh && measuredAt && Date.now()-measuredAt>=10000){detecting=null;measuredAt=0}
+ const previous=hw;
  if(!detecting)detecting=exec(hwExe,[],{windowsHide:true,timeout:15000}).then(({stdout})=>{
-  hw=JSON.parse(stdout.trim().replace(/^\uFEFF/,''));
-  if(!Array.isArray(hw.gpus))throw Error('GPU');
-  return hw;
- }).catch(()=>hw={cpu:os.cpus()[0]?.model,threads:os.availableParallelism(),ramGB:Math.round(os.totalmem()/2**30),gpus:[],partial:true});
+  const found=JSON.parse(stdout.trim().replace(/^\uFEFF/,''));
+  if(!Array.isArray(found.gpus))throw Error('GPU');
+  return hw=found;
+ }).catch(()=>hw=fallback(previous)).finally(()=>{measuredAt=Date.now();state.hardware=hw});
  return detecting;
 }
 function plan(){return hw?policy(hw,state.tests):{gpu:true,encoder:'auto',batch:1}}
@@ -36,7 +41,7 @@ function fingerprint(h,files,model){
  return createHash('sha256').update(JSON.stringify([7,h.cpu,h.threads,h.cores,h.ramGB,h.gpus.map(({freeGB,...g})=>g),files.map(stamp),model])).digest('hex');
 }
 async function bench(force,signal){
- const h=await detect();
+ const h=await detect(force);
  state.hardware=h;
  const data=process.env.CORTES_APP_DATA;
  const cache=path.join(data,'diagnostico.json');
@@ -49,7 +54,7 @@ async function bench(force,signal){
  const key=fingerprint(h,[process.env.CORTES_REUSE_EXE,ff,cpu,vk,path.join(path.dirname(vk),'ggml-vulkan.dll'),voice,manifest,...candidates.map(c=>path.join(models,'manifests','registry.ollama.ai','library',...c.id.split(':'))),path.join(process.env.OLLAMA_INSTALL_DIR,'ollama.exe')],model);
  if(!force&&!h.partial){
   try{const old=JSON.parse(fs.readFileSync(cache,'utf8'));if(old.key===key&&old.phase==='done'&&Array.isArray(old.tests)&&Date.now()-Date.parse(old.updatedAt)<30*86400000){
-   Object.assign(state,old);return;
+   Object.assign(state,old,{hardware:h});return;
   }}catch{}
  }
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cortes-diag-'));
@@ -167,4 +172,4 @@ function report(){
  const settings=JSON.parse(process.env.CORTES_VIDEO_ENHANCEMENTS||'{}');
  return {...state,active:state.active||('Whisper · '+(settings.whisperVulkan&&plan().gpu?'GPU prioritária':'CPU')+' · Ollama '+(prefs.gpuMode==='cpu'?'CPU':plan().amd?'Vulkan preferencial':'automático'))};
 }
-module.exports={watch,start,report,interrupt,plan,detect,policy,fingerprint,active:label=>{state.active=label}};
+module.exports={fallback,watch,start,report,interrupt,plan,detect,policy,fingerprint,active:label=>{state.active=label}};

@@ -26,3 +26,19 @@ test('hardware, driver e modelo invalidam o diagnóstico salvo',()=>{
  assert.notEqual(key,fingerprint(pc('NVIDIA'),[],'a'));
  h.gpus[0].driver='v2';assert.notEqual(key,fingerprint(h,[],'a'));
 });
+
+test('VRAM utilizável é limitada pela capacidade e desconta reserva sem telemetria',()=>{
+ const {availableVRAM}=require('./model-engine.cjs');
+ assert.equal(availableVRAM({vramGB:8,freeGB:18}),8);
+ assert.equal(availableVRAM({vramGB:8,freeGB:0}),0);
+ assert.equal(availableVRAM({vramGB:10,freeGB:null}),7);
+ assert.equal(availableVRAM({}),0);
+});
+
+test('falha ao reler o hardware preserva a GPU já detectada',()=>{
+ const {fallback}=require('./diagnostics.cjs');
+ const found={gpus:[{vendor:'AMD'}]};
+ assert.equal(fallback(found),found);
+ assert.equal(fallback(null).partial,true);
+ assert.equal(fallback({gpus:[],partial:true,cpu:'x'}).partial,true);
+});

@@ -11,6 +11,8 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { promisify } = require('node:util');
 const { test } = require('node:test');
 const {projectStore} = require('./project-store');
+// The simulated Ollama must not depend on the machine's own configuration.
+delete process.env.OLLAMA_MODELS;
 const {rankingContext,downloadOptions,processingTotals} = require('./performance-plan');
 const {relatedClips,filterRecognitionLoops} = require('./video-analysis');
 const {processReading} = require('./performance-monitor');

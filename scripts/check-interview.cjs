@@ -3,7 +3,7 @@ const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'verify-speaker-'));
 process.env.CORTES_APP_DATA=temp;
 const file=path.resolve(process.argv[2]);
-const {track}=require('../release/tauri-stage6/face.cjs');
+const {track}=require('../release/tauri-stage7/face.cjs');
 // Manually sampled face positions for the 73.56s wide interview, excluding transitions.
 const windows=[[0,1.75,.42,.66],[2.5,6.5,.11,.34],[7.5,22,.30,.58],[25.5,30,.42,.67]];
 (async()=>{

@@ -34,7 +34,9 @@ fn cache(req: &Value) -> Result<Value> {
     let mut hash = Sha256::new();
     hash.update(field(req, "prefix")?.as_bytes());
     let mut input = File::open(field(req, "file")?)?;
-    let duration = pcm(&mut input).ok().map(|(_, len)| len as f64 / PCM_BYTES_PER_SECOND);
+    let duration = pcm(&mut input)
+        .ok()
+        .map(|(_, len)| len as f64 / PCM_BYTES_PER_SECOND);
     input.rewind()?;
     let mut buf = vec![0; 1024 * 1024];
     loop {
@@ -118,7 +120,8 @@ fn block(i: u64, duration: f64) -> Result<Block> {
 
 fn plan(duration: f64) -> Result<Value> {
     // Bound allocation by the maximum size of a RIFF PCM data chunk.
-    if !duration.is_finite() || duration <= 0. || duration > u32::MAX as f64 / PCM_BYTES_PER_SECOND {
+    if !duration.is_finite() || duration <= 0. || duration > u32::MAX as f64 / PCM_BYTES_PER_SECOND
+    {
         return Err("duração inválida".into());
     }
     let mut rows = Vec::new();
@@ -141,8 +144,14 @@ fn range(i: u64, len: u64) -> Result<(u64, u64)> {
 fn plan_boundaries() {
     assert_eq!(plan(180.).unwrap().as_array().unwrap().len(), 1);
     let rows = plan(360.125).unwrap();
-    assert_eq!(rows[1], json!({"i":1,"start":180.0,"end":360.0,"offset":177.0,"span":183.125}));
-    assert_eq!(rows[2], json!({"i":2,"start":360.0,"end":360.125,"offset":357.0,"span":3.125}));
+    assert_eq!(
+        rows[1],
+        json!({"i":1,"start":180.0,"end":360.0,"offset":177.0,"span":183.125})
+    );
+    assert_eq!(
+        rows[2],
+        json!({"i":2,"start":360.0,"end":360.125,"offset":357.0,"span":3.125})
+    );
     let len = 360 * 32000 + 2;
     assert_eq!(range(1, len).unwrap(), (177 * 32000, 183 * 32000 + 2));
     assert_eq!(range(2, len).unwrap(), (357 * 32000, 3 * 32000 + 2));
@@ -292,12 +301,33 @@ fn stitch(req: &Value) -> Result<Value> {
             }
         }
     }
+    // Whisper can time the same overlap differently in each block.
+    cues.sort_by(|a, b| {
+        let start = |v: &Value| v["start"].as_f64().unwrap_or(0.);
+        start(a).total_cmp(&start(b))
+    });
     let mut result = json!({});
     if req["splitWords"] == true {
         result["phrases"] = Value::Array(merge_speech_segments(&cues)?);
     }
     result["cues"] = Value::Array(cues);
     Ok(result)
+}
+
+#[test]
+fn stitch_orders_cues_across_blocks() {
+    let output = stitch(&json!({
+        "duration":190,"chunked":true,"splitWords":false,
+        "batches":[
+            {"start":0,"end":180,"offset":0,"cues":[
+                {"start":179.5,"end":180.3,"text":"primeiro"}]},
+            {"start":180,"end":190,"offset":177,"cues":[
+                {"start":2,"end":5,"text":"segundo"}]}
+        ]
+    }))
+    .unwrap();
+    assert_eq!(output["cues"][0]["start"], 179.0);
+    assert_eq!(output["cues"][1]["start"], 179.5);
 }
 
 #[test]
@@ -346,7 +376,50 @@ fn stitch_preserves_words_and_breaks_phrases() {
     assert_eq!(merge_speech_segments(&repeated).unwrap().len(), 2);
 }
 
+fn levels(mut stream: impl Read) -> Result<Vec<f64>> {
+    let mut buf = [0u8; 2000];
+    let mut out = Vec::new();
+    loop {
+        let mut pos = 0;
+        while pos < buf.len() {
+            let n = stream.read(&mut buf[pos..])?;
+            if n == 0 {
+                break;
+            }
+            pos += n;
+        }
+        if pos == 0 {
+            break;
+        }
+        if pos % 2 != 0 {
+            return Err("PCM truncado".into());
+        }
+        let power: f64 = buf[..pos]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| f64::from(i16::from_le_bytes(*p)).powi(2))
+            .sum();
+        out.push((power / (pos / 2) as f64).sqrt() / 32768.);
+        if pos < buf.len() {
+            break;
+        }
+    }
+    Ok(out)
+}
+#[test]
+fn levels_keep_last_partial_frame() {
+    let mut wave = vec![0u8; 2000];
+    wave.extend_from_slice(&i16::MIN.to_le_bytes());
+    assert_eq!(levels(&wave[..]).unwrap(), vec![0., 1.]);
+    assert!(levels(&wave[..2001]).is_err());
+}
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--levels") {
+        let result = levels(io::stdin().lock())?;
+        serde_json::to_writer(io::stdout(), &result)?;
+        return Ok(());
+    }
     let req: Value = serde_json::from_reader(io::stdin())?;
     let v = if req["action"] == "plan" {
         plan(number(&req, "duration")?)?

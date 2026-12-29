@@ -126,3 +126,33 @@ test('equal lip motion cancels a pending switch even with unequal history',()=>{
   ]);
   assert.deepEqual(speakers(rows,audio,8).map(([t])=>t*8),[1,2,3,4]);
 });
+
+test('a pausa mantém o enquadramento e corta para outra pessoa sem atravessar o vazio',()=>{
+  const {hold}=require('./face.cjs'),{faceCenter}=require('./editor-layout.js');
+  const track=hold([[4.875,.25,.4],[5,.25,.4],[12,.75,.4],[12.125,.75,.4]],8);
+  for(const time of [5,7,10,11.9]) assert.equal(faceCenter(track,time)[0],.25);
+  assert.equal(faceCenter(track,12)[0],.75);
+  // Contiguous points and small moves by the same person stay smooth.
+  const same=[[1,.4,.4],[1.125,.41,.4],[3,.44,.4]];
+  assert.deepEqual(hold(same,8),same);
+});
+
+test('medidor Rust equivale ao JavaScript e a falha do processo volta ao leitor antigo',
+  {skip:!process.env.FACE_TEST_FFMPEG},async t=>{
+    const fs=require('node:fs'), path=require('node:path');
+    const {audioLevels}=require('./face.cjs');
+    const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'meter-'));
+    t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+    const ffmpeg=process.env.FACE_TEST_FFMPEG, file=path.join(root,'tone.wav');
+    require('node:child_process').execFileSync(ffmpeg,['-loglevel','error','-f','lavfi',
+      '-i','sine=frequency=440:sample_rate=16000:duration=2,volume=0.5',file]);
+    const args={file,from:0,to:2,ffmpeg};
+    const js=await audioLevels({...args,meter:null},8);
+    assert.equal(js.length,16);
+    assert.ok(js[8]>.01);
+    assert.ok(fs.existsSync('desktop/target/release/speech.exe'));
+    assert.deepEqual((await audioLevels(args,8)).slice(0,16),js);
+    // Node rejects --levels and exits with an error.
+    assert.deepEqual(await audioLevels({...args,meter:process.execPath},8),js);
+    await assert.rejects(audioLevels({...args,signal:AbortSignal.abort()},8));
+  });

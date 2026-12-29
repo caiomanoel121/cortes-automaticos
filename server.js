@@ -613,14 +613,15 @@ async function transcribeParakeet(model,audio,threads,task,onProgress,checkpoint
   }
 }
 
-async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,settings,{file,source,modelId,language,splitWords,pcmDuration}) {
+async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,settings,{file,source,modelId,language,splitWords,pcmDuration,pcmPlan}) {
   const signal = task.controller.signal;
   const duration = pcmDuration>0 ? pcmDuration : await transcriptionAudioDuration(audio,task);
   const block = 180, overlap = 3;
   const chunked = duration > block;
   const cache = resumeChunks(file,JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap]));
-  const available = Math.ceil(duration/block);
-  const batchSize = available >= 3 ? (diag ? (lowMemory()?1:diag.plan().batch) : 4) : 1;
+  const planned=diag ? (pcmPlan ?? await require('./speech-cache.cjs').plan(duration,signal)) : null;
+  const available = planned?.length ?? Math.ceil(duration/block);
+  const batchSize = available >= (diag?2:3) ? (diag ? (lowMemory()?1:diag.plan().batch) : 4) : 1;
   const audioDir = path.dirname(audio);
   const cues = [], nativeBlocks=[], backends = new Set();
   const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
@@ -629,9 +630,10 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
     signal.throwIfAborted();
     const batch = [];
     for (let i = index; i < Math.min(available,index+batchSize); i++) {
-      const start = i*block, end = Math.min(start+block,duration);
-      const offset = Math.max(0,start-overlap);
-      const span = Math.min(end+overlap,duration)-offset;
+      const {start,end,offset,span}=planned?.[i] ?? {
+        start:i*block,end:Math.min((i+1)*block,duration),offset:Math.max(0,i*block-overlap),
+        span:Math.min((i+1)*block+overlap,duration)-Math.max(0,i*block-overlap)
+      };
       const cached = cache.get(i);
       const inputFile = chunked ? path.join(audioDir,'bloco-'+i+'.wav') : audio;
       const output = path.join(audioDir,'transcricao-'+i);
@@ -665,7 +667,8 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
       let parsed;
       if (diag && !failure) {
         signal.throwIfAborted();
-        parsed=await require('./speech-cache.cjs').transcriptions(pending.map(item=>item.output+'.json'),signal);
+        parsed=await require('./speech-cache.cjs').transcriptions(pending.map(item=>item.output+'.json'),signal)
+          .catch(()=>{signal.throwIfAborted()});
       }
       for (const [index,item] of pending.entries()) {
         try {
@@ -816,6 +819,8 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
     contextLimit = rankingContext(messages,localMaxTokens,ai.plannedContext || requestBody.options.num_ctx,false);
     requestBody.options.num_ctx = rankingContext(messages,localMaxTokens,contextLimit,
       processingPreferences().adaptiveContext !== false && !ai.forceRankingContext);
+    // Keep the shortlist and its contextual review on the same model allocation.
+    if(ai.sharedContext) requestBody.options.num_ctx=Math.max(requestBody.options.num_ctx,Math.min(4096,contextLimit));
     if (ai.diagnostics) ai.diagnostics.rankingContext = Math.max(ai.diagnostics.rankingContext || 0,requestBody.options.num_ctx);
     if (!ai.rankingWithoutFormat) requestBody.format = messages[0]?.content.includes('"start_id":inteiro') ? {
       type:'object',required:['clips'],properties:{clips:{type:'array',...(ai.singleClip ? {minItems:1,maxItems:1} : {}),items:{type:'object',required:['start_id','end_id','score','title','reason'],
@@ -1961,7 +1966,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         captionSegments = splitWords ? recognized.words : segments;
         record.diagnostics.whisperBackend = 'Parakeet v3 · CPU';
       } else {
-        const compute = async pcmDuration => {
+        const compute = async (pcmDuration,pcmPlan) => {
           const prefs=processingPreferences();
           const overlap=diag && require('./speech-cache.cjs').canOverlap(input,prefs,pcmDuration,diag.plan().gpu,os.freemem(),lowMemory());
           const cancel=new AbortController();
@@ -1979,10 +1984,10 @@ async function executeJob(input, videoJob, youtubeSession) {
               await response.text();
               record.diagnostics.modelPrepared=response.ok;
             }catch{record.diagnostics.modelPrepared=false}
-          },2500);
+          },100);
           try{
             return await transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
-              {...checkpoint,modelId,language,splitWords,pcmDuration});
+              {...checkpoint,modelId,language,splitWords,pcmDuration,pcmPlan});
           }catch(error){cancel.abort();throw error}
           finally{if(timer)clearTimeout(timer)}
         };
@@ -2345,7 +2350,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const signature = [input.audioOnly,record.audioPeaks,input.ai,range,input.duration,seed,ollamaPerformanceOptions().num_ctx,prefs.adaptiveContext !== false];
   if (maximum) signature.push('maximum');
   const rankingCache = checkpoint && resumeChunks(rankingCheckpoint(record,checkpoint),JSON.stringify(signature));
-  const ai = {...input.ai, moments:input.signals?.moments, hook:input.signals?.hooks??input.ai.hook, audioPeaks:record.audioPeaks, openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
+  const ai = {...input.ai, sharedContext:maximum && !!input.ai.plannedContext, moments:input.signals?.moments, hook:input.signals?.hooks??input.ai.hook, audioPeaks:record.audioPeaks, openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
     feedbackExamples:examples,onRankingRetry:retry,onSemantic,onModelUsed,seed,trainedRanker,
     semanticSearch:input.ai.provider === 'ollama' && examples.length > 1 && videoEnhancementOptions().semanticMemory === true};
   const work = [segments,range || input.duration];
