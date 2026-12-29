@@ -31,5 +31,3 @@ async function main(){
  }finally{fs.unlinkSync(file);fs.rmdirSync(dir)}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
-
-
