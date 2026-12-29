@@ -732,7 +732,17 @@
             <section class="card settings-page" data-settings-panel="analysis"><h2>IA e desempenho</h2><div class="ai-setup">
             <div class="ai-heading"><div><b>Seleção inteligente</b><span>Escolha onde a transcrição será analisada.</span></div><span id="ai-badge" class="ai-badge">Verificando</span></div>
             <div class="provider-select"><label for="ai-provider">Provedor de IA</label><div class="select-wrap"><select id="ai-provider"><option value="ollama">IA local · Ollama</option><option value="api">API compatível com OpenAI</option></select><span>⌄</span></div></div>
-            <div id="local-ai-settings"><div class="ai-controls"><div class="select-wrap"><select id="ai-model" aria-label="Modelo de IA"><option value="qwen3.5:4b">Qwen 3.5 · 4B (3,3–4 GB) · Recomendado</option><option value="qwen4:35b-a3b-q4_K_M">Qwen 4 · 35B (≈37 GB) · PC potente</option></select><span>⌄</span></div><button id="ai-action" class="ai-action">Preparar IA local</button></div><div class="ai-model-note" role="note">Qwen 3.5 4B é a opção padrão. O Qwen 4 ocupa mais espaço e exige mais memória. O app baixa o modelo escolhido na primeira análise.</div>
+            <div id="local-ai-settings">
+              <div id="model-plan" role="status" hidden>
+                <strong id="model-plan-mode"></strong>
+                <div class="ai-detail" id="model-plan-info"></div>
+                <p class="ai-model-note" id="model-plan-reason"></p>
+              </div>
+              <details id="model-options" hidden>
+                <summary>Opções avançadas do modelo</summary>
+                <label class="subtitle-option"><input type="checkbox" id="manual-model" aria-controls="ai-model"><span><b>Escolher modelo manualmente</b><small>Desmarque para adaptar o modelo ao computador e à qualidade da seleção. Trocar de modo não inicia um download.</small></span></label>
+              </details>
+              <div class="ai-controls"><div class="select-wrap"><select id="ai-model" aria-label="Modelo de IA"><option value="qwen3.5:9b">Qwen 3.5 · 9B · Recomendado</option><option value="qwen4:35b-a3b-q4_K_M">Qwen 4 · 35B (≈37 GB) · PC potente</option></select><span>⌄</span></div><button id="ai-action" class="ai-action">Preparar IA local</button></div><div id="model-default-note" class="ai-model-note" role="note">Qwen 3.5 9B é a opção padrão. O Qwen 4 ocupa mais espaço e exige mais memória. O app baixa o modelo escolhido na primeira análise.</div>
               <div id="model-location" class="ai-detail" style="overflow-wrap:anywhere"></div>
               <div id="ai-detail" class="ai-detail">Ao gerar os cortes, o app instala Ollama se faltar, baixa o modelo escolhido uma vez e faz a análise no computador.</div>
               <div id="ai-download-progress" class="ai-download-progress hidden"><div><span id="ai-download-message">Baixando modelo…</span><b id="ai-download-percent">0%</b></div><div class="progress-track"><div id="ai-download-bar"></div></div></div>
@@ -758,7 +768,7 @@
                 <label id="gpu-layers-row" class="hidden">Camadas na GPU<input id="gpu-layers" type="number" min="1" max="256" value="20"></label>
                 <label>Contexto de memória<select id="context-tokens"><option value="2048">2.048 · menor memória</option><option value="4096">4.096</option><option value="8192" selected>8.192 · recomendado</option><option value="16384">16.384</option><option value="32768">32.768 · maior memória</option></select></label>
                 <label><span><input id="adaptive-context" type="checkbox" checked> Ajustar contexto ao trecho</span><small>O valor acima vira o limite para a análise.</small></label>
-                <label><span><input id="two-pass-ranking" type="checkbox"> Triagem com Qwen 3.5 4B</span><small>Opcional. Usa o 4B para encontrar candidatos e o modelo escolhido para avaliá-los. Precisa dos dois instalados.</small></label>
+                <label><span><input id="two-pass-ranking" type="checkbox"> Triagem com Qwen 3.5 9B</span><small>Opcional. Usa o 9B para encontrar candidatos e o modelo escolhido para avaliá-los. Precisa dos dois instalados.</small></label>
                 <button type="button" id="save-ai-performance" class="ai-action">Salvar processamento</button>
               </div>
               <p>O perfil Acelerado usa a GPU disponível para transcrever e exportar. Quando necessário, o app usa a CPU. Use 0 threads para escolha automática.</p>

@@ -112,11 +112,75 @@ verifyModel.onclick=async()=>{
   }catch(e){toast(e.message)}
   finally{verifyModel.disabled=false;verifyModel.textContent='Verificar e reparar modelo'}
 };
+const labModels = typeof window.labCall === 'function';
+const manualModel = $('#manual-model');
+let planQueue = Promise.resolve();
+
+function showModelPlan(plan) {
+  manualModel.checked = plan.manual;
+  const options = plan.catalog.map(item => {
+    const size = item.bytes > 0 ? ' · ' + (item.bytes / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' GB' : '';
+    const label = item.id.replace('qwen3.5:9b', 'Qwen 3.5 · 9B');
+    return new Option(label + ' · ' + item.quant + size + (item.manualOnly ? ' · Manual' : ''), item.id);
+  });
+  if (!options.some(option => option.value === plan.model)) options.push(new Option(plan.model, plan.model));
+  modelSelect.replaceChildren(...options);
+  modelSelect.value = plan.model;
+  $('#model-plan-mode').textContent = plan.manual ? 'Seleção manual' : 'Seleção automática';
+  const facts = [
+    'Quantização ' + plan.quant,
+    'Memória estimada ' + plan.memoryGB.toLocaleString('pt-BR') + ' GB',
+    'Backend ' + plan.backend,
+    'Contexto de ' + plan.context.toLocaleString('pt-BR') + ' tokens'
+  ];
+  if (plan.offload != null && plan.offload !== '') facts.push('Offload ' + plan.offload);
+  if (Number.isFinite(plan.score)) facts.push('Pontuação ' + plan.score.toLocaleString('pt-BR'));
+  $('#model-plan-info').textContent = facts.join(' · ');
+  $('#model-plan-reason').textContent = (plan.limited ? 'Atenção, desempenho limitado. ' : '') + plan.reason;
+}
+
+function updateModelPlan(save) {
+  if (!labModels || providerSelect.value === 'api') return;
+  const mode = $('#quality-mode').value;
+  manualModel.disabled = modelSelect.disabled = $('#ai-action').disabled = true;
+  $('#model-plan-mode').textContent = 'Verificando o modelo…';
+  // Serializa alterações porque o planejamento também salva a seleção automática.
+  const next = planQueue.then(async () => {
+    if (save) {
+      try { await save(); }
+      catch (error) { toast(error.message); }
+    }
+    const plan = await window.labCall('modelPlan', [mode]);
+    if (next === planQueue) showModelPlan(plan);
+  }).catch(error => {
+    if (next !== planQueue) return;
+    $('#model-plan-mode').textContent = 'Planejamento indisponível';
+    $('#model-plan-info').textContent = '';
+    $('#model-plan-reason').textContent = error.message || String(error);
+  });
+  planQueue = next;
+  return next;
+}
+
+if (labModels) {
+  $('#model-plan').hidden = $('#model-options').hidden = false;
+  $('#model-default-note').hidden = true;
+  $('#quality-mode').addEventListener('change', () => {
+    updateModelPlan();
+    checkOllama();
+  });
+  manualModel.addEventListener('change', () => {
+    const manual = manualModel.checked;
+    updateModelPlan(() => window.labCall('modelManual', [manual]));
+    checkOllama();
+  });
+}
 let ollamaRequest=0;
 async function checkOllama() {
   const request=++ollamaRequest;
   if (providerSelect.value === 'api') return;
   try {
+    if (labModels) await planQueue;
     const status = await api('/api/ollama/status');
     if(request!==ollamaRequest || providerSelect.value==='api') return;
     if (status.selectedModel && modelSelect.value !== status.selectedModel) modelSelect.value = status.selectedModel;
@@ -147,13 +211,14 @@ async function checkOllama() {
       $('#ai-download-message').textContent = setup.phase === 'pulling_model' ? (pull.message || setup.message) : setup.message;
       $('#ai-download-percent').textContent = `${percent}%`;
       $('#ai-download-bar').style.width = `${percent}%`;
-      modelSelect.disabled = true;
+      modelSelect.disabled = manualModel.disabled = true;
       action.disabled = true;
       action.textContent = 'Configurando…';
       if (!aiPoller) aiPoller = setInterval(checkOllama, 2500);
       return;
     }
-    modelSelect.disabled = pull.phase === 'pulling';
+    manualModel.disabled = pull.phase === 'pulling';
+    modelSelect.disabled = manualModel.disabled || (labModels && !manualModel.checked);
     action.disabled = pull.phase === 'pulling';
     badge.className = 'ai-badge';
     if (pull.phase === 'pulling') {
@@ -200,6 +265,8 @@ async function checkOllama() {
     }
   } catch (error) {
     if(request!==ollamaRequest || providerSelect.value==='api') return;
+    manualModel.disabled = false;
+    modelSelect.disabled = labModels && !manualModel.checked;
     $('#ai-badge').textContent = 'Erro de conexão';
     $('#ai-badge').className = 'ai-badge missing';
     $('#ai-detail').textContent = error.message;
@@ -230,7 +297,10 @@ async function setAIProviderUI() {
   $('#api-ai-settings').classList.toggle('hidden', !apiMode);
   if (aiPoller) { clearInterval(aiPoller); aiPoller = null; }
   if (apiMode) await updateApiStatus();
-  else await checkOllama();
+  else {
+    updateModelPlan();
+    await checkOllama();
+  }
 }
 async function loadAISettings() {
   try {
@@ -1341,7 +1411,13 @@ $('#clear-api').addEventListener('click', async () => {
   } catch (error) { toast(error.message); }
 });
 modelSelect.addEventListener('change', async () => {
-  try { await api('/api/ollama/model', { model: modelSelect.value }); await checkOllama(); }
+  const model = modelSelect.value;
+  const save = () => api('/api/ollama/model', { model });
+  try {
+    if (labModels) updateModelPlan(save);
+    else await save();
+    await checkOllama();
+  }
   catch (error) { toast(error.message); }
 });
 $('#ai-action').addEventListener('click', async () => {
