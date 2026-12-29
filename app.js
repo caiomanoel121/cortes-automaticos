@@ -250,15 +250,10 @@ function renderJob(job) {
   $('#draft-review').classList.add('hidden');
   if (job.phase === 'review' && job.draft) {
     showDraftReview(job.draft);
-    if (concatBatchId === job.draft.id) {
-      concatBatchId = null;
-      if (job.draft.addedClipId != null) prepareConcat();
-    }
     return;
   }
   if (job.phase === 'done' && job.result) { showResults(job.result); refreshStoredProjects(); return; }
   if (['error', 'cancelled'].includes(job.phase)) {
-    concatBatchId=concatAfterExport=null;
     stopPolling(); showIdle(); refreshStoredProjects();
     if (job.diagnostics && Object.keys(job.diagnostics).length) setProjectStatusVisible(true);
     if (job.phase === 'error') {
@@ -373,13 +368,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) poller = setTimeout(pollJobStatus, 6000);
   else pollJobStatus();
 });
-let concatAfterExport=null;
-let concatBatchId=null;
 function showResults(result, focusName) {
-  if(concatAfterExport && concatAfterExport===result.id && result.clips.length) {
-    concatAfterExport=null;
-    queueMicrotask(()=>$('#result-concat').click());
-  }
   stopPolling();
   refreshFeedbackTotals();
   if (reviewResult?.id !== result.id) {
@@ -411,6 +400,9 @@ function showResults(result, focusName) {
   setProjectStatusVisible(true);
   statusTitle.textContent = 'Cortes prontos';
   $('#result-summary').textContent = `${result.clips.length} cortes escolhidos por ${result.model || 'IA local'}${result.heatmapUsed ? ' + faixa Mais reproduzidos' : ''} · “${result.title}”`;
+  if(!result.manual && result.clips.length===1) $('#result-summary').textContent='1 corte · '+result.title;
+  if(result.manual) $('#result-summary').textContent='Edição manual · '+result.title;
+  if(result.montageName || result.montageWarning) $('#result-summary').textContent+=' · '+(result.montageWarning || 'Montagem salva em '+result.montageName);
   $('#review-count').textContent = `${result.clips.length} ${result.clips.length === 1 ? 'corte' : 'cortes'}`;
   const hasClips = result.clips.length > 0;
   $('.preview-shell').classList.toggle('hidden', !hasClips);
@@ -1052,10 +1044,10 @@ $('#create-form').addEventListener('submit', async event => {
     const standardCaptions = false;
     releaseSourcePreview();
     draftVideo.pause();
+    await flushEditorSave();
     await flushCaptionDrafts();
     const direct=autoExport.checked;
-    const started=await api('/api/generate', { ...source,...projectOptions(), openConcat:direct, standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
-    concatAfterExport=direct ? started.projectId : null;
+    await api('/api/generate', { ...source,...projectOptions(), standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
     stopPolling();
@@ -1072,33 +1064,36 @@ $('#create-form').addEventListener('submit', async event => {
     updateYoutubeSessionControls();
   }
 });
-for (const button of document.querySelectorAll('.open-concat')) {
-  button.onclick = async () => {
-    const label=button.textContent;
-    button.disabled=true;
-    button.textContent='Preparando Concat…';
-    try {
-      await flushCaptionDrafts();
-      $('#clip-preview').pause();
-      draftVideo.pause();
-      sourcePreview.pause();
-      toast(button.id==='result-concat'?'Montando a linha do tempo com os cortes…':'Preparando o editor integrado. Primeiro uso: 126 MB.');
-      const opened = await window.cortesSecure.openConcat(button.id==='result-concat'?reviewResult?.id:null);
-      if (!opened) toast('O Concat já está aberto ou está iniciando.');
-    } catch(error) { toast(error.message); }
-    finally { button.textContent=label; button.disabled=false; }
-  };
-}
-window.cortesSecure?.onConcatMore?.(async(id,count)=>{
-  try {
-    const {draft}=await api('/api/projects/editor',{id});
+let openingEditor=false;
+async function openInternalEditor(id){
+  if(openingEditor || draftSubmitting)return;
+  openingEditor=true;
+  const buttons=document.querySelectorAll('.open-editor');
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    await flushEditorSave();
+    await flushCaptionDrafts();
+    if(!id && !usingLocalVideo){
+      const file=await window.cortesSecure.chooseLocalVideo();
+      if(!file)return;
+      setVideoSource(file);
+    }
+    const {draft}=await api(id?'/api/projects/editor':'/api/projects/manual',id?{id}:{});
+    stopPolling();
+    $('#clip-preview').pause();
+    draftVideo.pause();
+    releaseSourcePreview();
     window.cortesLayout.showPage('review',{focus:true});
     showDraftReview(draft);
-    if (!draft.canGenerateMore) return toast('Não há mais trechos disponíveis.');
-    draftAddCount.value=String(count);
-    await submitDraft('add-cut','concat');
-  } catch(error) { toast(error.message); }
-});
+    enterEditMode();
+  }catch(error){toast(error.message);}
+  finally{openingEditor=false;buttons.forEach(b=>b.disabled=false);}
+}
+for(const button of document.querySelectorAll('.open-editor')){
+  button.onclick=()=>button.id==='result-editor'
+    ? reviewResult?.id && openInternalEditor(reviewResult.id)
+    : openInternalEditor();
+}
 function setVideoSource(file) {
   usingLocalVideo = Boolean(file);
   urlInput.disabled = usingLocalVideo;

@@ -49,3 +49,13 @@ test('manual trims, face tracking and invalid hooks play in source order',()=>{
   }
 });
 
+test('edição respeita mídia parcial, duração fixa e limites da fala',()=>{
+ const source=fs.readFileSync(require.resolve('./project-review.js'),'utf8');
+ const run=vm.runInNewContext(source.slice(source.indexOf('function suggestTrim('),source.indexOf('function recordTrim('))+';suggestTrim');
+ const media={start:10,end:30}, clip={start:11,end:21};
+ assert.deepEqual({...run(clip,media,-5)}, {start:10,end:20});
+ assert.deepEqual({...run(clip,media,20)}, {start:20,end:30});
+ assert.deepEqual({...run(clip,media,'speech',[{start:18,end:20},{start:12,end:15}])},{start:11.85,end:20.15});
+ assert.equal(run(clip,media,'speech',[]),null);
+ assert.equal(run(clip,media,'speech',[{start:19,end:19.1}]),null);
+});

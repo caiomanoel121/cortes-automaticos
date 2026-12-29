@@ -1703,6 +1703,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
     const titleFile = layout?.title.text ? path.basename(srt,'.srt') + '.title.txt' : '';
     if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),wrapTitle(layout.title.text),'utf8');
     const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start);
+    if(input.silentSource) for(let i=0;i<graph.length;i++) graph[i]=graph[i].replace('[0:a]','anullsrc=r=48000:cl=stereo:d='+(clipEnd-clipStart).toFixed(6)+',');
     await renderGraph(['-y','-ss',clipStart.toFixed(3),'-i',clipVideo],graph,'[picture]','[ac]',hasEffects ? seconds : clipEnd-clipStart);
   }
   return Boolean(burn);
@@ -2221,7 +2222,20 @@ async function executeJob(input, videoJob, youtubeSession) {
     }
     const formats = new Set(record.completed.map(clip => composition.clipFormat(clip,input.horizontal)));
     const format = formats.size > 1 ? 'mixed' : composition.clipFormat(record.completed[0],input.horizontal);
-    record.result = {id:key,originalCleanup:input.trashOriginal ? 'pending' : 'kept',
+    const order=new Map(record.proposals.map((p,i)=>[p.id,i]));
+    record.completed.sort((a,b)=>order.get(a.proposalId)-order.get(b.proposalId));
+    let montageName,montageWarning;
+    if(record.montage && record.completed.length>1){
+      update('export','Montando a sequência final…',99);
+      try{
+        montageName=await require('./timeline-render').assemble({clips:record.completed,output,downloadStage,runVideo,tool,signal});
+      }catch(error){
+        signal.throwIfAborted();
+        console.warn('Montagem:',error.message);
+        montageWarning='Não foi possível juntar a sequência. Os cortes individuais foram preservados.';
+      }
+    }
+    record.result = {id:key,manual:!!input.manual,montageName,montageWarning,originalCleanup:input.trashOriginal ? 'pending' : 'kept',
       sourceDuration:record.sourceDuration,title:meta.title,format,
       model:(input.ai.provider === 'api' ? 'API · ' : '') + input.ai.model,clips:record.completed,
       output,burnSubtitles:input.burnSubtitles,captionFallback:captionFallback || (whisperXAuto && selectedTiming && selected.some(clip => !aligned.has(clip.id) && !clip.captionEdits?.length && !clip.captionTimes?.length && !clip.captionAlternative) ? 'Alguns cortes mantiveram a legenda da transcrição. Confira as falas antes de postar.' : undefined),heatmapUsed:record.completed.some(clip => clip.heatmapScore != null)};
@@ -2552,12 +2566,12 @@ async function addProjectCut(project) {
       ...(record.input.simple ? simpleClip(record.input.simple,clip.title) : {})}));
     newMedia = await prepareAdditionalMedia(project,newClips);
     signal.throwIfAborted();
-    const proposals = record.concatBatch ? newClips : [...record.proposals,...newClips];
+    const proposals = record.replaceBatch ? newClips : [...record.proposals,...newClips];
     const next = {...record,proposals};
     delete next.extraCutRequest;
-    if (record.concatBatch) {
+    if (record.replaceBatch) {
       next.previousRanges = [...(record.previousRanges || []), ...record.proposals.map(({start,end})=>({start,end}))];
-      delete next.concatBatch;
+      delete next.replaceBatch;
       delete next.comparison;
     }
     if (next.comparison) {
@@ -2578,7 +2592,7 @@ async function addProjectCut(project) {
     await Promise.allSettled(newMedia.map(file => fs.promises.unlink(file)));
     if (project.phase === 'pausing' && signal.aborted) return;
     if (!signal.aborted) clearRankingCheckpoints(record,'adding-cut');
-    delete record.concatBatch;
+    delete record.replaceBatch;
     delete record.extraCutRequest;
     try { projects.save(record); } catch (saveError) { console.warn('Busca de cortes:',saveError.message); }
     project.reviewNotice = signal.aborted ? 'Busca cancelada. Seus cortes e ajustes foram salvos.' : error.message;
@@ -2612,9 +2626,9 @@ function projectDraft(record,notice,addedClipId) {
     })};
 }
 
-function reopenForEditing(record) {
+function reopenForEditing(record,forceCopy=false) {
   if (!record.proposals?.length) throw new Error('Este projeto não tem cortes para editar.');
-  if (!record.result && (!record.completed.length || record.screened && record.input.reviewBeforeExport)) return record;
+  if (!forceCopy && !record.result && (!record.completed.length || record.screened && record.input.reviewBeforeExport)) return record;
   const id = randomUUID();
   const originals = path.resolve(record.archive,'originais');
   const previousId = record.id;
@@ -3152,7 +3166,7 @@ async function handleProjects(req,res,action,params) {
   try {
     if (req.method === 'GET' && action === 'list') return json(res,200,projects.list({page:Number(params.get('page'))}));
     if (req.method !== 'POST') return json(res,404,{error:'Opção de projeto desconhecida.'});
-    const capacities = ['pilot-history','covers','save','feedback','export','compare','switch','rate','add-cut','split','manual-cut','duplicate-cut','join-cut'];
+    const capacities = ['move-cut','pilot-history','covers','save','feedback','export','compare','switch','rate','add-cut','split','manual-cut','duplicate-cut','join-cut'];
     const teachesCaptions = action === 'learn-captions';
     const body = await parseBody(req,teachesCaptions || action === 'caption-draft' || capacities.includes(action) ? 1_600_000 : undefined);
     const previous = job;
@@ -3178,14 +3192,14 @@ async function handleProjects(req,res,action,params) {
         line => { output += line+'\n'; },null,{controller:new AbortController()});
       const info = JSON.parse(output);
       const duration = Number(info.format?.duration);
-      if (!Number.isFinite(duration) || duration<=0 || !info.streams.some(s=>s.codec_type==='video'))
-        return json(res,400,{error:'O arquivo não contém um vídeo com duração válida.'});
+      if (!Number.isFinite(duration) || duration<1 || !info.streams.some(s=>s.codec_type==='video'))
+        return json(res,400,{error:'Escolha um vídeo com pelo menos um segundo.'});
       if (job!==previous || server.isBusy() || selectedVideo!==file || queueStarting)
         return json(res,409,{error:'A seleção mudou. Escolha o vídeo novamente.'});
       const title = path.parse(file).name;
-      const end = Math.min(60,duration);
+      const end = duration;
       const record = {version:1,id:randomUUID(),archive:VIDEO_ARCHIVE,video:file,sourceDuration:duration,meta:{duration,title},
-        input:{localVideo:file,manual:true,reviewBeforeExport:true,ai:{provider:'manual',model:''},
+        input:{localVideo:file,manual:true,silentSource:!info.streams.some(s=>s.codec_type==="audio"),reviewBeforeExport:true,ai:{provider:'manual',model:''},
           enhancements:{...videoEnhancementOptions(),speakerReframe:false,sceneSnap:false,trimPauses:false,preciseCaptions:false},
           horizontal:true,burnSubtitles:false,whisperX:false,count:1,duration:end,trashOriginal:false},
         segments:[],captionSegments:[],captionTiming:2,completed:[],diagnostics:{},
@@ -3471,13 +3485,40 @@ async function handleProjects(req,res,action,params) {
       if (exported.has(clip.id)) throw new Error('Revise a legenda dos cortes já exportados na tela de resultados.');
       applyCaptionOptions(record,clip,changes);
     }
-    if (action === 'export' && !proposals.some(clip => clip.selected)) return json(res,400,{error:'Marque pelo menos um corte.'});
+    if (action === 'export' && body.soloId===undefined && !proposals.some(clip => clip.selected)) return json(res,400,{error:'Marque pelo menos um corte.'});
     if (['export','add-cut','split','manual-cut','join-cut'].includes(action) && (waveformTask || subtitleJob)) return json(res,409,{error:'Aguarde o carregamento da forma de onda ou a comparação de legendas.'});
     const input = typeof body.whisperX === 'boolean' ? {...record.input,whisperX:body.whisperX} : record.input;
-    const next = {...record,input,proposals,exportRequested:action === 'export'};
+    const next = {...record,input,proposals,exportRequested:action === 'export',montage:action==='export' && body.montage===true};
     if (record.comparison) {
       const {active,variants,ratings} = record.comparison;
       next.comparison = {active,variants:{...variants,[active]:proposals},ratings:{...ratings}};
+    }
+    if(action==='export' && body.soloId!==undefined){
+      const active=proposals.find(c=>c.id===body.soloId);
+      if(!active || exported.has(active.id))throw Error('Selecione um corte pendente.');
+      // Preserve the working draft and its checkboxes. Render a single independent revision.
+      next.exportRequested=false;
+      next.montage=false;
+      projects.save(next);
+      previous.record=next;
+      const copy=reopenForEditing(structuredClone({...next,proposals:[{...active,selected:true,discardReason:undefined}]}),true);
+      copy.exportRequested=true;
+      projects.save(copy);
+      const task={record:copy,phase:'starting',source:previous.source,percent:0,controller:new AbortController(),child:null,downloads:0};
+      job=task;
+      executeJob(copy.input,task);
+      return json(res,200,{ok:true});
+    }
+    if(action==='move-cut'){
+      const index=proposals.findIndex(c=>c.id===body.clipId);
+      const target=index+body.step;
+      if(exported.size || index<0 || ![-1,1].includes(body.step) || !proposals[target])
+        return json(res,400,{error:'Este corte não pode ser movido.'});
+      [proposals[index],proposals[target]]=[proposals[target],proposals[index]];
+      projects.save(next);
+      previous.record=next;
+      previous.addedClipId=body.clipId;
+      return json(res,200,{draft:projectDraft(next,'Ordem da montagem atualizada.',body.clipId)});
     }
     if (['compare','switch','rate'].includes(action) && (exported.size || waveformTask)) {
       return json(res,409,{error:'A comparação exige uma revisão antes da exportação e nenhuma análise de onda em andamento.'});
@@ -3536,7 +3577,7 @@ async function handleProjects(req,res,action,params) {
       if (queueStarting || ollamaPull.phase === 'pulling' || activeOllamaSetup) {
         return json(res,409,{error:'Aguarde o processamento ou a preparação da IA terminar.'});
       }
-      next.concatBatch = body.variant === 'concat' && !record.completed.length;
+      next.replaceBatch = body.variant === 'replace-batch' && !record.completed.length;
       next.extraCutRequest = count;
       projects.save(next);
       queue.running = false;
@@ -4089,7 +4130,7 @@ async function generateProject(body,respond,item) {
     } else {
       executeJob(input, videoJob, youtubeSession);
     }
-    return respond(202,{ok:true,...(body.openConcat ? {projectId:videoJob.record.id} : {})});
+    return respond(202,{ok:true});
 }
 
 const server = http.createServer(async (req,res) => {
@@ -4589,11 +4630,6 @@ server.forgetYoutubeSession = () => {
 };
 server.probeWhisperVulkan = probeWhisperVulkan;
 server.localVideoExtensions = LOCAL_VIDEO_EXTENSIONS;
-server.concatProject = id => {
-  if(typeof id!=='string')return null;
-  const r=projects.read(id);
-  return r?.result?.output ? {id,output:r.result.output,clips:r.result.clips,more:!r.input.manual && canGenerateMore(r)} : null;
-};
 server.selectLocalVideo = file => {
   if (!path.isAbsolute(file) || !LOCAL_VIDEO_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase()) || !fs.lstatSync(file, {throwIfNoEntry:false})?.isFile()) {
     throw new Error('Escolha um arquivo de vídeo válido do PC.');

@@ -139,7 +139,7 @@
                 <button id="clear-video-file" class="text-button hidden" type="button">Voltar ao link</button>
               </div>
               <div class="create-footer">
-                <button type="button" class="secondary open-concat">Editar no Concat sem IA</button>
+                <button type="button" class="secondary open-editor">Editar vídeo local sem IA</button>
                 <button id="generate" class="primary" type="submit">Gerar cortes</button>
               </div>
               <details id="youtube-session" class="simple-details">
@@ -223,7 +223,9 @@
               <div class="editor-actions">
                 <button id="draft-show-list" class="secondary" type="button" data-draft-editor-only>Voltar aos cortes</button>
                 <button id="draft-save" class="secondary" type="button" data-draft-editor-only>Salvar revisão</button>
-                <button id="draft-export" class="primary" type="button">Exportar e abrir no Concat</button>
+                <label id="montage-option" data-draft-editor-only title="Gera também um MP4 na ordem da lista, no formato do primeiro corte"><input type="checkbox" id="draft-montage"> Montagem única + cortes</label>
+                <button id="draft-solo" class="secondary" type="button" title="Exporta o corte aberto e mantém a seleção do projeto">Exportar só este</button>
+                <button id="draft-export" class="primary" type="button">Exportar seleção</button>
               </div>
             </header>
             <div class="editor-workbench">
@@ -245,8 +247,8 @@
               <section class="editor-monitor" aria-label="Prévia do corte">
                 <header class="editor-panel-heading">
                   <h3 data-draft-editor-only>Monitor do corte</h3>
-                  <h3 id="draft-preview-title" hidden></h3><label data-draft-quick-only style="flex:1;min-width:0">Nome no Concat<input id="quick-clip-name" maxlength="90" style="width:100%"></label>
-                  <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Abrir no Concat</button>
+                  <h3 id="draft-preview-title" hidden></h3><label data-draft-quick-only style="flex:1;min-width:0">Nome do corte<input id="quick-clip-name" maxlength="90" style="width:100%"></label>
+                  <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Abrir editor</button>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
                   <select id="draft-preview-mode" data-draft-editor-only><option value="clip">Corte selecionado</option><option value="full">Vídeo completo</option></select>
                 </header>
@@ -509,12 +511,20 @@
                     <button id="timeline-wave-toggle" type="button" class="secondary" aria-pressed="false">Onda de áudio</button>
                     <button id="draft-add-manual" type="button" class="secondary">Novo trecho</button>
                     <button id="draft-split" type="button" class="secondary" title="Dividir no cursor (S)" disabled>Dividir</button>
+                    <button type="button" class="secondary" id="trim-back" title="Desfazer ajuste de tempo" disabled>Desfazer</button>
+                    <button type="button" class="secondary" id="trim-forward" title="Refazer ajuste de tempo" disabled>Refazer</button>
+                    <button type="button" class="secondary" id="trim-left" title="Deslocar o trecho mantendo a duração">−1 s</button>
+                    <button type="button" class="secondary" id="trim-right" title="Deslocar o trecho mantendo a duração">+1 s</button>
+                    <button type="button" class="secondary" id="trim-speech" title="Aparar as bordas pelas legendas, com margem de 150 ms">Ajustar à fala</button>
                     <button id="draft-mark-in" type="button" class="secondary" title="Começar o corte no cursor (I)" disabled>Marcar início</button>
                     <button id="draft-mark-out" type="button" class="secondary" title="Terminar o corte no cursor (O)" disabled>Marcar fim</button>
+                    <button type="button" class="secondary" id="move-before">Subir corte</button>
+                    <button type="button" class="secondary" id="move-after">Descer corte</button>
                     <button id="draft-duplicate" type="button" class="secondary" disabled>Duplicar</button>
                   </div>
                 </header>
                 <div class="clip-timeline-body">
+                  <div id="assembly-strip" aria-label="Sequência da montagem" hidden></div>
                   <div class="clip-ruler"><div aria-hidden="true" id="clip-ruler-labels"></div>
                     <input id="clip-playhead" class="clip-playhead" aria-label="Posição no corte" type="range" min="0" max="1" step=".01" value="0">
                   </div>
@@ -571,7 +581,7 @@
             <div class="result-toolbar">
               <p id="result-summary" class="result-summary"></p>
               <div class="review-actions">
-                <button type="button" id="result-concat" class="secondary open-concat">Editar no Concat</button>
+                <button type="button" id="result-editor" class="secondary open-editor">Editar uma cópia</button>
                 <button id="open-folder" class="secondary" type="button">Abrir pasta dos cortes</button>
                 <button id="new-project" class="primary" type="button">Novo vídeo</button>
               </div>

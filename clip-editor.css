@@ -272,3 +272,10 @@
 #app-shell .clip-layer-timing { bottom:auto; height:21px; box-sizing:border-box; }
 #app-shell .clip-layer-timing:active { cursor:grabbing; z-index:2; }
 #app-shell .clip-layer-timing:focus-visible { outline:2px solid #fff; outline-offset:-2px; }
+
+#assembly-strip:not([hidden]) { display:flex; gap:4px; overflow-x:auto; margin:4px 0 10px var(--track-label); }
+#app-shell #assembly-strip button { min-width:94px; flex-basis:0; min-height:28px; padding:4px 8px; border-radius:6px; border:1px solid #497783; background:#203e49; color:#dbf5ff; font:12px Consolas,monospace; white-space:nowrap; }
+#app-shell #assembly-strip button.excluded { background:#292936; border-style:dashed; color:#aaaabd; }
+#app-shell #assembly-strip button[aria-pressed=true] { background:#44376d; border-color:#c7b9fc; color:white; }
+#app-shell #montage-option[hidden] {display:none}
+#app-shell .editor-actions {flex-wrap:wrap}

@@ -1226,6 +1226,14 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal(duplicate.status,200,duplicate.error);
     assert.deepEqual(duplicate.draft.clips.map(clip => clip.selected),[true,false]);
     assert.deepEqual(duplicate.draft.clips[1].faceTrack,faceTrack);
+    const solo=duplicate.draft.clips[1].id;
+    assert.equal((await api('/api/projects/export',{id,soloId:solo,montage:true,clips:duplicate.draft.clips})).status,200);
+    const isolated=(await state('done')).result;
+    assert.notEqual(isolated.id,id);
+    assert.deepEqual(isolated.clips.map(c=>c.proposalId),[solo]);
+    assert.ok(!isolated.montageName);
+    assert.deepEqual(store.read(id).proposals.map(c=>c.selected),[true,false]);
+    assert.equal((await api('/api/projects/editor',{id})).status,200);
     assert.equal((await api('/api/projects/export',{id,clips:duplicate.draft.clips})).status,200);
     const {result} = await state('done');
     const videoFile = path.join(result.output,result.clips[0].name);
@@ -1426,7 +1434,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
           let batch = draft.clips;
           const used = new Set(batch.map(clip=>clip.start));
           for (const amount of [3,1]) {
-            const response = await api('/api/projects/add-cut',{id:batchId,clips:batch,count:amount,variant:'concat'});
+            const response = await api('/api/projects/add-cut',{id:batchId,clips:batch,count:amount,variant:'replace-batch'});
             assert.equal(response.status,202);
             batch = (await state('review')).draft.clips;
             assert.equal(batch.length,amount);

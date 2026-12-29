@@ -59,15 +59,29 @@ function reviewWindow(rows,total,input) {
   const range=input.contextRange;
   const length=Math.min(total,range ? Math.min(range.max,Math.max(range.min,30)) : Number(input.duration)||30);
   const speech=rows.filter(r=>r.text?.trim() && r.end>r.start && r.end<=total && r.start>=0);
-  let best={start:0,end:length},score=-1,right=0,weight=0;
-  const value=r=>Math.min(10,r.end-r.start)+(/[!?]/.test(r.text)?2:0);
+  // Integrate speech coverage once, including partial phrases without counting overlaps twice.
+  const spans=[];
+  for(const row of speech.sort((a,b)=>a.start-b.start)) {
+    const tail=spans.at(-1);
+    if(tail && tail.end>=row.start) tail.end=Math.max(tail.end,row.end);
+    else spans.push({start:row.start,end:row.end});
+  }
+  function integral() {
+    let i=0,sum=0;
+    return time=>{
+      while(i<spans.length && spans[i].end<=time) {
+        sum+=spans[i].end-spans[i].start;
+        i++;
+      }
+      return sum+(i<spans.length?Math.max(0,time-spans[i].start):0);
+    };
+  }
+  const left=integral(),right=integral();
+  let best={start:0,end:length},score=-1;
   for(const row of speech) {
-    const start=Math.min(row.start,total-length),end=start+length;
-    while(right<speech.length && speech[right].start<end) weight+=value(speech[right++]);
-    const last=speech[right-1];
-    const rank=weight-(last.end>end?value(last):0);
-    if(rank>score){best={start,end};score=rank;}
-    weight-=value(row);
+    const start=Math.min(row.start,total-length),end=Math.min(total,start+length);
+    const rank=right(end)-left(start);
+    if(rank>score+1e-6){best={start,end};score=rank;}
     if(end>=total)break;
   }
   return best;

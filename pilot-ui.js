@@ -13,7 +13,7 @@ function mode(pro){
  el('basic050').setAttribute('aria-pressed',!pro);
  el('pro050').setAttribute('aria-pressed',pro);
  el('draft-review').dataset.mode=pro?'edit':'quick';
- el('draft-export').textContent=pro?'Exportar seleção':'Exportar e abrir no Concat';
+ if(typeof draftProject!=='undefined' && draftProject?.clips?.length)updateDraftSelection();
  if(typeof draftProject!=='undefined'&&draftProject?.clips?.length)window.cortesEditor?.updateMode();
  remember('mode',pro?'pro':'simple');
 }

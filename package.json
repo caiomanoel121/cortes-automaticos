@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test internal-editor.test.js final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
@@ -29,9 +29,9 @@
       "server.js",
       "model-download.js",
       "clip-checks.js",
+      "timeline-render.js",
       "timeline-index.js",
       "ollama-storage.js",
-      "concat-project.js",
       "project-store.js",
       "project-review.js",
       "editor-layout.js",
@@ -94,10 +94,6 @@
       "releaseType": "release"
     },
     "extraResources": [
-      {
-        "from": "ConcatHost.cs",
-        "to": "ConcatHost.cs"
-      },
       {
         "from": "tools",
         "to": "tools",

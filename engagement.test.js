@@ -30,3 +30,7 @@ test('revisão privilegia fala e mantém duração e limites',()=>{
  assert.deepEqual(window([],6,{duration:30}),{start:0,end:6});
  assert.deepEqual(window([],100,{contextRange:{min:40,max:60}}),{start:0,end:40});
 });
+test('não perde a fala quando a última frase ultrapassa a janela',()=>{
+ const rows=[{start:0,end:1,text: 'oi'},{start:10,end:50,text:'uma fala longa'}];
+ assert.deepEqual(require('./engagement').reviewWindow(rows,60,{duration:20}),{start:10,end:30});
+});

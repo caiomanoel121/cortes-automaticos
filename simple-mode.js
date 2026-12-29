@@ -54,7 +54,7 @@
   const caption = group('Legenda · uma palavra por vez', 'captionStyle', [['clean', 'Clássica'], ['bold', 'Destaque'], ['pink', 'Rosa'], ['gold', 'Amarela'], ['box', 'Caixa'], ['off','Sem']]);
   const auto = $('#auto-export');
   auto.checked = false;
-  const direct=auto.closest('label');direct.className='simple-toggle';direct.querySelector('span').textContent='Abrir direto no Concat após gerar';
+  const direct=auto.closest('label');direct.className='simple-toggle';direct.querySelector('span').textContent='Exportar automaticamente sem revisão';
   const appearance=make('section',{className:'cut-extras'});
   const amount=make('div',{className:'choice-group pick-amount'});
   amount.append(make('span',{textContent:'Quantos cortes'}));
