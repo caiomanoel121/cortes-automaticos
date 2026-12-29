@@ -842,7 +842,8 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
   if (isApi) headers.Authorization = 'Bearer ' + globalThis.CORTES_AI_API_KEY;
   const requestBody = isApi
     ? { model: ai.model, stream: false, response_format: { type: 'json_object' }, messages, temperature: 0.15, max_tokens: maxTokens }
-    : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: ai.singleClip ? 0 : 0.15, num_predict: localMaxTokens } };
+    // Sampling made equal requests pick different clips.
+    : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: 0, num_predict: localMaxTokens } };
   let contextLimit;
   if (!isApi) {
     contextLimit = rankingContext(messages,localMaxTokens,ai.plannedContext || requestBody.options.num_ctx,false);

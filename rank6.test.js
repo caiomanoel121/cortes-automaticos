@@ -38,6 +38,7 @@ test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', 
   assert.match(first.messages[1].content,/#0 .*Você ganhou\?\n#1 .*Não, eu perdi\.\nPicos/);
   for (const other of others) {
     assert.equal(other.format.properties.clips.maxItems,undefined);
+    assert.equal(other.options.temperature,0);
     assert.ok(first.options.num_predict < other.options.num_predict);
     assert.ok(first.messages[0].content.length < other.messages[0].content.length);
   }

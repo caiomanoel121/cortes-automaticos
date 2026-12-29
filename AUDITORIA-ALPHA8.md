@@ -49,6 +49,16 @@ Com falha simulada do comando em Rust, o vídeo de 37 s terminou pelo JavaScript
 
 Instalador de 205378253 bytes. SHA-256 965908FA79BAF343C7B109FC97279CCE7F9225315E9BC21F7895688394C15024. 238 arquivos instalados conferidos por hash, abertura confirmada por uiReady e nenhum processo restante ao fechar.
 
+## Depois do instalador: escolha estável dos cortes
+
+Esta correção está no código e **não está no instalador acima**.
+
+Em vídeos com mais de 180 s, ou com mais de um corte pedido, a seleção local usava temperatura 0,15 sem semente. No trecho de 7 min, seis repetições do mesmo pedido deram seis respostas. O terceiro candidato oscilava entre 75, 85 e 95 pontos e às vezes vencia o primeiro, sempre com 92. Com temperatura 0, seis repetições deram a mesma resposta, duas delas após recarregar o modelo.
+
+Toda a seleção local passou a usar temperatura 0. Conferência no aplicativo, com a mesma transcrição e o modelo recarregado: Normal escolheu 26,74 a 46,74 s em 2 de 2 rodadas e Máxima escolheu 67,18 a 87,18 s em 2 de 2. Os 181 testes Node passaram.
+
+Analisar de novo o mesmo vídeo com as mesmas opções tende a repetir os cortes. A estabilidade foi medida em um vídeo e um computador e não comprova que o corte escolhido seja o melhor. A API externa continua com temperatura 0,15.
+
 ## Pendências
 
-Continuar a migração para Rust, acelerar o modo Normal por outro caminho, reduzir a variação da escolha dos cortes, validar o falante ativo com vídeos anotados e homologar em NVIDIA, Intel, outro Windows e lives de várias horas.
+Continuar a migração para Rust, acelerar o modo Normal por outro caminho, avaliar com pessoas a qualidade dos cortes escolhidos, validar o falante ativo com vídeos anotados e homologar em NVIDIA, Intel, outro Windows e lives de várias horas.
