@@ -51,7 +51,7 @@ Instalador de 205378253 bytes. SHA-256 965908FA79BAF343C7B109FC97279CCE7F9225315
 
 ## Depois do instalador: escolha estável dos cortes
 
-Esta correção está no código e **não está no instalador acima**.
+Esta correção está no código e não está no instalador acima. Foi incluída na Alpha 9.
 
 Em vídeos com mais de 180 s, ou com mais de um corte pedido, a seleção local usava temperatura 0,15 sem semente. No trecho de 7 min, seis repetições do mesmo pedido deram seis respostas. O terceiro candidato oscilava entre 75, 85 e 95 pontos e às vezes vencia o primeiro, sempre com 92. Com temperatura 0, seis repetições deram a mesma resposta, duas delas após recarregar o modelo.
 

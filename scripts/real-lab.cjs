@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'lab-video-'));
 if(process.argv[4])fs.copyFileSync(path.join(process.argv[4],'speech-v1.sqlite'),path.join(root,'speech-v1.sqlite'));
-const app=path.resolve(process.env.LAB_STAGE||'release/tauri-stage8');
+const app=path.resolve(process.env.LAB_STAGE||'release/tauri-stage9');
 const env=process.env;
 Object.assign(env,{CORTES_APP_DATA:root,CORTES_LAB:'1',CORTES_PORT:'0',CORTES_EMBEDDED:'1',CORTES_TOOLS_DIR:path.join(app,'tools'),CORTES_VIDEOS_DIR:path.join(root,'videos'),CORTES_LEGACY_CAPTIONS:path.join(env.APPDATA,'cortes-automaticos/workspace/caption-models'),OLLAMA_MODELS:path.join(env.LOCALAPPDATA,'br.cortesautomaticos.lab2/models'),OLLAMA_INSTALL_DIR:path.join(env.LOCALAPPDATA,'br.cortesautomaticos.lab/ollama')});
 globalThis.CORTES_SESSION_TOKEN=require('node:crypto').randomUUID();
