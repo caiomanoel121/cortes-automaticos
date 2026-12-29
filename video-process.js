@@ -19,6 +19,10 @@ function runTool(toolsDirectory,exe,args,onLine,envOverrides = null,videoJob = n
       }catch{}
     }
     if (videoJob) videoJob.child = child;
+    if (args.includes('testsrc2=s=1920x1080:r=30') && args.includes('null')) {
+      const deadline=setTimeout(()=>stopVideoProcess(child),10000);
+      child.once('close',()=>clearTimeout(deadline));
+    }
     const recentErrors = [];
     let explicitError;
     const recordError = line => {
@@ -85,17 +89,60 @@ const hardwareEncoders = [
   ['GPU Windows Media Foundation',['-c:v','h264_mf','-hw_encoding','1','-rate_control','quality','-quality','72','-pix_fmt','nv12']]
 ];
 
-function createVideoEncoder() {
-  let preferred,lastEncoder;
+const fs=require('node:fs/promises');
+const inspect=require('node:util').promisify(execFile);
+let identity,expires=0;
+
+async function detectHardware() {
+  const binary=path.join(process.env.CORTES_TOOLS_DIR || path.join(__dirname,'tools'),'ffmpeg.exe');
+  const shell=path.join(process.env.SystemRoot || 'C:/Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+  const options={windowsHide:true,timeout:3000};
+  const [version,cards]=await Promise.all([
+    inspect(binary,['-version'],options),
+    inspect(shell,['-NoProfile','-NonInteractive','-Command',
+      'Get-CimInstance Win32_VideoController -ErrorAction Stop | Sort-Object PNPDeviceID | Select-Object Name,PNPDeviceID,DriverVersion | ConvertTo-Json -Compress'],options)
+  ]);
+  const devices=[].concat(JSON.parse(cards.stdout));
+  if (!devices.length || devices.some(d=>!d.PNPDeviceID || !d.DriverVersion) || !version.stdout.trim()) return null;
+  return JSON.stringify([version.stdout,devices,hardwareEncoders]);
+}
+
+function machineIdentity() {
+  if (process.platform!=='win32' || !process.env.CORTES_APP_DATA) return null;
+  if (Date.now()>=expires) {
+    expires=Date.now()+300000;
+    identity=detectHardware().catch(()=>null);
+  }
+  return identity;
+}
+
+function createVideoEncoder({directory=process.env.CORTES_APP_DATA,identify=machineIdentity}={}) {
+  let preferred,lastEncoder,savedKey;
   return async (run,before,after,{fast,encoder:choice="auto",device=-1,threads,signal,onEncoder,limitCpu = false,encode}) => {
-    const key=choice+':'+device;
+    const machine=fast && choice!=='cpu' ? await identify() : null;
+    const key=JSON.stringify([machine,choice,device]);
+    const file=machine && directory && path.join(directory,'encoder-'+require('node:crypto').createHash('sha256').update(JSON.stringify([choice,device])).digest('hex')+'.json');
+    signal.throwIfAborted();
     if(lastEncoder!==key){preferred=undefined;lastEncoder=key;}
     const render = encode || (args => run([...before,...args,...after]));
     if (fast && preferred === undefined) {
+      let cached;
+      if (file) {
+        try {
+          const saved=JSON.parse(await fs.readFile(file,'utf8'));
+          if (saved.key===key) cached=saved.codec;
+        } catch {}
+      }
+      const candidates=[];
       for (const original of hardwareEncoders) {
         const encoder=choice==='nvenc'&&original[1].includes('h264_nvenc')&&Number.isInteger(device)&&device>=0&&device<16?
           [original[0]+' · GPU '+device,[...original[1],'-gpu',String(device)]]:original;
         if(choice!=='auto'&&!encoder[1].includes('h264_'+choice))continue;
+        candidates.push(encoder);
+      }
+      preferred=candidates.find(item=>item[1][1]===cached);
+      for (const encoder of candidates) {
+        if (preferred) break;
         signal.throwIfAborted();
         try {
           await run(['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=30',
@@ -108,11 +155,20 @@ function createVideoEncoder() {
     }
     if (fast && preferred) {
       try {
+        signal.throwIfAborted();
         await render(preferred[1]);
+        if (file && savedKey!==key) {
+          try {
+            await fs.writeFile(file,JSON.stringify({key,codec:preferred[1][1]}));
+            savedKey=key;
+          } catch {}
+        }
         onEncoder?.(preferred[0]);
         return;
       } catch { signal.throwIfAborted(); }
     }
+    if (fast && preferred && file) { savedKey=undefined; await fs.unlink(file).catch(()=>{}); }
+    signal.throwIfAborted();
     const cpuArgs = ['-c:v','libx264','-preset','veryfast','-crf','22'];
     if (fast || limitCpu) cpuArgs.push('-threads',String(threads));
     await render(cpuArgs);
