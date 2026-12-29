@@ -9,6 +9,8 @@ fn choose(input: &Value) -> Option<Value> {
     } else {
         input["vram"].as_f64().unwrap_or(0.) * 0.92
     };
+    // A CPU plan cannot use a small GPU allocation as extra system RAM.
+    let gpu = if gpu > 1. { gpu } else { 0. };
     let ram = (input["ram"].as_f64().unwrap_or(0.) * 0.78 - 1.).max(0.);
     let mut plans = vec![];
     for c in input["catalog"].as_array()? {
@@ -18,7 +20,10 @@ fn choose(input: &Value) -> Option<Value> {
             if wanted != id {
                 continue;
             }
-        } else if c["manualOnly"] == true || (!reference && c["installed"] != true) {
+        } else if c["manualOnly"] == true
+            || id.starts_with("qwen3.5:4b")
+            || (!reference && c["installed"] != true)
+        {
             continue;
         }
         if !matches!(
@@ -34,10 +39,8 @@ fn choose(input: &Value) -> Option<Value> {
         let prompt = perf["promptRate"].as_f64().unwrap_or(0.);
         let generation = perf["rate"].as_f64().unwrap_or(0.);
         let measured = score.is_some() && prompt > 0. && generation > 0.;
-        if manual.is_none()
-            && !reference
-            && (!measured || !maximum && score.unwrap_or_default() < 83.)
-        {
+        let passed = measured && score.unwrap_or_default() >= 83.;
+        if manual.is_none() && !reference && !passed {
             continue;
         }
         let weights = c["bytes"].as_f64()? / 1073741824.;
@@ -49,8 +52,8 @@ fn choose(input: &Value) -> Option<Value> {
             8192
         };
         let need = weights + 0.65 + (context as f64 / 8192.) * 0.55 * (weights / 6.).sqrt();
-        let limited = need > ram + gpu || (gpu <= 1. && need > ram);
-        let full = gpu >= need;
+        let limited = need > ram + gpu;
+        let full = gpu > 0. && gpu >= need;
         let offload = if full {
             "GPU integral preferencial"
         } else if gpu > 1. {
@@ -79,10 +82,9 @@ fn choose(input: &Value) -> Option<Value> {
                 seconds = seconds.max(spill * 1024. * tokens / copy + tokens / cpu);
             }
         }
-        let passed = measured && score.unwrap_or_default() >= 83.;
         let rank = if limited {
             3
-        } else if maximum && measured || passed {
+        } else if passed {
             0
         } else if reference {
             1
@@ -334,4 +336,21 @@ fn decisions() {
     assert_eq!(choose(&q).unwrap()["limited"], true);
     q["manual"] = json!("qwen3.5:4b");
     assert_eq!(choose(&q).unwrap()["model"], "qwen3.5:4b");
+}
+
+#[test]
+fn automatic_selection_requires_passing_results_and_respects_cpu_memory() {
+    let mut q = json!({"ram":22,"vram":8,"mode":"maximum","catalog":[
+        {"id":"qwen3.5:9b","bytes":6442450944_u64,"quant":"Q4_K_M"},
+        {"id":"qwen3.5:35b-a3b","bytes":21474836480_u64,"quant":"Q4_K_M","installed":true,
+         "perf":{"score":67,"cases":6,"promptRate":150,"rate":15}},
+        {"id":"qwen3.5:4b-q8_0","bytes":5157983852_u64,"quant":"Q8_0","installed":true,
+         "perf":{"score":100,"cases":6,"promptRate":150,"rate":15}}
+    ]});
+    assert_eq!(choose(&q).unwrap()["model"], "qwen3.5:9b");
+    q["cpuOnly"] = json!(true);
+    q["ram"] = json!(9);
+    let plan = choose(&q).unwrap();
+    assert_eq!(plan["backend"], "CPU");
+    assert_eq!(plan["limited"], true);
 }

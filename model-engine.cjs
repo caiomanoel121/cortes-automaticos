@@ -39,9 +39,14 @@ function run(input){
  child.stdin.on('error',reject);child.stdin.end(JSON.stringify(input));
  });
 }
+function availableVRAM(gpu){
+ const total=Number.isFinite(gpu.vramGB)?Math.max(0,gpu.vramGB):null;
+ if(!Number.isFinite(gpu.freeGB))return (total??0)*.7;
+ return Math.max(0,Math.min(gpu.freeGB,total??Infinity));
+}
 async function plan(mode,server){
  const diag=require('./diagnostics.cjs');
- const hw=await diag.detect();
+ const hw=await diag.detect(true);
  const url=await server.labOllama().catch(()=>null);
  const version=url?await fetch(url+'/api/version',{redirect:'error',signal:AbortSignal.timeout(3000)}).then(r=>r.json()).then(x=>x.version).catch(()=>null):null;
  const state=read(),prefs=JSON.parse(process.env.CORTES_AI_PERFORMANCE||'{}');
@@ -51,15 +56,14 @@ async function plan(mode,server){
  });
  const current=server.labModel();
  const choice=state.manual?current:null;
- const gpus=hw.gpus.slice().sort((a,b)=>(b.freeGB??b.vramGB??0)-(a.freeGB??a.vramGB??0));
- const gpu=gpus[0];
+ const gpu=prefs.gpuMode==='cpu'?null:hw.gpus.slice().sort((a,b)=>availableVRAM(b)-availableVRAM(a))[0];
  const backend=gpu?.vendor==='NVIDIA'?'CUDA automático':gpu?.vendor==='AMD'?'Vulkan preferencial':'Ollama automático';
- const result=await run({mode,copyMBs:hw.copyMBs,cpuMops:hw.cpuMops,manual:choice,catalog:list,ram:os.freemem()/2**30,vram:gpu?.freeGB??(gpu?.vramGB||0)*.7,backend,cpuOnly:prefs.gpuMode==='cpu',context:prefs.profile==='custom'?prefs.contextTokens:null});
+ const result=await run({mode,copyMBs:hw.copyMBs,cpuMops:hw.cpuMops,manual:choice,catalog:list,ram:os.freemem()/2**30,vram:gpu?availableVRAM(gpu):0,backend,cpuOnly:prefs.gpuMode==='cpu',context:prefs.profile==='custom'?prefs.contextTokens:null});
  result.manual=Boolean(state.manual);
  result.catalog=list.map(({id,quant,bytes,manualOnly})=>({id,quant,bytes,manualOnly}));
  if(!version)result.reason+=' Validação local pendente até instalar o Ollama.';
  if(gpu&&gpu.freeGB==null)result.reason+=' VRAM livre não disponível. Foi aplicada uma reserva conservadora.';
- if(result.model!==current&&!state.manual&&!server.isBusy())server.labSelect(result.model);
+ if(!result.limited&&result.model!==current&&!state.manual&&!server.isBusy())server.labSelect(result.model);
  return result;
 }
-module.exports={resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};
+module.exports={availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};
