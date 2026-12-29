@@ -662,11 +662,20 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
           if (line.startsWith('Vulkan indisponível')) { finished = 0; task.message = line; }
         },task,settings,name => { backend = name.replace(/^Whisper · /,''); });
       } catch (error) { failure = error; }
-      for (const item of pending) {
+      let parsed;
+      if (diag && !failure) {
+        signal.throwIfAborted();
+        parsed=await require('./speech-cache.cjs').transcriptions(pending.map(item=>item.output+'.json'),signal);
+      }
+      for (const [index,item] of pending.entries()) {
         try {
-          const output = JSON.parse(fs.readFileSync(item.output+'.json','utf8'));
-          if (!Array.isArray(output.transcription) && !Array.isArray(output.segments)) throw new Error('Formato de transcrição inválido.');
-          item.cached = {backend,cues:segmentArray(output)};
+          let rows=parsed?.[index];
+          if (!rows) {
+            const output=JSON.parse(fs.readFileSync(item.output+'.json','utf8'));
+            if (!Array.isArray(output.transcription) && !Array.isArray(output.segments)) throw new Error('Formato de transcrição inválido.');
+            rows=segmentArray(output);
+          }
+          item.cached = {backend,cues:rows};
           cache.save(item.i,item.cached);
         } catch (error) {
           if (!failure && !signal.aborted) throw new Error('Não consegui ler a transcrição do bloco ' + (item.i+1) + '.',{cause:error});
@@ -994,9 +1003,7 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
       ' '+require('./editorial.cjs').instructions;
     let items = await requestRankingItems(ai,messages,signal,'clips',scores?.[i],dense ? 840 : 520,dense ? 960 : 620,i);
     if(byId&&items?.length){
-      const {refine}=require('./editorial.cjs');
-      const adjusted=items.map(item=>item && ({...item,...refine(chunk.inside,item.start_id,item.end_id)})).filter(Boolean);
-      const resolved=await require('./model-engine.cjs').resolve(chunk.inside,adjusted);
+      const resolved=await require('./model-engine.cjs').resolve(chunk.inside,items);
       if(!resolved.length)throw Error('A IA sugeriu identificadores de fala inválidos. Refaça a análise.');
       items=resolved;
     }
@@ -1949,7 +1956,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         const compute = () => transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
           {...checkpoint,modelId,language,splitWords});
         const recognized = process.env.CORTES_LAB === "1" ? await require("./speech-cache.cjs").recognize(
-          DATA,audio,[model,whisperPath()],[modelId,language,splitWords,threads,input.quality?.mode,enhancements.whisperVulkan,processingPreferences().profile],signal,compute
+          DATA,audio,[model,whisperPath()],[modelId,language,splitWords,threads,enhancements.whisperVulkan,processingPreferences().profile,diag.plan().gpu],signal,compute
         ) : await compute();
         record.diagnostics.whisperBackend = modelLabel + " · " + recognized.backend + (recognized.cacheHit ? " · cache" : "");
         captionSegments = recognized.cues;

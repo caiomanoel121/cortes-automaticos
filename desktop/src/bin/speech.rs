@@ -115,9 +115,71 @@ fn slice(req: &Value) -> Result<Value> {
     }
     Ok(json!({"count":ids.len()}))
 }
+fn seconds(v: &Value) -> Option<f64> {
+    if let Some(n) = v.as_f64() {
+        return Some(n);
+    }
+    v.as_str()?.split(':').try_fold(0., |acc, p| {
+        Some(acc * 60. + p.replace(',', ".").parse::<f64>().ok()?)
+    })
+}
+fn cues(doc: &Value) -> Result<Vec<Value>> {
+    let rows = doc["transcription"]
+        .as_array()
+        .or_else(|| doc["segments"].as_array())
+        .ok_or("formato de transcrição")?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let text = row["text"].as_str().unwrap_or("").trim();
+        if text.is_empty() {
+            continue;
+        }
+        let time = |key: &str, alt: &str| {
+            seconds(&row["timestamps"][key])
+                .or_else(|| seconds(&row[alt]))
+                .or_else(|| row["offsets"][key].as_f64().map(|n| n / 1000.))
+        };
+        let (Some(start), Some(end)) = (time("from", "start"), time("to", "end")) else {
+            return Err("tempo ausente".into());
+        };
+        if !start.is_finite() || !end.is_finite() || start < 0. {
+            return Err("tempo inválido".into());
+        }
+        if end > start {
+            out.push(json!({"start":start,"end":end,"text":text}))
+        }
+    }
+    Ok(out)
+}
+fn transcriptions(req: &Value) -> Result<Value> {
+    let paths = req["paths"].as_array().ok_or("arquivos ausentes")?;
+    if paths.len() > 4 {
+        return Err("lote inválido".into());
+    }
+    let mut results = vec![];
+    for p in paths {
+        let bytes = std::fs::read(p.as_str().ok_or("caminho inválido")?)?;
+        results.push(cues(&serde_json::from_slice(&bytes)?)?);
+    }
+    Ok(json!(results))
+}
+#[test]
+fn timestamps() {
+    let doc = json!({"transcription":[{"timestamps":{"from":"00:01:00,300","to":"00:01:01.500"},"text":" olá "},{"offsets":{"from":61500,"to":62000},"text":"sim"},{"start":62,"end":62,"text":"x"}]});
+    assert_eq!(
+        cues(&doc).unwrap(),
+        vec![
+            json!({"start":60.3,"end":61.5,"text":"olá"}),
+            json!({"start":61.5,"end":62.0,"text":"sim"})
+        ]
+    );
+    assert!(cues(&json!({"segments":[{"text":"oi","start":1}]})).is_err());
+}
 fn main() -> Result<()> {
     let req: Value = serde_json::from_reader(io::stdin())?;
-    let v = if req["action"] == "slice" {
+    let v = if req["action"] == "transcriptions" {
+        transcriptions(&req)?
+    } else if req["action"] == "slice" {
         slice(&req)?
     } else {
         cache(&req)?

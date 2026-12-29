@@ -1,7 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'lab-video-'));
-const app=path.resolve('release/tauri-stage4');
+if(process.argv[4])fs.copyFileSync(path.join(process.argv[4],'speech-v1.sqlite'),path.join(root,'speech-v1.sqlite'));
+const app=path.resolve('release/tauri-stage5');
 const env=process.env;
 Object.assign(env,{CORTES_APP_DATA:root,CORTES_LAB:'1',CORTES_PORT:'0',CORTES_EMBEDDED:'1',CORTES_TOOLS_DIR:path.join(app,'tools'),CORTES_VIDEOS_DIR:path.join(root,'videos'),CORTES_LEGACY_CAPTIONS:path.join(env.APPDATA,'cortes-automaticos/workspace/caption-models'),OLLAMA_MODELS:path.join(env.LOCALAPPDATA,'br.cortesautomaticos.lab2/models'),OLLAMA_INSTALL_DIR:path.join(env.LOCALAPPDATA,'br.cortesautomaticos.lab/ollama')});
 globalThis.CORTES_SESSION_TOKEN=require('node:crypto').randomUUID();
@@ -28,6 +29,7 @@ async function test(){
  const ok=fs.existsSync(path.join(root,'face/yunet.onnx'));
  console.log({face:ok,ranking:job.diagnostics.rankingMode,model:server.labModel(),engine:job.diagnostics.whisperBackend,count:job.draft.clips?.length||job.draft.proposals?.length});
  if(process.argv[3]==='maximum'&&!job.diagnostics.rankingMode?.includes('contextual'))throw Error('revisão ausente');
+ if(process.argv[4]&&!job.diagnostics.whisperBackend?.includes('cache'))throw Error('cache ausente');
  if(!ok||server.labModel()!=='qwen3.5:9b')throw Error('integração');
  return;
  }

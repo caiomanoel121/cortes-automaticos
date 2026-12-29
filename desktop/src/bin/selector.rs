@@ -119,7 +119,9 @@ fn line(segment: &Value) -> &str {
 }
 
 fn terminal(text: &str) -> Option<char> {
-    text.trim_end_matches(['"', '\'', '”', ')']).chars().next_back()
+    text.trim_end_matches(['"', '\'', '”', ')'])
+        .chars()
+        .next_back()
 }
 
 fn complete(text: &str) -> bool {
@@ -146,18 +148,33 @@ fn continues(left: &Value, right: &Value) -> bool {
     text.ends_with([',', ';', ':'])
         || line(right).starts_with(char::is_lowercase)
         || matches!(
-            text.rsplit(boundary).next().unwrap_or_default().to_ascii_lowercase().as_str(),
+            text.rsplit(boundary)
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .as_str(),
             "porque" | "mas" | "quando" | "se" | "que" | "e"
         )
 }
 
 fn answer(text: &str) -> bool {
     let lower = text.to_lowercase();
-    ["sim", "não", "eu", "porque", "por isso", "na verdade", "foi", "claro"]
-        .iter()
-        .any(|prefix| {
-            lower.strip_prefix(*prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with(boundary))
-        })
+    [
+        "sim",
+        "não",
+        "eu",
+        "porque",
+        "por isso",
+        "na verdade",
+        "foi",
+        "claro",
+    ]
+    .iter()
+    .any(|prefix| {
+        lower
+            .strip_prefix(*prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(boundary))
+    })
 }
 
 // Only expand to nearby sentence boundaries. Keep unpunctuated streams unchanged.
@@ -167,19 +184,24 @@ fn refine(segments: &[Value], first: usize, last: usize) -> (usize, usize) {
     while start > first.saturating_sub(2) && continues(&segments[start - 1], &segments[start]) {
         start -= 1;
     }
-    if start > 0 && adjacent(&segments[start - 1], &segments[start])
+    if start > 0
+        && adjacent(&segments[start - 1], &segments[start])
         && !complete(line(&segments[start - 1]))
     {
         start = first;
     }
-    if start > 0 && adjacent(&segments[start - 1], &segments[start])
+    if start > 0
+        && adjacent(&segments[start - 1], &segments[start])
         && terminal(line(&segments[start - 1])) == Some('?')
         && terminal(line(&segments[start])) != Some('?')
         && answer(line(&segments[start]))
     {
         start -= 1;
     }
-    while end - last < 2 && end + 1 < segments.len() && continues(&segments[end], &segments[end + 1]) {
+    while end - last < 2
+        && end + 1 < segments.len()
+        && continues(&segments[end], &segments[end + 1])
+    {
         end += 1;
     }
     if !complete(line(&segments[end])) {
@@ -243,21 +265,38 @@ fn expands_and_deduplicates_answers_before_resolving_times() {
                      [4,6,"a ponte caiu."], [6,8,"E amanhã?"]],
         "items": [{"start_id":1,"end_id":1}, {"start_id":2,"end_id":2}]
     });
-    assert_eq!(resolve(&q).unwrap(), json!([{"start_id":0,"end_id":2,"start":0,"end":6}]));
+    assert_eq!(
+        resolve(&q).unwrap(),
+        json!([{"start_id":0,"end_id":2,"start":0,"end":6}])
+    );
 }
 
 #[test]
 fn respects_pauses_questions_and_word_boundaries() {
-    let lines = json!([[0,0.5,"Tudo certo?"],[2,4,"Eu corro."],[4,6,"Eu posso?"],
-                       [6,8,"Foi ontem?"],[8,10,"Simples assim."]]);
+    let lines = json!([
+        [0, 0.5, "Tudo certo?"],
+        [2, 4, "Eu corro."],
+        [4, 6, "Eu posso?"],
+        [6, 8, "Foi ontem?"],
+        [8, 10, "Simples assim."]
+    ]);
     for index in [1, 3, 4] {
-        assert_eq!(refine(lines.as_array().unwrap(), index, index), (index, index));
+        assert_eq!(
+            refine(lines.as_array().unwrap(), index, index),
+            (index, index)
+        );
     }
 }
 
 #[test]
 fn leaves_unfinished_or_distant_sentences_alone() {
-    let lines = json!([[0,2,"essa"],[2,4,"foi"],[4,6,"a"],[6,8,"última"],[8,10,"vez"]]);
+    let lines = json!([
+        [0, 2, "essa"],
+        [2, 4, "foi"],
+        [4, 6, "a"],
+        [6, 8, "última"],
+        [8, 10, "vez"]
+    ]);
     let lines = lines.as_array().unwrap();
     assert_eq!(refine(lines, 3, 3), (3, 3));
     assert_eq!(refine(lines, 0, 0), (0, 0));

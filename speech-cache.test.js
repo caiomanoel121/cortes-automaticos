@@ -32,3 +32,14 @@ test('PCM nativo mantém sobreposição e último trecho sem substituir blocos e
   assert.ok(data.subarray(44).equals(pcm.subarray(a*32000,b*32000)));
  }
 });
+
+test('leitura nativa preserva tempos de fala e rejeita documentos malformados',async t=>{
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'asr5-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'voz.json');
+ const read=()=>require('./speech-cache.cjs').transcriptions([file],new AbortController().signal);
+ fs.writeFileSync(file,JSON.stringify({transcription:[{text:' Olá ',offsets:{from:1250,to:1930}}]}));
+ assert.deepEqual(await read(),[[{text:'Olá',start:1.25,end:1.93}]]);
+ fs.writeFileSync(file,'{}');
+ await assert.rejects(read());
+});

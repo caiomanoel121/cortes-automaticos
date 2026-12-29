@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path');
-const out='release/tauri-stage4';
+const out='release/tauri-stage5';
 fs.mkdirSync(out,{recursive:true});
 const copy=(from,to=path.basename(from))=>fs.copyFileSync(from,path.join(out,to));
 for(const file of [...require('../package.json').build.files,'lab-host.cjs','lab-bridge.cjs','speech-cache.cjs','diagnostics.cjs','model-engine.cjs','semantic-bench.cjs','diag-ui.js','diag-ui.css'])copy(file);

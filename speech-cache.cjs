@@ -39,4 +39,5 @@ async function recognize(dir,file,dependencies,options,signal,compute){
  }
  return fresh;
 }
-module.exports={recognize,slice};
+const transcriptions=(paths,signal)=>native({action:'transcriptions',paths},signal);
+module.exports={recognize,slice,transcriptions};

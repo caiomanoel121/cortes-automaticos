@@ -62,4 +62,4 @@ async function plan(mode,server){
  if(result.model!==current&&!state.manual&&!server.isBusy())server.labSelect(result.model);
  return result;
 }
-module.exports={resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end]),items}),plan,manual,savePerf,installed,compatible};
+module.exports={resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};

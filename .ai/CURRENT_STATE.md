@@ -1,2 +1,2 @@
-# Alpha 4
-Consultar AUDITORIA-ALPHA4.md e .ai/CONTRACTS.md. Não publicar sem aprovação. Rust em desktop/src/bin inclui hardware, selector e speech. Tauri ainda requer Node. Preparar face-assets, compilar motor e desktop em release, executar scripts/stage-lab.cjs release, depois desktop/lab.nsi. Manter 4B apenas manual e preservar o modelo durante o projeto.
+# Alpha 5
+Consultar AUDITORIA-ALPHA5.md, .ai/TASKS.json e .ai/CONTRACTS.md. Não publicar sem aprovação. Tauri ainda requer Node. Compilar motor e desktop em release, preparar face-assets, executar scripts/stage-lab.cjs release e depois desktop/lab.nsi. O laboratório requer speech.exe para a leitura de transcrições e selector.exe para resolver os limites editoriais. Preservar a opção manual de modelo e o projeto.
