@@ -61,7 +61,7 @@ function motion(a,b) {
 }
 
 function speakers(frames,levels,fps) {
-  let tracks=[], active, pending, streak=0;
+  let tracks=[], active, pending, onset=[];
   const points=[];
   for(const [i,row] of frames.entries()) {
     tracks=tracks.filter(t=>i-t.seen<=Math.ceil(fps*.4));
@@ -70,7 +70,7 @@ function speakers(frames,levels,fps) {
     const pairs=[];
     for(const face of row) for(const t of tracks) {
       if(Math.abs(Math.log(t.r/face.r))>.45) continue;
-      const d=Math.hypot(t.x-face.x,t.y-face.y);
+      const d=Math.hypot(t.rawX-face.x,t.rawY-face.y);
       if(d<Math.min(.15,1.3*face.r)) pairs.push({face,t,d});
     }
     const matches=new Map(), taken=new Set();
@@ -90,29 +90,40 @@ function speakers(frames,levels,fps) {
       const moving=best.seen===i-1 && levels[i]>.005 ? motion(best.patch,face.patch) : 0;
       const voiced=levels[i]>.005;
       best.score=voiced ? .55*best.score+.45*moving : 0;
-      best.x=.45*best.x+.55*face.x;
-      best.y=.45*best.y+.55*face.y;
+      const weight=best.seen===i-1 ? .3 : 0;
+      best.x=weight*best.x+(1-weight)*face.x;
+      best.y=weight*best.y+(1-weight)*face.y;
+      best.rawX=face.x;
+      best.rawY=face.y;
       Object.assign(best,{r:face.r,seen:i,patch:face.patch,moving});
       visible.push(best);
     }
     // Require fresh confirmation after silence or loss of the active mouth.
     if(active && (!(levels[i]>.005) || active.seen!==i || !active.patch)) active=null;
-    const [first,second]=visible.sort((a,b)=>b.score-a.score);
-    if(!first || first.score<3 || first.moving<1 ||
-       (second && first.score<second.score*1.3)) {
+    // A stopped mouth cannot compete on stale evidence. Require agreement
+    // between current and smoothed motion when several mouths are moving.
+    const moving=visible.filter(t=>t.moving>=1);
+    const first=moving.sort((a,b)=>b.score-a.score)[0];
+    if(!first || first.score<3 || moving.some(t=>t!==first &&
+       (first.score<t.score*1.3 || first.moving<t.moving*1.3))) {
       pending=null;
-      streak=0;
+      onset=[];
       continue;
     }
+    const point=[i/fps,first.x,first.y];
     if(first!==active) {
-      streak=pending===first ? streak+1 : 1;
+      if(pending!==first) onset=[];
       pending=first;
-      if(streak<(active?3:2)) continue;
+      onset.push(point);
+      if(onset.length<(active?3:2)) continue;
+      // Keep each original position, never interpolate across a break.
       active=first;
+      points.push(...onset);
+    } else {
+      points.push(point);
     }
     pending=null;
-    streak=0;
-    points.push([i/fps,active.x,active.y]);
+    onset=[];
   }
   // Keep the endpoint and stay within normalizeFaceTrack's 2001-point limit.
   if(points.length<=2001) return points;

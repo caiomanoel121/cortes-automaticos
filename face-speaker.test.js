@@ -14,7 +14,9 @@ test('speaker switches only after sustained movement, even with varying detectio
   assert.ok(points.length>5);
   assert.ok(points[0][1]<.3);
   assert.ok(points.at(-1)[1]>.7);
-  assert.ok(points.find(p=>p[1]>.7)[0]>=11/8);
+  assert.equal(points.find(p=>p[1]>.7)[0],9/8);
+  // Offline confirmation may restore earlier points, but a truncated turn cannot.
+  assert.ok(speakers(frames.slice(0,11),audio,8).every(p=>p[1]<.3));
   assert.ok(points.every(p=>p[1]<.3 || p[1]>.7));
 });
 
@@ -85,7 +87,7 @@ test('reacquisition after silence or occlusion requires sustained motion',()=>{
     const levels=rows.map((_,i)=>i===4 && gap==='silent'?0:.1);
     // Only one moving sample after the break (frame 5 or 6).
     if(gap==='silent') rows[6][0]=rows[7][0]=face(.2,16);
-    assert.deepEqual(speakers(rows,levels,8).map(([t])=>t*8),[2,3],gap);
+    assert.deepEqual(speakers(rows,levels,8).map(([t])=>t*8),[1,2,3],gap);
   }
 });
 
@@ -107,5 +109,20 @@ test('annotated two-face turns with silence and an occluded speaker',()=>{
     observed[i]=x<.5?'L':'R';
     assert.equal(observed[i],labels[i],'frame '+i);
   }
-  assert.equal(observed.join(''),'..LLLLLL...RRRRR.....LLL....LLLL...RRRRR');
+  assert.equal(observed.join(''),'.LLLLLLLRRRRRRRR....LLLL...LLLLLRRRRRRRR');
+});
+
+test('moving speaker retains position through a pan, including buffered points',()=>{
+  const rows=Array.from({length:10},(_,i)=>[face(.1+i*.08,16*(i%2))]);
+  const points=speakers(rows,audio,8);
+  assert.equal(points.length,9);
+  for(const [time,x] of points) assert.ok(Math.abs(x-rows[time*8][0].x)<.04);
+});
+
+test('equal lip motion cancels a pending switch even with unequal history',()=>{
+  const rows=Array.from({length:12},(_,i)=>[
+    face(.2,i<5 || i>=7 ? 16*(i%2) : 0),
+    face(.8,i>=5 ? 16*(i%2) : 0)
+  ]);
+  assert.deepEqual(speakers(rows,audio,8).map(([t])=>t*8),[1,2,3,4]);
 });
