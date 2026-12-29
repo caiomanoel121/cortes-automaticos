@@ -17,8 +17,18 @@ async function start(){
  process.env.CORTES_TOOLS_DIR=path.join(__dirname,'tools');
  process.env.OLLAMA_MODELS=path.join(data,'models');
  process.env.OLLAMA_INSTALL_DIR=path.join(data,'ollama');
+ const prior=path.join(path.dirname(data),'br.cortesautomaticos.lab');
+ const legacy=path.join(prior,'ollama','ollama.exe');
+ if(fs.existsSync(legacy))process.env.CORTES_REUSE_EXE=legacy;
+ if(fs.existsSync(path.join(prior,'models')))process.env.CORTES_PRIOR_MODELS=path.join(prior,'models');
  await handle('getStorageSettings',[],null);
  const server=require('./server');
+ if(fs.existsSync(path.join(__dirname,'hardware.exe'))){
+   const diag=require('./diagnostics.cjs');
+   diag.start(server);
+   process.stdin.once('end',diag.watch(server));
+   process.stdin.once('end',diag.interrupt);
+ }
  server.once('listening',()=>{
    const port=server.address().port;
    const origin='http://127.0.0.1:'+port;
@@ -33,7 +43,7 @@ async function start(){
     ${script}
     window.addEventListener('error',e=>window.labCall('uiError',[String(e.lineno)]).catch(()=>{}));
     window.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{
-     if(window.pilotUI&&window.cortesEditor&&document.querySelector('#create-form')&&document.querySelector('#quality-mode'))window.labCall('uiReady').catch(()=>{});
+     if(window.pilotUI&&window.cortesEditor&&document.querySelector('#create-form')&&document.querySelector('#quality-mode')&&document.querySelector('#lab-diag'))window.labCall('uiReady').catch(()=>{});
     },750));
    }`;
    process.stdout.write(JSON.stringify([port,init])+'\n');

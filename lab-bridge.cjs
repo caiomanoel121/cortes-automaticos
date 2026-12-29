@@ -11,7 +11,7 @@ const unavailable = 'Recurso indisponível no laboratório Tauri.';
 function installBridge() {
   const api = {sessionToken:async () => window.labToken};
   for (const method of [
-    'openLogs','chooseLocalVideo','chooseQueueVideos','chooseTrack','chooseStorageFolder',
+    'enableWhisperVulkan','openLogs','chooseLocalVideo','chooseQueueVideos','chooseTrack','chooseStorageFolder',
     'getStorageSettings','saveStorageSettings','getAiPerformance','saveAiPerformance',
     'getVideoEnhancements','saveVideoEnhancements','saveSubtitleLearning','saveTrashOriginal',
     'youtubeSessionStatus','forgetYoutubeSession','appUpdateStatus','checkForAppUpdate',
@@ -19,7 +19,7 @@ function installBridge() {
   ]) api[method] = (...args) => window.labCall(method,args);
   for (const method of [
     'maintenance','openClipUpload','openYoutubeInBrowser','importYoutubeSession',
-    'installUpdate','saveApiKey','clearApiKey','enableWhisperVulkan','saveGroqCaptionsKey',
+    'installUpdate','saveApiKey','clearApiKey','saveGroqCaptionsKey',
     'clearGroqCaptionsKey','saveClipsAiToken','clearClipsAiToken','choosePython','setupClipsAi'
   ]) api[method] = async () => { throw Error('Recurso indisponível no laboratório Tauri.'); };
   api.onAppUpdateStatus = api.onClipSave = () => console.info('Eventos do Electron indisponíveis no laboratório Tauri.');
@@ -68,10 +68,10 @@ function defaults(root) {
     ollamaInstallDir:process.env.OLLAMA_INSTALL_DIR || path.join(root,'ollama'),
     aiModelsDir:process.env.OLLAMA_MODELS || path.join(root,'models'),
     modelsFollowInstall:false, trashOriginal:false,
-    aiPerformance:{profile:'light', cpuThreads:0, gpuMode:'auto', gpuLayers:20, contextTokens:8192,
+    aiPerformance:{profile:'fast', cpuThreads:0, gpuMode:'auto', gpuLayers:20, contextTokens:8192,
       adaptiveContext:true, twoPassRanking:false, device:-1, concurrency:1, memoryLimitPercent:92, encoder:'auto', priority:'normal'},
     videoEnhancements:{learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false,
-      useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'',
+      useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:true, vulkanDir:'',
       sceneSnap:false, trimPauses:false, wordCaptions:false, recognitionCleanup:true, preciseCaptions:false,
       preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing:'center',
       speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(root,'advanced-ai'), autoPython:true}
@@ -105,7 +105,7 @@ function performanceSettings(value) {
   return aiPerformance;
 }
 function enhancements(before,value) {
-  if (value?.whisperVulkan || value?.pythonPath || value?.speakerReframe) throw Error(unavailable);
+  if (value?.pythonPath || value?.speakerReframe) throw Error(unavailable);
   const result = {...before};
   for (const key of Object.keys(before)) {
     if (typeof before[key] === 'boolean' && typeof value?.[key] === 'boolean') result[key] = value[key];
@@ -123,6 +123,8 @@ async function handle(action,args,server) {
   if (!Array.isArray(args)) throw Error('Argumentos inválidos.');
   const [value] = args;
   switch (action) {
+    case 'diagnostics': return require('./diagnostics.cjs').report();
+    case 'benchmark': return require('./diagnostics.cjs').start(server,true);
     case 'openLogs': {
       const explorer=path.join(process.env.SystemRoot,'explorer.exe');
       require('node:child_process').execFile(explorer,[require('./support-log').folder()],{windowsHide:true},()=>{});
@@ -153,6 +155,11 @@ async function handle(action,args,server) {
   if (!root || !path.isAbsolute(root)) throw Error('Diretório do laboratório ausente.');
   const file = path.join(root,'lab-settings.json');
   const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : defaults(root);
+  if (!settings.hardwareVersion) {
+    if(settings.aiPerformance.profile==='light' && settings.aiPerformance.gpuMode==='auto')settings.aiPerformance.profile='fast';
+    settings.videoEnhancements.whisperVulkan=settings.aiPerformance.gpuMode!=='cpu';
+    settings.hardwareVersion=2;
+  }
   const persist = () => {
     fs.mkdirSync(root,{recursive:true});
     writeAtomicJson(file,settings);
@@ -184,6 +191,9 @@ async function handle(action,args,server) {
       return {...settings,modelsRegistered:false,videosDirChanged:previous.videosDir !== settings.videosDir,
         ollamaRestartRequired:previous.aiModelsDir !== settings.aiModelsDir};
     }
+    case 'enableWhisperVulkan':
+      if(!require('./diagnostics.cjs').report().tests.some(t=>t.name==='Whisper · Vulkan'&&t.status==='ok'))throw Error('Refaça o teste de GPU em Diagnóstico antes de ativar.');
+      settings.videoEnhancements.whisperVulkan=true; result=settings.videoEnhancements;break;
     case 'saveAiPerformance': result = settings.aiPerformance = performanceSettings(value); break;
     case 'saveVideoEnhancements': result = settings.videoEnhancements = enhancements(settings.videoEnhancements,value); break;
     case 'saveSubtitleLearning':

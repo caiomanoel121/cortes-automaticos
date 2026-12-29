@@ -1523,7 +1523,7 @@ $('#save-video-enhancements').addEventListener('click',async()=>{const b=$('#sav
 function updateWhisperVulkanStatus() {
   const active = videoEnhancements.whisperVulkan === true;
 
-  $('#whisper-vulkan-status').textContent = active ? 'Vulkan ativo para as próximas transcrições.' : 'Whisper usando a CPU.';
+  $('#whisper-vulkan-status').textContent = active ? 'GPU Vulkan priorizada. Confira o resultado em Diagnóstico.' : 'Whisper usando a CPU.';
 }
 
 $('#enable-whisper-vulkan').onclick = async () => {

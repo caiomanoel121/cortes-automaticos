@@ -35,6 +35,7 @@ const execLocal = promisify(execFile);
 const {audioMetrics,findAudioHooks,scanWavEnergy,hasAudibleSamples} = require('./audio-hooks');
 
 const ROOT = __dirname;
+const diag=process.env.CORTES_LAB==='1'?require('./diagnostics.cjs'):null;
 const DATA = process.env.CORTES_APP_DATA || ROOT;
 const learnedSubtitles = subtitleMemory(path.join(DATA,'subtitle-corrections.json'));
 const TOOLS = process.env.CORTES_TOOLS_DIR || path.join(ROOT, 'tools');
@@ -197,6 +198,7 @@ function batchCapacity() {
   return scheduler.parallelism(pref,processingThreads(pref));
 }
 function processingThreads(pref = processingPreferences()) {
+  if(diag&&!Number(pref.cpuThreads)&&pref.profile==='fast'&&!lowMemory()&&diag.plan().threads)return diag.plan().threads;
   return pilot.threads(pref,os.availableParallelism(),lowMemory());
 }
 function ollamaPerformanceOptions() {
@@ -264,8 +266,11 @@ async function startPrivateOllama(exe, modelsDir) {
   await new Promise(resolve=>listener.close(resolve));
   if (modelsDir !== process.env.OLLAMA_MODELS || closingOllama) throw Error('Configuração alterada.');
   const host = '127.0.0.1:'+port;
+  if(diag)await diag.detect();
+  const env=ollamaStorage.privateEnvironment(modelsDir,host);
+  if(diag?.plan().amd && processingPreferences().gpuMode!=='cpu')env.OLLAMA_VULKAN='1';
   const child = spawn(exe,['serve'],{windowsHide:true,stdio:'ignore',
-    env:ollamaStorage.privateEnvironment(modelsDir,host)});
+    env});
   privateOllama = child;
   let failure;
   child.on('error',err=>{ failure=err; });
@@ -407,6 +412,11 @@ async function runAutoOllamaSetup(model,repair=false) {
   }
   const status = await getOllamaStatus();
   if (!status.available) throw Error('O serviço de IA local não respondeu. Tente novamente.');
+  if(diag && !status.models.includes(model) && process.env.CORTES_PRIOR_MODELS){
+    ollamaSetup={phase:'verifying',percent:0,message:'Verificando os arquivos da versão anterior…'};
+    await require('./model-reuse').reuse(model,process.env.OLLAMA_MODELS,process.env.CORTES_PRIOR_MODELS);
+    Object.assign(status,await getOllamaStatus());
+  }
   if (!status.models.includes(model)) {
     ollamaSetup = { phase: 'pulling_model', percent: 0, message: `Baixando o modelo ${model}…` };
     await pullOllamaModel(model);
@@ -492,7 +502,8 @@ async function probeWhisperVulkan(folder) {
 }
 
 async function transcribeWithOptionalGpu(model,audio,output,options,onLine,task,settings,onBackend) {
-  const useVulkan = settings.whisperVulkan || processingPreferences().profile === 'fast';
+  diag?.interrupt();
+  const useVulkan = diag ? settings.whisperVulkan!==false && diag.plan().gpu : settings.whisperVulkan || processingPreferences().profile === 'fast';
   const folder = settings.vulkanDir || path.join(TOOLS,'whisper-vulkan','1.9.5');
   const binary = path.join(folder,'whisper-cli.exe');
   if (useVulkan && path.isAbsolute(folder) && fs.existsSync(binary) && fs.existsSync(path.join(folder,'ggml-vulkan.dll'))) {
@@ -502,6 +513,7 @@ async function transcribeWithOptionalGpu(model,audio,output,options,onLine,task,
         if (/whisper_backend_init_gpu: using Vulkan\d* backend/i.test(line)) gpuSeen = true;
         onLine?.(line);
       },task,binary);
+      diag?.active(gpuSeen?'Whisper · GPU Vulkan confirmada':'Whisper · GPU sem confirmação');
       onBackend?.(gpuSeen ? 'Whisper · GPU Vulkan' : 'Whisper · GPU sem confirmação');
       return;
     } catch (error) {
@@ -511,6 +523,7 @@ async function transcribeWithOptionalGpu(model,audio,output,options,onLine,task,
       onLine?.('Vulkan indisponível. Tentando transcrever pela CPU…');
     }
   }
+  diag?.active(useVulkan?'Whisper · CPU após falha da GPU':'Whisper · CPU');
   onBackend?.(useVulkan ? 'Whisper · CPU (Vulkan indisponível)' : 'Whisper · CPU');
   return runLocalTranscription(model,audio,output,[...options,'--no-gpu'],onLine,task);
 }
@@ -607,7 +620,7 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
   const chunked = duration > block;
   const cache = resumeChunks(file,JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap]));
   const available = Math.ceil(duration/block);
-  const batchSize = available >= 3 ? 4 : 1;
+  const batchSize = available >= 3 ? (diag ? (lowMemory()?1:diag.plan().batch) : 4) : 1;
   const audioDir = path.dirname(audio);
   const cues = [], backends = new Set();
   const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
@@ -1579,7 +1592,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const captionFilter = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle,words) : null;
   const ffmpeg = tool('ffmpeg');
   const preferences = processingPreferences();
-  const encoder=preferences.profile==='custom'?preferences.encoder:'auto';
+  const encoder=preferences.profile==='custom'?preferences.encoder:(diag?.plan().encoder||'auto');
   const fast = !lowMemory()&&(preferences.profile === 'fast'||(preferences.profile==='custom'&&encoder!=='cpu'));
   const threads = Math.max(1,Math.floor(processingThreads(preferences)/width));
   const encodeClip = width > 1 ? createVideoEncoder() : encodeVideo;
@@ -1734,6 +1747,7 @@ async function executeJob(input, videoJob, youtubeSession) {
   const record = videoJob.record;
   const key = record.id;
   const attempt = key + '-' + randomUUID();
+  diag?.interrupt();
   const folder = path.join(WORK, attempt);
   const downloadStage = path.join(record.archive, 'temporarios', attempt);
   const originals = path.join(record.archive, 'originais');
@@ -4652,4 +4666,9 @@ server.selectLocalVideo = file => {
   selectedVideo = file;
   return {name:path.basename(file)};
 };
+if(diag){
+  UI_FILES.add('diag-ui.js'); UI_FILES.add('diag-ui.css');
+  server.labModel=selectedModel;
+  server.labOllama=async()=>await connectOllama()?OLLAMA_URL:null;
+}
 module.exports = server;

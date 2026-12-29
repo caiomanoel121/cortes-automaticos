@@ -102,7 +102,7 @@
       try {
         const data = await window.labCall(method, []);
         render(data);
-        if (data.phase === 'running') timer = setTimeout(refresh, 1000);
+        if (data.phase === 'running' || panel.open) timer = setTimeout(refresh, data.phase==='running'?1000:4000);
       } catch {
         render({phase: 'error', step: 'Não foi possível consultar o diagnóstico.',
           recommendation: 'Tente novamente ou reabra o painel para consultar os resultados.'});

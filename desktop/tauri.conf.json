@@ -1,6 +1,6 @@
 {
   "productName": "Cortes Laboratório",
-  "identifier": "br.cortesautomaticos.lab",
+  "identifier": "br.cortesautomaticos.lab2",
   "app": {
     "windows": [],
     "withGlobalTauri": false
