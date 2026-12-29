@@ -1,10 +1,12 @@
 const fs=require('node:fs'),path=require('node:path');
-const out='release/tauri-stage';
+const out='release/tauri-stage4';
 fs.mkdirSync(out,{recursive:true});
 const copy=(from,to=path.basename(from))=>fs.copyFileSync(from,path.join(out,to));
 for(const file of [...require('../package.json').build.files,'lab-host.cjs','lab-bridge.cjs','speech-cache.cjs','diagnostics.cjs','model-engine.cjs','semantic-bench.cjs','diag-ui.js','diag-ui.css'])copy(file);
 copy('motor/target/release/cortes-engine.exe');
 copy('face.cjs');
+copy('editorial.cjs');
+copy('desktop/target/'+(process.argv[2]||'debug')+'/speech.exe');
 fs.mkdirSync(out+'/face-assets',{recursive:true});
 for(const f of ['yunet.onnx','LICENSE-YuNet','LICENSE-ORT','runtime'])fs.cpSync('face-assets/'+f,out+'/face-assets/'+f,{recursive:true});
 copy('desktop/target/'+(process.argv[2]||'debug')+'/selector.exe');

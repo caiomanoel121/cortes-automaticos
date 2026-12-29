@@ -33,7 +33,7 @@ function detect(){
 function plan(){return hw?policy(hw,state.tests):{gpu:true,encoder:'auto',batch:1}}
 function stamp(file){const s=file&&fs.statSync(file,{throwIfNoEntry:false});return s?[s.size,s.mtimeMs]:null}
 function fingerprint(h,files,model){
- return createHash('sha256').update(JSON.stringify([6,h.cpu,h.threads,h.cores,h.ramGB,h.gpus.map(({freeGB,...g})=>g),files.map(stamp),model])).digest('hex');
+ return createHash('sha256').update(JSON.stringify([7,h.cpu,h.threads,h.cores,h.ramGB,h.gpus.map(({freeGB,...g})=>g),files.map(stamp),model])).digest('hex');
 }
 async function bench(force,signal){
  const h=await detect();

@@ -14,3 +14,21 @@ test('cache local separa áudio, dependências e configurações e respeita canc
  await assert.rejects(read(false,AbortSignal.abort()),{name:'AbortError'});
  assert.equal(calls,4);
 });
+
+test('PCM nativo mantém sobreposição e último trecho sem substituir blocos existentes',async t=>{
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pcm4-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'áudio.wav'),pcm=require('node:crypto').randomBytes(390*32000);
+ const header=Buffer.from('524946460000000057415645666d74201000000001000100803e0000007d0000020010006461746100000000','hex');
+ header.writeUInt32LE(pcm.length+36,4);
+ header.writeUInt32LE(pcm.length,40);
+ fs.writeFileSync(file,Buffer.concat([header,pcm]));
+ const run=()=>require('./speech-cache.cjs').slice(file,[0,1,2],new AbortController().signal);
+ await run();
+ await assert.rejects(run());
+ for(const [i,a,b] of [[0,0,183],[1,177,363],[2,357,390]]){
+  const data=fs.readFileSync(path.join(dir,'bloco-'+i+'.wav'));
+  assert.equal(data.readUInt32LE(40),(b-a)*32000);
+  assert.ok(data.subarray(44).equals(pcm.subarray(a*32000,b*32000)));
+ }
+});

@@ -639,9 +639,17 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
     }
     const pending = batch.filter(item => !Array.isArray(item.cached?.cues));
     if (pending.length) {
+      let sliced=false;
+      if(diag && chunked){
+        for(const item of pending)fs.rmSync(item.inputFile,{force:true});
+        try{
+          await require('./speech-cache.cjs').slice(audio,pending.map(item=>item.i),signal);
+          sliced=true;
+        }catch{signal.throwIfAborted()}
+      }
       for (const item of pending) {
         fs.rmSync(item.output+'.json',{force:true});
-        if (chunked) await run(tool('ffmpeg'),['-v','error','-y','-ss',String(item.offset),'-i',audio,'-t',String(item.span),
+        if (chunked && !sliced) await run(tool('ffmpeg'),['-v','error','-y','-ss',String(item.offset),'-i',audio,'-t',String(item.span),
           '-c:a','pcm_s16le',item.inputFile],null,null,task);
       }
       let backend, failure, finished = 0;
@@ -978,10 +986,12 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
     const hints = ai.audioPeaks ? audioHint(ai.audioPeaks,chunk.start,chunk.end) : automatic ? replayHint(heatmap,chunk.start,chunk.end) : '';
     const messages = [{role:'system',content:system},{role:'user',content:'Transcrição:\n'+transcript+hints}];
     if(byId)messages[0].content=system.replace('"start":numero,"end":numero','"start_id":inteiro,"end_id":inteiro')+
-      ' Retorne IDs inclusivos das falas marcadas com #. O primeiro ID deve incluir o contexto e o último deve concluir a ideia. Exclua saudações e mudanças de tema. Use os tempos somente para estimar a duração.';
+      ' '+require('./editorial.cjs').instructions;
     let items = await requestRankingItems(ai,messages,signal,'clips',scores?.[i],dense ? 840 : 520,dense ? 960 : 620,i);
     if(byId&&items?.length){
-      const resolved=await require('./model-engine.cjs').resolve(chunk.inside,items);
+      const {refine}=require('./editorial.cjs');
+      const adjusted=items.map(item=>item && ({...item,...refine(chunk.inside,item.start_id,item.end_id)})).filter(Boolean);
+      const resolved=await require('./model-engine.cjs').resolve(chunk.inside,adjusted);
       if(!resolved.length)throw Error('A IA sugeriu identificadores de fala inválidos. Refaça a análise.');
       items=resolved;
     }
@@ -3016,7 +3026,7 @@ async function followFace(res,project,body) {
         anchor:anchor?{...anchor,time:anchor.time-from}:null,ffmpeg:tool('ffmpeg'),signal});
       signal.throwIfAborted();
       const track=composition.normalizeFaceTrack(points.map(([t,x,y])=>[Math.min(to,from+t),x,y]),record.sourceDuration);
-      if(!track||!points.length)return json(res,422,{error:'Nenhum rosto acompanhado. Selecione um quadro com o rosto visível.'});
+      if(!track||!points.length)return json(res,422,{error:'Sem rosto ou falante confiável. Marque o rosto manualmente em um quadro nítido.'});
       return json(res,200,{track});
     }
     folder = await fs.promises.mkdtemp(path.join(WORK,'rosto-'));

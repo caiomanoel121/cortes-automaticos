@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawn}=require('node:child_process'),{once}=require('node:events');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'lab-fresh-'));
-const cwd=path.resolve(process.argv[2]||'release/tauri-stage');
+const cwd=path.resolve(process.argv[2]||'release/tauri-stage4');
 async function check(){
  const child=spawn(path.join(cwd,'tools/node.exe'),['lab-host.cjs'],{cwd,windowsHide:true,env:{...process.env,APPDATA:root,CORTES_APP_DATA:root,CORTES_VIDEOS_DIR:path.join(root,'videos')}});
  const ended=once(child,'exit');

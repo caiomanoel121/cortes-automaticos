@@ -23,7 +23,7 @@ function installed(item){
  return manifest.layers.some(l=>l.digest===item.digest)&&manifest.layers.every(l=>/^sha256:[a-f0-9]{64}$/.test(l.digest)&&fs.statSync(path.join(root,'blobs',l.digest.replace(':','-'))).size===l.size);
  }catch{return false}
 }
-function stamp(hw){return JSON.stringify([hw.cpu,hw.ramGB,hw.gpus.map(g=>[g.name,g.driver,g.pci])])}
+function stamp(hw){return JSON.stringify(["editorial-v2",hw.cpu,hw.ramGB,hw.gpus.map(g=>[g.name,g.driver,g.pci])])}
 function savePerf(hw,perf){
  const state=read(),item=catalog.find(c=>c.id===perf.model);
  if(!item||!installed(item))return;
