@@ -31,6 +31,13 @@ fn main() {
                 .to_path_buf();
             let data = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(data.join("logs"))?;
+            let lock = std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(data.join("alpha6.lock"))?;
+            lock.try_lock()?;
+            app.manage(lock);
             let mut worker = Worker(
                 Command::new(root.join("tools/node.exe"))
                     .arg(root.join("lab-host.cjs"))
@@ -63,7 +70,7 @@ fn main() {
             let page = addr.clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(addr))
                 .data_directory(data.join("webview"))
-                .title("Cortes Automáticos · Laboratório Rust 5")
+                .title("Cortes Automáticos · Laboratório Rust 6")
                 .inner_size(1280., 820.)
                 .min_inner_size(850., 580.)
                 .on_navigation(move |url| url.origin() == page.origin() && url.path() == "/")

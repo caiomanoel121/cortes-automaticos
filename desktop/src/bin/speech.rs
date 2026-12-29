@@ -34,6 +34,8 @@ fn cache(req: &Value) -> Result<Value> {
     let mut hash = Sha256::new();
     hash.update(field(req, "prefix")?.as_bytes());
     let mut input = File::open(field(req, "file")?)?;
+    let duration = pcm(&mut input).ok().map(|(_, len)| len as f64 / 32000.);
+    input.rewind()?;
     let mut buf = vec![0; 1024 * 1024];
     loop {
         let n = input.read(&mut buf)?;
@@ -51,7 +53,7 @@ fn cache(req: &Value) -> Result<Value> {
         )
         .optional()?;
     let hit = row.and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    Ok(json!({"id":id,"hit":hit}))
+    Ok(json!({"id":id,"hit":hit,"duration":duration}))
 }
 fn pcm(f: &mut File) -> Result<(u64, u64)> {
     let mut head = [0u8; 12];
@@ -255,11 +257,15 @@ fn stitch_boundary_and_tail() {
                 {"start":2,"end":4,"text":"boundary"},
                 {"start":6,"end":9,"text":"tail"}]}
         ]
-    })).unwrap();
-    assert_eq!(output, json!({"cues":[
-        {"start":179.0,"end":181.0,"text":"boundary"},
-        {"start":183.0,"end":185.0,"text":"tail"}
-    ]}));
+    }))
+    .unwrap();
+    assert_eq!(
+        output,
+        json!({"cues":[
+            {"start":179.0,"end":181.0,"text":"boundary"},
+            {"start":183.0,"end":185.0,"text":"tail"}
+        ]})
+    );
 }
 
 #[test]
@@ -272,11 +278,15 @@ fn stitch_preserves_words_and_breaks_phrases() {
     ]);
     let output = stitch(&json!({
         "chunked":false,"splitWords":true,"batches":[{"cues":words}]
-    })).unwrap();
+    }))
+    .unwrap();
     assert_eq!(output["cues"], words);
-    assert_eq!(output["phrases"], json!([
-        {"start":0,"end":2,"text":"Olá mundo!”"}, words[2], words[3]
-    ]));
+    assert_eq!(
+        output["phrases"],
+        json!([
+            {"start":0,"end":2,"text":"Olá mundo!”"}, words[2], words[3]
+        ])
+    );
     let repeated = vec![json!({"start":0,"end":1,"text":"a"}); 25];
     assert_eq!(merge_speech_segments(&repeated).unwrap().len(), 2);
 }

@@ -613,16 +613,16 @@ async function transcribeParakeet(model,audio,threads,task,onProgress,checkpoint
   }
 }
 
-async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,settings,{file,source,modelId,language,splitWords}) {
+async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,settings,{file,source,modelId,language,splitWords,pcmDuration}) {
   const signal = task.controller.signal;
-  const duration = await transcriptionAudioDuration(audio,task);
+  const duration = pcmDuration>0 ? pcmDuration : await transcriptionAudioDuration(audio,task);
   const block = 180, overlap = 3;
   const chunked = duration > block;
   const cache = resumeChunks(file,JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap]));
   const available = Math.ceil(duration/block);
   const batchSize = available >= 3 ? (diag ? (lowMemory()?1:diag.plan().batch) : 4) : 1;
   const audioDir = path.dirname(audio);
-  const cues = [], backends = new Set();
+  const cues = [], nativeBlocks=[], backends = new Set();
   const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
   if (splitWords) options.push('--max-len','1','--split-on-word');
   for (let index = 0; index < available; index += batchSize) {
@@ -687,7 +687,8 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
     }
     for (const {cached,start,end,offset} of batch) {
       if (cached.backend) backends.add(cached.backend);
-      if (!chunked) cues.push(...cached.cues);
+      if(diag)nativeBlocks.push({start,end,offset,cues:cached.cues});
+      else if (!chunked) cues.push(...cached.cues);
       else for (const cue of cached.cues) {
         const midpoint = offset+(cue.start+cue.end)/2;
         const from = offset+cue.start, to = Math.min(duration,offset+cue.end);
@@ -696,7 +697,8 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
       onProgress(end/duration*100);
     }
   }
-  return {cues,backend:[...backends].join(' / ')};
+  const stitched=diag ? await require('./speech-cache.cjs').stitch(nativeBlocks,duration,chunked,splitWords,signal) : {cues};
+  return {...stitched,backend:[...backends].join(' / ')};
 }
 
 function cloudCaptionProvider(modelId) {
@@ -808,7 +810,7 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
   if (isApi) headers.Authorization = 'Bearer ' + globalThis.CORTES_AI_API_KEY;
   const requestBody = isApi
     ? { model: ai.model, stream: false, response_format: { type: 'json_object' }, messages, temperature: 0.15, max_tokens: maxTokens }
-    : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: 0.15, num_predict: localMaxTokens } };
+    : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: ai.singleClip ? 0 : 0.15, num_predict: localMaxTokens } };
   let contextLimit;
   if (!isApi) {
     contextLimit = rankingContext(messages,localMaxTokens,ai.plannedContext || requestBody.options.num_ctx,false);
@@ -816,7 +818,7 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
       processingPreferences().adaptiveContext !== false && !ai.forceRankingContext);
     if (ai.diagnostics) ai.diagnostics.rankingContext = Math.max(ai.diagnostics.rankingContext || 0,requestBody.options.num_ctx);
     if (!ai.rankingWithoutFormat) requestBody.format = messages[0]?.content.includes('"start_id":inteiro') ? {
-      type:'object',required:['clips'],properties:{clips:{type:'array',...(ai.singleClip ? {maxItems:1} : {}),items:{type:'object',required:['start_id','end_id','score','title','reason'],
+      type:'object',required:['clips'],properties:{clips:{type:'array',...(ai.singleClip ? {minItems:1,maxItems:1} : {}),items:{type:'object',required:['start_id','end_id','score','title','reason'],
       properties:{start_id:{type:'integer',minimum:0},end_id:{type:'integer',minimum:0},score:{type:'number'},title:{type:'string'},reason:{type:'string'}}}}}
     } : 'json';
   }
@@ -999,12 +1001,13 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
     const seconds = value => byId ? Number(value.toFixed(2)) : value.toFixed(2);
     const transcript = chunk.inside.map((s,id) => `${byId?'#'+id+' ':''}${seconds(s.start)}–${seconds(s.end)}: ${s.text}`).join('\n');
     const system = singleClip
-      ? `Escolha no máximo um corte independente em português de 15 a ${duration} segundos. Prefira gancho forte, humor, surpresa, conflito ou revelação com conclusão. ${editorialEvidence} Retorne apenas JSON {"clips":[{"start_id":inteiro,"end_id":inteiro,"score":0,"title":"frase curta completa e literal do trecho, com negações","reason":"evento concreto e desfecho em até 14 palavras"}]}. Nota de 0 a 100. Sem momento completo, retorne {"clips":[]}.`
+      ? `Escolha um único corte independente em português de 15 a ${duration} segundos. Prefira gancho forte, humor, surpresa, conflito ou revelação com conclusão. ${editorialEvidence} Retorne apenas JSON {"clips":[{"start_id":inteiro,"end_id":inteiro,"score":0,"title":"frase curta completa e literal do trecho, com negações","reason":"evento concreto e desfecho em até 14 palavras"}]}. Nota de 0 a 100. Mesmo em explicações ou relatos, selecione a melhor sequência real disponível. Se faltar contexto, atribua nota baixa e indique a limitação. Nunca invente falas.`
       : `Você é um editor de vídeos curtos. Analise uma transcrição em português com tempos absolutos em segundos e selecione momentos que funcionem como cortes independentes. Prefira reações fortes, humor, surpresa, conflito, revelação, opinião marcante ou uma história que tenha payoff. Para title, escolha uma frase completa e literal dita dentro do trecho, incluindo negações. Evite conversa genérica, cumprimentos, anúncios, repetição e trechos sem conclusão. Comece com o gancho ou a frase imediatamente anterior que dá contexto. Termine depois da reação ou desfecho. Descarte cenas de passagem e falas genéricas. ${editorialEvidence} Na justificativa, diga qual acontecimento concreto tem valor e como ele termina. Se faltar um momento completo, sugira menos cortes. Os tempos precisam cair perto de falas completas. Retorne JSON válido no formato {"clips":[{"start":numero,"end":numero,"title":"título curto","reason":"por que funciona como corte","score":0}]} com no máximo ${limitPerBlock} sugestões. Justifique com até 14 palavras. score é um número de 0 a 100. Duração desejada: ${duration} segundos; cada corte deve ter entre 15 e ${duration} segundos. Os limites desta parte do vídeo são ${chunk.start.toFixed(2)} e ${chunk.end.toFixed(2)} segundos. Não invente falas nem tempos fora desse intervalo. ${automatic ? maxCutGuidance : ''}`;
     const hints = ai.audioPeaks ? audioHint(ai.audioPeaks,chunk.start,chunk.end) : automatic ? replayHint(heatmap,chunk.start,chunk.end) : '';
     const messages = [{role:'system',content:system},{role:'user',content:'Transcrição:\n'+transcript+hints}];
     if(byId)messages[0].content=system.replace('"start":numero,"end":numero','"start_id":inteiro,"end_id":inteiro')+
       ' '+require('./editorial.cjs').instructions;
+    if(ai.diagnostics && singleClip)ai.diagnostics.compactRanking=true;
     const rankingAI = singleClip ? {...ai,singleClip} : ai;
     let items = await requestRankingItems(rankingAI,messages,signal,'clips',scores?.[i],dense ? 840 : 520,singleClip ? 192 : dense ? 960 : 620,i);
     if(byId&&items?.length){
@@ -1958,14 +1961,37 @@ async function executeJob(input, videoJob, youtubeSession) {
         captionSegments = splitWords ? recognized.words : segments;
         record.diagnostics.whisperBackend = 'Parakeet v3 · CPU';
       } else {
-        const compute = () => transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
-          {...checkpoint,modelId,language,splitWords});
+        const compute = async pcmDuration => {
+          const prefs=processingPreferences();
+          const overlap=diag && require('./speech-cache.cjs').canOverlap(input,prefs,pcmDuration,diag.plan().gpu,os.freemem(),lowMemory());
+          const cancel=new AbortController();
+          const timer=overlap && setTimeout(async()=>{
+            try{
+              if(lowMemory() || os.freemem()<10*1024**3)return;
+              const hw=await diag.detect();
+              if(!hw.gpus.some(g=>g.freeGB>=4 && g.vramGB>=7))return;
+              const warmSignal=AbortSignal.any([signal,cancel.signal,AbortSignal.timeout(45000)]);
+              const ai=await checkRankingModel(input.ai,warmSignal);
+              record.diagnostics.preparingModel=true;
+              const response=await fetch(OLLAMA_URL+'/api/generate',{method:'POST',redirect:'error',
+                headers:{'Content-Type':'application/json'},signal:warmSignal,
+                body:JSON.stringify({model:ai.model,stream:false,options:{...ollamaPerformanceOptions(),num_ctx:2048}})});
+              await response.text();
+              record.diagnostics.modelPrepared=response.ok;
+            }catch{record.diagnostics.modelPrepared=false}
+          },2500);
+          try{
+            return await transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
+              {...checkpoint,modelId,language,splitWords,pcmDuration});
+          }catch(error){cancel.abort();throw error}
+          finally{if(timer)clearTimeout(timer)}
+        };
         const recognized = process.env.CORTES_LAB === "1" ? await require("./speech-cache.cjs").recognize(
           DATA,audio,[model,whisperPath()],[modelId,language,splitWords,threads,enhancements.whisperVulkan,processingPreferences().profile,diag.plan().gpu],signal,compute
         ) : await compute();
         record.diagnostics.whisperBackend = modelLabel + " · " + recognized.backend + (recognized.cacheHit ? " · cache" : "");
         captionSegments = recognized.cues;
-        segments = splitWords ? mergeSpeechSegments(captionSegments) : captionSegments;
+        segments = splitWords ? (recognized.phrases ?? mergeSpeechSegments(captionSegments)) : captionSegments;
       }
       const audible = hasAudibleSamples(energy);
       const spoken = segments.filter(audible);
@@ -2373,6 +2399,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
       console.warn('Triagem em duas etapas:',error.message);
     }
   }
+  if(ai.plannedContext && !clips && !diagnostics.rankingMode)diagnostics.rankingMode='Avaliação direta com '+ai.model;
   clips ??= await rank(...work,count,ai,progress,heatmap,sourceDuration,signal);
   signal.throwIfAborted();
   if (!clips.length) throw new Error('Não encontrei trechos falados suficientes. Tente uma duração menor ou outro VOD.');

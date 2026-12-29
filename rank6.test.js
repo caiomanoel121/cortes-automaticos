@@ -31,7 +31,9 @@ test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', 
   await run(1,181);
   await run(1,21,'qwen3.5:27b');
   const [first,...others] = calls;
+  assert.equal(first.format.properties.clips.minItems,1);
   assert.equal(first.format.properties.clips.maxItems,1);
+  assert.equal(first.options.temperature,0);
   assert.ok(first.messages[0].content.includes(require('./editorial.cjs').instructions));
   assert.match(first.messages[1].content,/#0 .*Você ganhou\?\n#1 .*Não, eu perdi\.\nPicos/);
   for (const other of others) {

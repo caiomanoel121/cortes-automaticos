@@ -1,2 +1,2 @@
-# Alpha 5
-Consultar AUDITORIA-ALPHA5.md, .ai/TASKS.json e .ai/CONTRACTS.md. Não publicar sem aprovação. Tauri ainda requer Node. Compilar motor e desktop em release, preparar face-assets, executar scripts/stage-lab.cjs release e depois desktop/lab.nsi. O laboratório requer speech.exe para a leitura de transcrições e selector.exe para resolver os limites editoriais. Preservar a opção manual de modelo e o projeto.
+# Alpha 6
+Consulte AUDITORIA-ALPHA6.md, .ai/TASKS.json e .ai/CONTRACTS.md. Não publicar sem aprovação. Tauri ainda requer Node. Compilar motor e desktop em release, preparar face-assets, executar scripts/stage-lab.cjs release e depois desktop/lab.nsi. O laboratório requer speech.exe para transcrição e selector.exe para ajustar os limites editoriais. Preservar o projeto e a seleção manual de modelo.

@@ -9,7 +9,7 @@ function native(request,signal){
  const exe=fs.existsSync(local)?local:path.join(__dirname,'desktop/target/release/speech.exe');
  return new Promise((resolve,reject)=>{
   const input=JSON.stringify(request);
-  const child=execFile(exe,[],{windowsHide:true,signal,timeout:180000,maxBuffer:12*1024*1024},(err,out)=>{
+  const child=execFile(exe,[],{windowsHide:true,signal,timeout:180000,maxBuffer:(request.action==='stitch'?64:12)*1024*1024},(err,out)=>{
    if(err)return reject(err);
    try{resolve(JSON.parse(out))}catch(e){reject(e)}
   });
@@ -22,15 +22,15 @@ async function slice(file,ids,signal){
  if(result.count!==ids.length)throw Error('Blocos incompletos');
 }
 async function recognize(dir,file,dependencies,options,signal,compute){
- let id,hit;
+ let id,hit,duration;
  signal.throwIfAborted();
  try{
   const stamp=dependencies.map(p=>{const s=fs.statSync(p,{bigint:true});return [p,String(s.size),String(s.mtimeNs),String(s.ctimeNs)]});
-  ({id,hit}=await native({action:'lookup',dir,file,prefix:JSON.stringify([1,stamp,options])},signal));
+  ({id,hit,duration}=await native({action:'lookup',dir,file,prefix:JSON.stringify([1,stamp,options])},signal));
  }catch{signal.throwIfAborted()}
  signal.throwIfAborted();
  if(valid(hit))return {...hit,cacheHit:true};
- const fresh=await compute();
+ const fresh=await compute(duration);
  signal.throwIfAborted();
  if(id&&valid(fresh)){
   try{
@@ -40,4 +40,11 @@ async function recognize(dir,file,dependencies,options,signal,compute){
  return fresh;
 }
 const transcriptions=(paths,signal)=>native({action:'transcriptions',paths},signal);
-module.exports={recognize,slice,transcriptions};
+const stitch=(batches,duration,chunked,splitWords,signal)=>native({action:'stitch',batches,duration,chunked,splitWords},signal);
+function canOverlap(input,prefs,duration,gpu,free,pressure){
+ return input.ai?.provider==='ollama' && input.ai.model==='qwen3.5:9b' &&
+   input.quality?.mode!=='maximum' && Number(input.count)===1 && duration>0 && duration<=90 &&
+   prefs.gpuMode!=='manual' && prefs.gpuMode!=='cpu' && prefs.adaptiveContext!==false &&
+   gpu && !pressure && free>14*1024**3;
+}
+module.exports={canOverlap,recognize,slice,transcriptions,stitch};

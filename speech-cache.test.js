@@ -23,6 +23,9 @@ test('PCM nativo mantém sobreposição e último trecho sem substituir blocos e
  header.writeUInt32LE(pcm.length+36,4);
  header.writeUInt32LE(pcm.length,40);
  fs.writeFileSync(file,Buffer.concat([header,pcm]));
+ let duration;
+ await recognize(dir,file,[],[],new AbortController().signal,async n=>{duration=n;return {backend:'test',cues:[]}});
+ assert.equal(duration,390);
  const run=()=>require('./speech-cache.cjs').slice(file,[0,1,2],new AbortController().signal);
  await run();
  await assert.rejects(run());
@@ -42,4 +45,12 @@ test('leitura nativa preserva tempos de fala e rejeita documentos malformados',a
  assert.deepEqual(await read(),[[{text:'Olá',start:1.25,end:1.93}]]);
  fs.writeFileSync(file,'{}');
  await assert.rejects(read());
+});
+
+test('pré-carregamento respeita recursos, opções manuais e modo de qualidade',()=>{
+ const {canOverlap}=require('./speech-cache.cjs');
+ const input={ai:{provider:'ollama',model:'qwen3.5:9b'},count:1};
+ const check=(change={},prefs={},duration=45,gpu=true,free=16,pressure=false)=>canOverlap({...input,...change},prefs,duration,gpu,free*1024**3,pressure);
+ assert.ok(check());
+ for(const args of [[{count:2}],[{quality:{mode:'maximum'}}],[{ai:{provider:'api'}}],[{},{gpuMode:'manual'}],[{},{gpuMode:'cpu'}],[{}, {},91],[{}, {},45,false],[{}, {},45,true,8],[{}, {},45,true,16,true]])assert.ok(!check(...args));
 });
