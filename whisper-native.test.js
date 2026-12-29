@@ -97,3 +97,30 @@ test('Whisper sem resposta é encerrado pelo limite de tempo',async t=>{
  const s=setup(t,385,'pausa');
  await assert.rejects(s.start({batch:1,gpuExe:null,idleSeconds:2}),e=>e.whisper===true&&/Tempo limite/.test(e.message));
 });
+
+test('limpeza em Rust dá o mesmo resultado do JavaScript',async()=>{
+ const {clean}=require('./speech-cache.cjs'),{cleanTranscript}=require('./video-analysis');
+ // Fixed sequence: every run checks the same 40 transcripts.
+ let seed=7;const random=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
+ const phrases=['Ah, não!','ah não','É GOL… ção?','Oi','Você viu isso?','  Vamos  lá. '];
+ let silence=0,repeats=0;
+ for(let k=0;k<40;k++){
+  const segments=[];let at=0,text=phrases[0];
+  while(segments.length<60){
+   if(!random(7))text=phrases[random(phrases.length)];
+   const start=at+random(5)/10,end=start+.4+random(24)/10;
+   segments.push({start,end,text});at=end;
+  }
+  const energy=Array.from({length:Math.ceil(at)-random(4)},()=>({peak:random(5)?.2:.0001}));
+  const words=segments.flatMap(s=>{const middle=(s.start+s.end)/2;return [{start:s.start,end:middle,text:'a'},{start:middle,end:s.end,text:'b'}]});
+  const loops=k%4!==0;
+  for(const captions of [segments,words]){
+   const expected=cleanTranscript(segments,captions,energy,loops);
+   const actual=await clean(segments,captions,energy,loops,new AbortController().signal);
+   assert.deepEqual(actual,expected);
+   assert.equal(actual.captionSegments===actual.segments,captions===segments);
+   silence+=actual.silence;repeats+=actual.repeats;
+  }
+ }
+ assert.ok(silence>0&&repeats>0);
+});

@@ -12,7 +12,7 @@ function native(request,signal){
  const exe=program();
  return new Promise((resolve,reject)=>{
   const input=JSON.stringify(request);
-  const child=execFile(exe,[],{windowsHide:true,signal,timeout:180000,maxBuffer:(request.action==='stitch'?64:12)*1024*1024},(err,out)=>{
+  const child=execFile(exe,[],{windowsHide:true,signal,timeout:180000,maxBuffer:(['stitch','clean'].includes(request.action)?64:12)*1024*1024},(err,out)=>{
    if(err)return reject(err);
    try{resolve(JSON.parse(out))}catch(e){reject(e)}
   });
@@ -46,8 +46,9 @@ async function recognize(dir,file,dependencies,options,signal,compute){
 }
 const transcriptions=(paths,signal)=>native({action:'transcriptions',paths},signal);
 const stitch=(batches,duration,chunked,splitWords,signal)=>native({action:'stitch',batches,duration,chunked,splitWords},signal);
-function canOverlap(input,prefs,duration,gpu,free,pressure){
- return input.ai?.provider==='ollama' && input.ai.model==='qwen3.5:9b' &&
+// With direct reads the model loads in seconds and would only take the GPU from Whisper.
+function canOverlap(input,prefs,duration,gpu,free,pressure,direct){
+ return !direct && input.ai?.provider==='ollama' && input.ai.model==='qwen3.5:9b' &&
    input.quality?.mode!=='maximum' && Number(input.count)===1 && duration>0 && duration<=90 &&
    prefs.gpuMode!=='manual' && prefs.gpuMode!=='cpu' && prefs.adaptiveContext!==false &&
    gpu && !pressure && free>14*1024**3;
@@ -73,5 +74,11 @@ async function transcribe(request,run,task,onEvent){
   return value;
  }finally{for(const file of [input,result])fs.rmSync(file,{force:true})}
 }
+async function clean(segments,captions,energy,loops,signal){
+ const same=captions===segments;
+ const value=await native({action:'clean',segments,captions:same?null:captions,peaks:energy.map(row=>row.peak),loops},signal);
+ if(!Array.isArray(value.segments)||!(same||Array.isArray(value.captions)))throw Error('Limpeza nativa inválida');
+ return {segments:value.segments,captionSegments:same?value.segments:value.captions,silence:value.silence,repeats:value.repeats};
+}
 const plan=(duration,signal)=>native({action:"plan",duration},signal);
-module.exports={transcribe,keyOptions,plan,canOverlap,recognize,slice,transcriptions,stitch};
+module.exports={clean,transcribe,keyOptions,plan,canOverlap,recognize,slice,transcriptions,stitch};

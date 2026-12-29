@@ -9,7 +9,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords } = require('./subtitle-tools');
+const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, phraseWords, groupCaptionWords } = require('./subtitle-tools');
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue} = require('./project-queue');
@@ -17,7 +17,7 @@ const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnostic
 const {toAss:highlightCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, writeAtomicJson } = require('./project-store');
-const {relatedClips,filterRecognitionLoops,groundClip,reviewTitle,spokenSentences,matchedSpeech} = require('./video-analysis');
+const {relatedClips,cleanTranscript,filterRecognitionLoops,groundClip,reviewTitle,spokenSentences,matchedSpeech} = require('./video-analysis');
 const {runTool,stopVideoProcess,createVideoEncoder} = require('./video-process');
 const {frameSchema,scenePrompt,describeScenes} = require('./publication-context');
 const {performanceMonitor} = require('./performance-monitor');
@@ -32,7 +32,7 @@ const editorEffects = require('./clip-effects');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
-const {audioMetrics,findAudioHooks,scanWavEnergy,hasAudibleSamples} = require('./audio-hooks');
+const {audioMetrics,findAudioHooks,scanWavEnergy} = require('./audio-hooks');
 
 const ROOT = __dirname;
 const diag=process.env.CORTES_LAB==='1'?require('./diagnostics.cjs'):null;
@@ -206,6 +206,7 @@ function ollamaPerformanceOptions() {
   const options = { num_ctx: [2048,4096,8192,16384,32768].includes(Number(pref.contextTokens)) ? Number(pref.contextTokens) : 8192 };
   const threads = Number(pref.cpuThreads);
   if (pref.profile || threads>0) options.num_thread = processingThreads(pref);
+  if (diag && scheduler.directRead(pref,os.totalmem())) options.use_mmap = false;
   if (pref.gpuMode === 'cpu') options.num_gpu = 0;
   else if (pref.gpuMode === 'manual' && Number.isInteger(Number(pref.gpuLayers)) && Number(pref.gpuLayers) >= 1) options.num_gpu = Number(pref.gpuLayers);
   return options;
@@ -809,7 +810,8 @@ function segmentArray(data) {
   return list.map(s => ({
     start: fromTime(s.timestamps?.from ?? s.start ?? s.offsets?.from / 1000),
     end: fromTime(s.timestamps?.to ?? s.end ?? s.offsets?.to / 1000),
-    text: String(s.text || '').trim()
+    text: String(s.text || '').trim(),
+    ...(s.tokens && {tokens:s.tokens})
   })).filter(s => s.end > s.start && s.text);
 }
 function mergeSpeechSegments(segments){const merged=[];for(const seg of segments){const last=merged.at(-1);if(last&&seg.start-last.end<0.9&&last.text.split(' ').length<24&&!/[.!?…][\"'’”)]?$/.test(last.text)){last.end=seg.end;last.text+=` ${seg.text}`;}else merged.push({...seg});}return merged;}
@@ -1998,7 +2000,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       } else {
         const compute = async (pcmDuration,pcmPlan) => {
           const prefs=processingPreferences();
-          const overlap=diag && require('./speech-cache.cjs').canOverlap(input,prefs,pcmDuration,diag.plan().gpu,os.freemem(),lowMemory());
+          const overlap=diag && require('./speech-cache.cjs').canOverlap(input,prefs,pcmDuration,diag.plan().gpu,os.freemem(),lowMemory(),scheduler.directRead(prefs,os.totalmem()));
           const cancel=new AbortController();
           const timer=overlap && setTimeout(async()=>{
             try{
@@ -2028,22 +2030,15 @@ async function executeJob(input, videoJob, youtubeSession) {
         captionSegments = recognized.cues;
         segments = splitWords ? (recognized.phrases ?? mergeSpeechSegments(captionSegments)) : captionSegments;
       }
-      const audible = hasAudibleSamples(energy);
-      const spoken = segments.filter(audible);
-      if (spoken.length !== segments.length) {
-        record.diagnostics.filteredSilence = segments.length-spoken.length;
-        captionSegments = captionSegments === segments ? spoken : captionSegments.filter(audible);
-        segments = spoken;
-      }
-      if (!cloud && enhancements.recognitionCleanup !== false) {
-        const cleaned = filterRecognitionLoops(segments);
-        if (cleaned.discarded.length) {
-          captionSegments = captionSegments === segments ? cleaned.segments :
-            captionSegments.filter(cue => !cleaned.discarded.some(segment => cue.start >= segment.start && cue.end <= segment.end));
-          segments = cleaned.segments;
-          record.diagnostics.filteredRepeats = cleaned.discarded.length;
-        }
-      }
+      const loops = !cloud && enhancements.recognitionCleanup !== false;
+      const cleaned = await (diag ? require('./speech-cache.cjs').clean(segments,captionSegments,energy,loops,signal)
+        .catch(error => {
+          signal.throwIfAborted();
+          require('./support-log').log('limpeza-rust',error);
+        }) : null) || cleanTranscript(segments,captionSegments,energy,loops);
+      ({segments,captionSegments} = cleaned);
+      if (cleaned.silence) record.diagnostics.filteredSilence = cleaned.silence;
+      if (cleaned.repeats) record.diagnostics.filteredRepeats = cleaned.repeats;
       record.diagnostics.whisperSpeech = Math.round(performance.now()-recognitionStarted);
       if (!segments.length) throw new Error('Não encontrei falas neste vídeo.');
       Object.assign(record,{segments,captionSegments});
@@ -2982,24 +2977,11 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
     await run(tool('ffmpeg'),['-v','error','-y','-ss',String(Math.max(0,clip.start-media.start)),'-i',media.file,
       '-t',String(clip.end-clip.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',files.input],null,null,task);
     // Keep the entire decoded phrase. Word-split JSON may drop zero-length tokens.
-    await transcribeWithOptionalGpu(model,files.input,prefix,['-l','pt','-t',String(processingThreads()),'-oj'],
+    await transcribeWithOptionalGpu(model,files.input,prefix,['-l','pt','-t',String(processingThreads()),'-oj',...(diag ? ['-ojf','-dtw','large.v3','-nfa'] : [])],
       null,task,videoEnhancementOptions());
     const phrases = segmentArray(JSON.parse(fs.readFileSync(prefix+'.json','utf8')));
     const words = [];
-    for (const phrase of phrases) {
-      const parts = phrase.text.split(/\s+/);
-      const weights = parts.map(part=>Math.max(1,part.replace(/[^\p{L}\p{N}]/gu,'').length));
-      const total = weights.reduce((a,b)=>a+b,0);
-      const start = Math.max(clip.start+phrase.start,words.at(-1)?.end ?? clip.start);
-      const end = Math.min(clip.end,clip.start+phrase.end,start+Math.max(1.5,parts.length*0.85));
-      if (end<=start) continue;
-      let cursor=start;
-      parts.forEach((text,i)=>{
-        const next=i===parts.length-1?end:cursor+(end-start)*weights[i]/total;
-        words.push({text,start:cursor,end:next});
-        cursor=next;
-      });
-    }
+    for (const phrase of phrases) words.push(...phraseWords(phrase,clip.start,clip.end,words.at(-1)?.end));
     aligned.set(clip.id,{from:clip.start,to:clip.end,cues:words,words,method:'large-v3'});
     if (words.length) jobs.push({audio:files.input,output:prefix+'.stable.json',id:clip.id,
       words:words.map(w=>({...w,start:w.start-clip.start,end:w.end-clip.start}))});

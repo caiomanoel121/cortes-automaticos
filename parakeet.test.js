@@ -18,3 +18,27 @@ test('reconstrói palavras com acentos e pontuação a partir dos tempos do Para
     {start:0.88,end:2.96,text:'Já chegou, Júlio!'}, {start:3.04,end:3.28,text:'Sim.'}
   ]);
 });
+
+test('tempos DTW respeitam a pausa que a divisão por letras ignorava',()=>{
+  const {phraseWords}=require('./subtitle-tools');
+  const token=(text,t_dtw)=>({text,t_dtw});
+  const phrase={start:0,end:10,text:'Mas isso não.',tokens:[token('[_BEG_]',-1),token(' Mas',50),token(' is',600),token('so',620),token(' n�',640),token('�o',640),token('.',700)]};
+  const words=phraseWords(phrase,100,110);
+  assert.deepEqual(words.map(w=>w.text),['Mas','isso','não.']);
+  assert.deepEqual(words.map(w=>w.start),[100.5,106,106.4]);
+  // A caption must leave the screen during the pause.
+  assert.equal(words[0].end,102);
+  assert.ok(words.every((w,i)=>w.end>w.start&&w.end<=(words[i+1]?.start??110)));
+});
+
+test('sem tempos DTW válidos a frase continua dividida pelas letras',()=>{
+  const {phraseWords}=require('./subtitle-tools');
+  const old=phraseWords({start:0,end:1.6,text:'ab cd'},10,20);
+  assert.deepEqual(old,[{text:'ab',start:10,end:10.8},{text:'cd',start:10.8,end:11.6}]);
+  for(const tokens of [[{text:' ab',t_dtw:-1},{text:' cd',t_dtw:90}],[{text:' ab',t_dtw:90},{text:' cd',t_dtw:20}],[{text:' ab cd',t_dtw:5}]])
+    assert.deepEqual(phraseWords({start:0,end:1.6,text:'ab cd',tokens},10,20),old);
+  // Equal times and the end of the clip still leave every word visible and in order.
+  const tight=phraseWords({start:0,end:2,text:'ab cd ef',tokens:[{text:' ab',t_dtw:199},{text:' cd',t_dtw:199},{text:' ef',t_dtw:199}]},0,2,1.9);
+  assert.equal(tight.length,3);
+  assert.ok(tight.every((w,i)=>w.start>=1.9&&w.end>w.start&&w.end<=2&&(!i||w.start>=tight[i-1].end)));
+});

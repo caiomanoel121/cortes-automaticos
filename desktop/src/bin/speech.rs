@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+#[path = "../cleanup.rs"]
+mod cleanup;
 #[path = "../whisper.rs"]
 mod whisper;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -428,6 +430,8 @@ fn main() -> Result<()> {
     let req: Value = serde_json::from_reader(io::stdin())?;
     let v = if req["action"] == "plan" {
         plan(number(&req, "duration")?)?
+    } else if req["action"] == "clean" {
+        cleanup::clean(&req)?
     } else if req["action"] == "stitch" {
         stitch(&req)?
     } else if req["action"] == "transcriptions" {

@@ -50,9 +50,9 @@ test('leitura nativa preserva tempos de fala e rejeita documentos malformados',a
 test('pré-carregamento respeita recursos, opções manuais e modo de qualidade',()=>{
  const {canOverlap}=require('./speech-cache.cjs');
  const input={ai:{provider:'ollama',model:'qwen3.5:9b'},count:1};
- const check=(change={},prefs={},duration=45,gpu=true,free=16,pressure=false)=>canOverlap({...input,...change},prefs,duration,gpu,free*1024**3,pressure);
+ const check=(change={},prefs={},duration=45,gpu=true,free=16,pressure=false,direct=false)=>canOverlap({...input,...change},prefs,duration,gpu,free*1024**3,pressure,direct);
  assert.ok(check());
- for(const args of [[{count:2}],[{quality:{mode:'maximum'}}],[{ai:{provider:'api'}}],[{},{gpuMode:'manual'}],[{},{gpuMode:'cpu'}],[{}, {},91],[{}, {},45,false],[{}, {},45,true,8],[{}, {},45,true,16,true]])assert.ok(!check(...args));
+ for(const args of [[{count:2}],[{quality:{mode:'maximum'}}],[{ai:{provider:'api'}}],[{},{gpuMode:'manual'}],[{},{gpuMode:'cpu'}],[{}, {},91],[{}, {},45,false],[{}, {},45,true,8],[{}, {},45,true,16,true],[{}, {},45,true,16,false,true]])assert.ok(!check(...args));
 });
 
 test('planejamento nativo preserva a cauda fracionária e rejeita duração negativa',async()=>{

@@ -6,7 +6,7 @@ const source = fs.readFileSync(require.resolve('./server'),'utf8');
 const between = (a,b) => source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
 
 test('complete transcription keeps peaks as hints', () => {
-  const flow = between('energy = await scanWavEnergy(audio,signal);','const audible = hasAudibleSamples(energy)');
+  const flow = between('energy = await scanWavEnergy(audio,signal);','const cleaned = await');
   assert.match(flow,/record.audioPeaks = windows/);
   assert.doesNotMatch(flow,/transcribeHookWindows/);
   for(const name of ['transcribeCloud','transcribeParakeet','transcribeWhisperBlocks']) assert.ok(flow.includes(name+'('));

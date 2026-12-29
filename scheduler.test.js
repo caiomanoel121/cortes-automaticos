@@ -49,3 +49,10 @@ test('abort prevents publication and further batches',async()=>{
   },controller.signal),{name:'AbortError'});
   assert.deepEqual(events,[0]);
 });
+
+test('leitura direta do modelo exige RAM e respeita CPU e ajuste manual',()=>{
+  const {directRead}=require('./scheduler'),GB=1024**3;
+  assert.equal(directRead({},31.9*GB),true);
+  assert.equal(directRead({gpuMode:'auto'},15.8*GB),true);
+  for(const [pref,total] of [[{},7.9*GB],[{gpuMode:'cpu'},32*GB],[{gpuMode:'manual'},32*GB]]) assert.equal(directRead(pref,total),false);
+});

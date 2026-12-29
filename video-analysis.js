@@ -1,3 +1,5 @@
+const {hasAudibleSamples} = require('./audio-hooks');
+
 async function sceneNear(runVideo,ffmpeg,file,time,duration) {
   const from = Math.max(0,time-3), until = Math.min(duration,time+3);
   if (until <= from) return [];
@@ -104,6 +106,23 @@ function filterRecognitionLoops(segments) {
     i=end;
   }
   return {segments:discarded.length ? kept : segments,discarded};
+}
+// Keeps captionSegments === segments when both start as the same list.
+function cleanTranscript(segments,captionSegments,energy,loops) {
+  const audible = hasAudibleSamples(energy);
+  const spoken = segments.filter(audible);
+  const silence = segments.length-spoken.length;
+  if (silence) {
+    captionSegments = captionSegments === segments ? spoken : captionSegments.filter(audible);
+    segments = spoken;
+  }
+  const {segments:kept,discarded} = loops ? filterRecognitionLoops(segments) : {discarded:[]};
+  if (discarded.length) {
+    captionSegments = captionSegments === segments ? kept :
+      captionSegments.filter(cue => !discarded.some(segment => cue.start >= segment.start && cue.end <= segment.end));
+    segments = kept;
+  }
+  return {segments,captionSegments,silence,repeats:discarded.length};
 }
 function spokenSentences(clip,segments) {
   const overlapping = segments.filter(segment => segment.start < clip.end && segment.end > clip.start);
@@ -213,4 +232,4 @@ function reviewTitle(clip,segments,transcript) {
   return 'Trecho da live · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 
-module.exports = {reviewTitle,filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};
+module.exports = {reviewTitle,cleanTranscript,filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};

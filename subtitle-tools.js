@@ -203,7 +203,44 @@ function repairWordTiming(words, reference) {
 }
 
 
-module.exports = { repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
+// Word times of one decoded phrase. Whisper may return 20 s of speech as a single
+// phrase, so splitting it by letters ignores pauses. DTW times follow the voice.
+function phraseWords(phrase,from,to,after = from) {
+  const parts = phrase.text.split(/\s+/);
+  const starts = [];
+  for (const token of phrase.tokens || []) {
+    if (/^\[_/.test(token.text)) continue;
+    if (/^\s/.test(token.text) || !starts.length) starts.push(token.t_dtw/100);
+  }
+  if (starts.length === parts.length && starts.every((time,i) => time >= (starts[i-1] ?? 0))) {
+    const begin = Math.max(from,after);
+    const minimum = Math.min(.065,(to-begin)/(parts.length*2));
+    if (!(minimum > 0)) return [];
+    let cursor = begin;
+    return parts.map((text,i) => {
+      const latest = to-(parts.length-i-1)*minimum;
+      const start = Math.max(cursor,Math.min(from+starts[i],latest-minimum));
+      const next = i === parts.length-1 ? to : from+starts[i+1];
+      const end = Math.max(start+minimum,Math.min(latest,next,start+1.5));
+      cursor = end;
+      return {text,start,end};
+    });
+  }
+  const weights = parts.map(part => Math.max(1,part.replace(/[^\p{L}\p{N}]/gu,'').length));
+  const total = weights.reduce((a,b) => a+b,0);
+  const start = Math.max(from+phrase.start,after);
+  const end = Math.min(to,from+phrase.end,start+Math.max(1.5,parts.length*.85));
+  if (end <= start) return [];
+  let cursor = start;
+  return parts.map((text,i) => {
+    const next = i === parts.length-1 ? end : cursor+(end-start)*weights[i]/total;
+    const word = {text,start:cursor,end:next};
+    cursor = next;
+    return word;
+  });
+}
+
+module.exports = {phraseWords, repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
 
 
 
