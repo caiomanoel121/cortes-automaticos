@@ -1,0 +1,2 @@
+# Arquitetura da prévia
+Electron inicia o servidor HTTP local com token de sessão. O editor HTML usa o mesmo formato de projeto v1. FFmpeg prepara PCM. audio-hooks.js delega a leitura a native-energy.js por processo filho assíncrono com cancelamento e retorno a JS em falha. Whisper e demais provedores continuam no servidor. A seleção inicial Máxima faz revisão em pares. video-process.js testa encoders e guarda a última opção bem-sucedida por dispositivo, configuração, driver e FFmpeg.

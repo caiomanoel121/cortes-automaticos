@@ -1,0 +1,1 @@
+electron-main.js → server.js → audio-hooks.js (scanWavEnergy), server.js 556–702 (ASR), 843–867 (retomada por hash), 955–1209 (seleção sequencial), video-process.js (encoder), timeline-render.js (filtros). app.js e index.html controlam o formulário. benchmark.cjs mede lista e índice.

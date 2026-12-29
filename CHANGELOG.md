@@ -28,3 +28,6 @@ Use **CortesAutomaticos-Setup-0.5.0.exe** ou a atualização do aplicativo está
   - Caixa de confirmação ao apagar um projeto agora permite **excluir também os arquivos gerados** (vídeo baixado, áudio, trechos seletivos, cortes `.mp4`, legendas `.srt` e capas `.jpg`) e marcar **Não exibir esta caixa de diálogo novamente**.
 - **Apoiar o projeto (Pix):**
   - Adicionado botão **Apoiar projeto (Pix)** no app com QR Code e Pix Copia e Cola, além da seção de apoio no `README.md`.
+
+## Prévia local do motor
+Leitura PCM em Rust, cobertura integral da fala, revisão contextual opcional e cache de codificador. Sem publicação.

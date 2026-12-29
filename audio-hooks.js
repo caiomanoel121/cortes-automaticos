@@ -26,6 +26,17 @@ function parseWavDataOffset(header) {
  * @returns {Promise<Array<{second:number, rms:number, peak:number, burst:number}>>}
  */
 async function scanWavEnergy(wavPath, signal) {
+  try {
+    const rows = await require("./native-energy").nativeEnergy(wavPath, signal);
+    if (rows) return rows;
+  } catch (err) {
+    signal?.throwIfAborted();
+    console.warn("Falha no leitor Rust, usando JS", err.code || err.name);
+  }
+  return scanJs(wavPath, signal);
+}
+
+async function scanJs(wavPath, signal) {
   const fd = await fs.promises.open(wavPath, 'r');
   try {
     const header = Buffer.alloc(4096);
@@ -207,4 +218,4 @@ function audioMetrics(rows,start,end) {
   }
   return {mean:10*Math.log10(Math.max(1e-12,power/(end-start))),peak:20*Math.log10(Math.max(1e-6,peak)),silence};
 }
-module.exports = { audioMetrics, findAudioHooks, scanWavEnergy, hasAudibleSamples };
+module.exports = { scanJs, audioMetrics, findAudioHooks, scanWavEnergy, hasAudibleSamples };

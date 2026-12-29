@@ -1,0 +1,104 @@
+[
+  {
+    "id": 0,
+    "name": "skills",
+    "depends": [],
+    "state": "done"
+  },
+  {
+    "id": 1,
+    "name": "auditoria",
+    "depends": [
+      0
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 2,
+    "name": "Rust",
+    "depends": [
+      1
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 3,
+    "name": "hardware",
+    "depends": [
+      2
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 4,
+    "name": "scheduler e cache",
+    "depends": [
+      3
+    ],
+    "state": "pending"
+  },
+  {
+    "id": 5,
+    "name": "ASR",
+    "depends": [
+      4
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 6,
+    "name": "semântica",
+    "depends": [
+      5
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 7,
+    "name": "visão",
+    "depends": [
+      6
+    ],
+    "state": "pending"
+  },
+  {
+    "id": 8,
+    "name": "legendas",
+    "depends": [
+      7
+    ],
+    "state": "pending"
+  },
+  {
+    "id": 9,
+    "name": "render",
+    "depends": [
+      8
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 10,
+    "name": "otimização",
+    "depends": [
+      9
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 11,
+    "name": "interface",
+    "depends": [
+      10
+    ],
+    "state": "partial"
+  },
+  {
+    "id": 12,
+    "name": "validação",
+    "depends": [
+      11
+    ],
+    "state": "partial"
+  }
+]

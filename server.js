@@ -2267,7 +2267,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const work = [segments,range || input.duration];
   const heatmap = input.audioOnly || input.signals?.moments===false?[]:replayTimeline(meta.heatmap);
   let clips;
-  const lightweight = prefs.twoPassRanking === true && checkpoint === 'ranking' && ai.provider === 'ollama' &&
+  const lightweight = !maximum && prefs.twoPassRanking === true && checkpoint === 'ranking' && ai.provider === 'ollama' &&
       ai.model !== DEFAULT_OLLAMA_MODEL && (await getOllamaStatus(DEFAULT_OLLAMA_MODEL)).selectedInstalled;
   if (lightweight || (maximum && checkpoint === 'ranking')) {
     const automatic = count === 'max';
@@ -2275,7 +2275,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
     const list = {...ai,model:firstModel,provisional:automatic,rankingCache:resumeChunks(rankingCheckpoint(record,'shortlist'),
       JSON.stringify([...signature,firstModel])),diverse:false,trainedRanker:null};
     try {
-      const candidates = await rank(...work,automatic ? count : Math.min(count*2,16),list,progress,
+      const candidates = await rank(...work,automatic ? count : Math.max(count,Math.min(count*2,16)),list,progress,
         automatic ? heatmap : [],sourceDuration,signal);
       const windows = candidates.map((clip,id) => ({id,amostras:sampleClipSpeech(segments,clip.start,clip.end,300),title:clip.title,
         ...(maximum ? reviewContext(segments,clip) : {}),
@@ -2310,6 +2310,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
       diagnostics.rankingMode = (maximum ? 'Revisão contextual ampliada · ' : '') + (lightweight ? 'Triagem Qwen 3.5 4B + ' : '') + input.ai.model;
     } catch (error) {
       signal.throwIfAborted();
+      if (maximum) throw new Error('A revisão contextual da Qualidade Máxima falhou. Tente novamente ou selecione Normal.', {cause:error});
       diagnostics.rankingMode = 'Avaliação direta com ' + input.ai.model;
       console.warn('Triagem em duas etapas:',error.message);
     }

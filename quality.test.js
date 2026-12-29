@@ -42,6 +42,8 @@ for (const mode of [undefined,'normal','maximum']) {
       assert.equal(requests[0].depois,'fala50');
       assert.match(requests[0].amostras,/fala30/);
       assert.equal(result.proposals[0].score,80);
+      env.requestRankingItems=async()=>[];
+      await assert.rejects(analyze({input,segments,sourceDuration:90},{checkpoint:"ranking",signal:new AbortController().signal}),/Qualidade Máxima/);
     }
   });
 }

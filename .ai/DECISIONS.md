@@ -1,0 +1,1 @@
+Manter Electron durante a validação do motor. A revisão usa contexto anterior e posterior sem filtrar a cobertura por volume. Falha em Máxima interrompe a seleção inicial para evitar redução silenciosa. Não publicar a prévia.

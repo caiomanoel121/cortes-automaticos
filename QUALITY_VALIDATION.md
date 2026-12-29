@@ -1,0 +1,3 @@
+# Verificação
+141 testes Node passaram, incluindo exportação, recuperação, seleção simulada, cache e editor. Rust passou em cargo test e Clippy. Inicialização sinalizou presença de pilotUI, cortesEditor e create-form. Revisão em modo Máxima exige resposta completa na seleção inicial.
+Antes de liberar, anotar trechos relevantes, falantes e palavras em português em entrevistas, aulas, notícias, jogos e lives com ruído. Comparar WER, CER, início e fim, diversidade, sincronização, estabilidade e consumo por modo em 10, 30, 60 e 120 minutos. Não há validação humana ou de modelos reais nesta prévia.
