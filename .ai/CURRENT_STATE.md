@@ -3,4 +3,4 @@ Consulte AUDITORIA-ALPHA10.md, AUDITORIA-ALPHA9.md, .ai/TASKS.json e .ai/CONTRAC
 
 A transcrição em blocos roda em desktop/src/whisper.rs, com volta ao JavaScript. A limpeza da transcrição roda em desktop/src/cleanup.rs. O Qwen é lido sem mmap quando há RAM, e as legendas dos cortes usam tempos DTW do Whisper. A seleção local usa temperatura 0 para repetir a mesma escolha.
 
-O repositório Git comum e as ferramentas de compilação ficam na pasta temporária do Windows. Em 2026-12-29 parte do repositório foi apagada e recuperada. Mover para uma pasta permanente antes de continuar.
+O repositório Git comum fica em Desktop/chatgpt/cortes-repo desde 2026-12-29. A pasta antiga cortes-fix-01a2ba2b, em TEMP, não deve ser usada. As ferramentas de compilação (cortes-rustup, cortes-winlibs, cortes-cargo-a4) continuam em TEMP e podem ser apagadas pelo Windows.
