@@ -36,3 +36,42 @@ test('reject mouth samples outside video, retain valid lip contrast',()=>{
   assert.notDeepEqual(patches(buf,k),before);
   assert.equal(patches(buf,[...k.slice(0,6),620,70,650,70]),null);
 });
+
+test('a nearby listener cannot steal a better match by appearing first',()=>{
+  const rows=audio.map((_,i)=>[face(.4,i%2*16),face(i<5?.49:.44,0)]);
+  const expected=speakers(rows,audio,8);
+  assert.ok(expected.length>5);
+  assert.deepEqual(speakers(rows.map(row=>row.slice().reverse()),audio,8),expected);
+});
+
+test('large changes shared by lips and nose are not speech',()=>{
+  assert.deepEqual(speakers(audio.map((_,i)=>[face(.4,i%2*80,i%2*80)]),audio,8),[]);
+});
+
+test('a missed detection clears stale motion evidence',()=>{
+  const rows=[0,25,0,25,null,0,2,0,2].map(n=>n===null?[]:[face(.4,n)]);
+  assert.ok(speakers(rows,audio,8).every(([t])=>t<.5));
+});
+
+test('automatic inference keeps the frame preceding speech and skips older silence',
+  {skip:!process.env.FACE_TEST_FFMPEG},async t=>{
+    const fs=require('node:fs'), path=require('node:path');
+    const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'speaker-'));
+    const old=process.env.CORTES_APP_DATA;
+    process.env.CORTES_APP_DATA=root;
+    t.after(()=>{
+      if(old===undefined) delete process.env.CORTES_APP_DATA;
+      else process.env.CORTES_APP_DATA=old;
+      fs.rmSync(root,{recursive:true,force:true});
+    });
+    const ffmpeg=process.env.FACE_TEST_FFMPEG, file=path.join(root,'delayed.mkv');
+    require('node:child_process').execFileSync(ffmpeg,['-loglevel','error',
+      '-f','lavfi','-i','color=size=320x180:rate=8:duration=1',
+      '-f','lavfi','-i','sine=frequency=440:sample_rate=8000:duration=0.5,adelay=500',
+      '-c:a','pcm_s16le',file]);
+    const ort=require('./face-assets/runtime/node_modules/onnxruntime-node');
+    const run=t.mock.method(ort.InferenceSession.prototype,'run');
+    assert.deepEqual(await require('./face.cjs').track({file,from:0,to:1,ffmpeg}),[]);
+    assert.equal(run.mock.callCount(),5);
+    assert.equal(new Set(run.mock.calls.map(c=>c.arguments[0].input)).size,1);
+  });

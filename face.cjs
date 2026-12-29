@@ -57,7 +57,7 @@ function motion(a,b) {
     lips+=Math.abs(a[i]-b[i]);
     nose+=Math.abs(a[i+n]-b[i+n]);
   }
-  return Math.max(0,Math.min(25,(lips-nose*.85)/n));
+  return Math.max(0,Math.min(25,(lips-nose)/n));
 }
 
 function speakers(frames,levels,fps) {
@@ -65,19 +65,29 @@ function speakers(frames,levels,fps) {
   const points=[];
   for(const [i,row] of frames.entries()) {
     tracks=tracks.filter(t=>i-t.seen<=Math.ceil(fps*.4));
+
+    // Resolve closest pairs first, before smoothing changes any coordinates.
+    const pairs=[];
+    for(const face of row) for(const t of tracks) {
+      if(Math.abs(Math.log(t.r/face.r))>.45) continue;
+      const d=Math.hypot(t.x-face.x,t.y-face.y);
+      if(d<Math.min(.15,1.3*face.r)) pairs.push({face,t,d});
+    }
+    const matches=new Map(), taken=new Set();
+    for(const {face,t} of pairs.sort((a,b)=>a.d-b.d)) {
+      if(matches.has(face) || taken.has(t)) continue;
+      matches.set(face,t);
+      taken.add(t);
+    }
     const visible=[];
     for(const face of row) {
-      let best, cost=Infinity;
-      for(const t of tracks) {
-        if(t.seen===i || Math.abs(Math.log(t.r/face.r))>.45) continue;
-        const d=Math.hypot(t.x-face.x,t.y-face.y);
-        if(d<Math.min(.15,1.3*face.r) && d<cost) {best=t;cost=d;}
-      }
+      let best=matches.get(face);
       if(!best) {
         best={x:face.x,y:face.y,score:0};
         tracks.push(best);
       }
-      const moving=best.seen===i-1 ? motion(best.patch,face.patch) : 0;
+      if(best.seen!==i-1) best.score=0;
+      const moving=best.seen===i-1 && levels[i]>.005 ? motion(best.patch,face.patch) : 0;
       const voiced=levels[i]>.005;
       best.score=voiced ? .55*best.score+.45*moving : 0;
       best.x=.45*best.x+.55*face.x;
@@ -145,14 +155,14 @@ async function audioLevels({file,from,to,ffmpeg,signal},fps) {
   }
 }
 
-async function detect(frame,ort,session,automatic) {
-  const data = new Float32Array(3*pixels);
+async function detect(frame,input,session,automatic) {
+  const data=input.data;
   for (let i=0;i<pixels;i++) {
     data[i] = frame[i*3];
     data[i+pixels] = frame[i*3+1];
     data[i+pixels*2] = frame[i*3+2];
   }
-  const out = await session.run({input:new ort.Tensor(data,[1,3,size,size])});
+  const out = await session.run({input});
   const faces = [];
   for (const stride of [8,16,32]) {
     const cls = out['cls_'+stride].data, obj = out['obj_'+stride].data;
@@ -178,6 +188,7 @@ async function detect(frame,ort,session,automatic) {
   return unique;
 }
 function follow(frames,anchor,fps) {
+  if(!frames.length) return [];
   const start = Math.min(frames.length-1,Math.round(anchor.time*fps));
   const points = [];
   for (const direction of [1,-1]) {
@@ -208,15 +219,17 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
   if (anchor!=null && (![from,to,anchor?.time,anchor?.x,anchor?.y].every(Number.isFinite) ||
       from<0 || to<=from || anchor.time<0 || anchor.time>to-from ||
       anchor.x!==clamp(anchor.x) || anchor.y!==clamp(anchor.y))) throw Error('Âncora ou intervalo inválido.');
+  const fps = anchor ? 4 : 8;
+  const levels=anchor ? null : await audioLevels({file,from,to,ffmpeg,signal},fps);
+  if(levels && !levels.some(level=>level>.005)) return [];
   const model = await prepare();
   const ort = require('./face-assets/runtime/node_modules/onnxruntime-node');
   loaded ||= ort.InferenceSession.create(model,{executionProviders:['cpu'],intraOpNumThreads:2})
     .catch(error=>{loaded=null;throw error;});
   const session = await loaded;
   signal?.throwIfAborted();
-  const fps = anchor ? 4 : 8;
-  const levels=anchor ? null : await audioLevels({file,from,to,ffmpeg,signal},fps);
-  if(levels && !levels.some(level=>level>.005)) return [];
+  // One tensor per request. Each inference finishes before the next refill.
+  const input=new ort.Tensor(new Float32Array(3*pixels),[1,3,size,size]);
   const child = spawn(ffmpeg,['-nostdin','-loglevel','error','-ss',String(from),'-i',file,
     '-t',String(to-from),'-an','-vf','fps='+fps+',scale=640:640','-pix_fmt','bgr24','-f','rawvideo','pipe:1'],
     {windowsHide:true,stdio:['ignore','pipe','ignore']});
@@ -236,7 +249,10 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
         pos += count;
         used += count;
         if (used===frame.length) {
-          frames.push(await detect(frame,ort,session,!anchor));
+          // Lip motion needs the previous frame, including at speech onset.
+          const i=frames.length;
+          const needed=anchor || levels[i]>.005 || levels[i+1]>.005;
+          frames.push(needed ? await detect(frame,input,session,!anchor) : []);
           used = 0;
         }
       }
