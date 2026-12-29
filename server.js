@@ -1038,6 +1038,14 @@ async function selectRankedClips(candidates, count, heatmap, overlapTolerance, a
     : 'A IA não encontrou cortes válidos nesta transcrição. Tente outro modelo ou um vídeo com mais falas.'),{code:'NO_CUTS'});
   return picked.sort((a,b) => a.start-b.start);
 }
+function reviewContext(segments,{start,end}) {
+  const excerpt = (from,to) => timeline.startsWithin(segments,from,to).map(s => s.text).join(' ');
+  return {
+    antes:excerpt(Math.max(0,start-25),start).slice(-300),
+    depois:excerpt(end,end+25).slice(0,300)
+  };
+}
+
 function sampleClipSpeech(segments, start, end, maxCharsPerPart) {
   const excerpts = [];
   for (let part = 0; part < 4; part++) {
@@ -1491,68 +1499,6 @@ function stageClipLayers(fx,projectId,srt,horizontal) {
   return {inputs,layers};
 }
 
-async function transcribeHookWindows({hooks,audio,folder,modelId,model,threads,videoJob,enhancements,language,splitWords,cloud,onProgress}) {
-  const signal = videoJob.controller.signal;
-  const cues = [], backends = new Set();
-  const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
-  if (splitWords) options.push('--max-len','1','--split-on-word');
-  const sliceFiles = [];
-  try {
-    for (let i = 0; i < hooks.length; i++) {
-      signal.throwIfAborted();
-      const win = hooks[i];
-      const sliceWav = path.join(folder, `gancho-${i}.wav`);
-      const span = Math.max(1, win.end - win.start);
-      await run(tool('ffmpeg'),['-v','error','-y','-ss',win.start.toFixed(3),'-i',audio,'-t',span.toFixed(3),'-c:a','pcm_s16le',sliceWav],null,null,videoJob);
-      sliceFiles.push({i,win,sliceWav,output:path.join(folder,`gancho-transcricao-${i}`)});
-    }
-    if (cloud) {
-      for (let i = 0; i < sliceFiles.length; i++) {
-        const {win,sliceWav} = sliceFiles[i];
-        const res = await transcribeCloud(sliceWav,videoJob,pct => onProgress((i + pct / 100) / sliceFiles.length * 100),enhancements.preciseCaptions || splitWords,modelId,{});
-        const list = (res.captionSegments?.length ? res.captionSegments : res.segments) || [];
-        for (const c of list) cues.push({start:win.start + c.start,end:win.start + c.end,text:c.text});
-        backends.add(captionModels.get(modelId).label + ' · API');
-        onProgress((i + 1) / sliceFiles.length * 100);
-      }
-    } else if (modelId === 'parakeet') {
-      for (let i = 0; i < sliceFiles.length; i++) {
-        const {win,sliceWav} = sliceFiles[i];
-        const res = await transcribeParakeet(model,sliceWav,threads,videoJob,pct => onProgress((i + pct / 100) / sliceFiles.length * 100),{});
-        const list = (enhancements.preciseCaptions || splitWords ? res.words : res.phrases) || [];
-        for (const c of list) cues.push({start:win.start + c.start,end:win.start + c.end,text:c.text});
-        backends.add('Parakeet v3 · CPU');
-        onProgress((i + 1) / sliceFiles.length * 100);
-      }
-    } else {
-      const batchSize = 4;
-      for (let idx = 0; idx < sliceFiles.length; idx += batchSize) {
-        signal.throwIfAborted();
-        const batch = sliceFiles.slice(idx,idx + batchSize);
-        let backend = '';
-        await transcribeWithOptionalGpu(model,batch.map(b => b.sliceWav),batch.map(b => b.output),options,
-          require('./support-log').batchProgress(idx,batch.length,sliceFiles.length,onProgress),videoJob,enhancements,name => { backend = name.replace(/^Whisper · /,''); });
-        if (backend) backends.add(backend);
-        for (const item of batch) {
-          const raw = JSON.parse(fs.readFileSync(item.output + '.json','utf8'));
-          for (const c of segmentArray(raw)) {
-            cues.push({start:item.win.start + c.start,end:item.win.start + c.end,text:c.text});
-          }
-          fs.rmSync(item.output + '.json',{force:true});
-        }
-        onProgress(Math.min(sliceFiles.length,idx + batch.length) / sliceFiles.length * 100);
-      }
-    }
-  } finally {
-    for (const item of sliceFiles) {
-      fs.rmSync(item.sliceWav,{force:true});
-      fs.rmSync(item.output + '.json',{force:true});
-    }
-  }
-  cues.sort((a,b) => a.start - b.start);
-  return {cues,backend:[...backends].join(' + ') || 'Whisper'};
-}
-
 function mediaFileExists(file) {
   return typeof file === 'string' && Boolean(fs.lstatSync(file,{throwIfNoEntry:false})?.isFile());
 }
@@ -1945,33 +1891,11 @@ async function executeJob(input, videoJob, youtubeSession) {
         videoJob.audioPart=part; videoJob.audioTotal=total;
       };
       energy = await scanWavEnergy(audio,signal);
-      let hooks = null;
       if (input.signals?.audio !== false) {
         update('transcribe','Localizando picos no áudio…',65);
         const windows = await findAudioHooks(audio,{energy,duration:meta?.duration,count:input.count});
         record.audioPeaks = windows.filter(w => w.score > 1 && w.start <= w.peakTime && w.peakTime < w.end).map(w => w.peakTime);
-        const candidates = windows.filter(w => w.end-w.start >= input.duration);
-        const coverage = candidates.reduce((sum,w)=>sum+w.end-w.start,0);
-        if (!longClip && !input.contextRange?.custom && input.count !== 'max' &&
-            candidates.length >= Number(input.count) && coverage < energy.length * .75) hooks = candidates;
-        if (hooks?.length) {
-          record.audioHooks = hooks;
-          record.diagnostics.audioHooksCount = hooks.length;
-        }
       }
-      if (hooks?.length) {
-        update('transcribe',`Ouvindo os ${hooks.length} melhores momentos com ${modelLabel}…`,65);
-        const recognized = await transcribeHookWindows({hooks,audio,folder,modelId,model,threads,videoJob,enhancements,language,splitWords,cloud,onProgress:showProgress});
-        record.diagnostics.whisperBackend = recognized.backend + ' · Ganchos no áudio';
-        captionSegments = recognized.cues;
-        segments = splitWords ? mergeSpeechSegments(captionSegments) : captionSegments;
-              if(!segments.some(hasAudibleSamples(energy))){
-          hooks=null;
-          delete record.audioHooks;
-          videoJob.message='Sem falas nos picos. Conferindo o restante do áudio…';
-        }
-      }
-      if(!hooks?.length){
       if (cloud) {
         const recognized = await transcribeCloud(audio,videoJob,showProgress,enhancements.preciseCaptions || splitWords,modelId,checkpoint);
         ({segments,captionSegments} = recognized);
@@ -1987,7 +1911,6 @@ async function executeJob(input, videoJob, youtubeSession) {
         record.diagnostics.whisperBackend = modelLabel + ' · ' + recognized.backend;
         captionSegments = recognized.cues;
         segments = splitWords ? mergeSpeechSegments(captionSegments) : captionSegments;
-      }
       }
       const audible = hasAudibleSamples(energy);
       const spoken = segments.filter(audible);
@@ -2334,7 +2257,9 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const trainedRanker = active && settings.useTrainedRanker !== false ?
     rankers.find(input.memoryProfile,formatKey(record),sourceKey(record)) : null;
   const prefs = processingPreferences();
+  const maximum = input.quality?.mode === 'maximum';
   const signature = [input.audioOnly,record.audioPeaks,input.ai,range,input.duration,seed,ollamaPerformanceOptions().num_ctx,prefs.adaptiveContext !== false];
+  if (maximum) signature.push('maximum');
   const rankingCache = checkpoint && resumeChunks(rankingCheckpoint(record,checkpoint),JSON.stringify(signature));
   const ai = {...input.ai, moments:input.signals?.moments, hook:input.signals?.hooks??input.ai.hook, audioPeaks:record.audioPeaks, openRanges,rankingCache,diverse:input.enhancements.diverse,diagnostics,usedFeedback:new Set(),
     feedbackExamples:examples,onRankingRetry:retry,onSemantic,onModelUsed,seed,trainedRanker,
@@ -2342,21 +2267,25 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
   const work = [segments,range || input.duration];
   const heatmap = input.audioOnly || input.signals?.moments===false?[]:replayTimeline(meta.heatmap);
   let clips;
-  if (prefs.twoPassRanking === true && checkpoint === 'ranking' && ai.provider === 'ollama' &&
-      ai.model !== DEFAULT_OLLAMA_MODEL && (await getOllamaStatus(DEFAULT_OLLAMA_MODEL)).selectedInstalled) {
+  const lightweight = prefs.twoPassRanking === true && checkpoint === 'ranking' && ai.provider === 'ollama' &&
+      ai.model !== DEFAULT_OLLAMA_MODEL && (await getOllamaStatus(DEFAULT_OLLAMA_MODEL)).selectedInstalled;
+  if (lightweight || (maximum && checkpoint === 'ranking')) {
     const automatic = count === 'max';
-    const list = {...ai,model:DEFAULT_OLLAMA_MODEL,provisional:automatic,rankingCache:resumeChunks(rankingCheckpoint(record,'shortlist'),
-      JSON.stringify([...signature,DEFAULT_OLLAMA_MODEL])),diverse:false,trainedRanker:null};
+    const firstModel = lightweight ? DEFAULT_OLLAMA_MODEL : ai.model;
+    const list = {...ai,model:firstModel,provisional:automatic,rankingCache:resumeChunks(rankingCheckpoint(record,'shortlist'),
+      JSON.stringify([...signature,firstModel])),diverse:false,trainedRanker:null};
     try {
       const candidates = await rank(...work,automatic ? count : Math.min(count*2,16),list,progress,
         automatic ? heatmap : [],sourceDuration,signal);
       const windows = candidates.map((clip,id) => ({id,amostras:sampleClipSpeech(segments,clip.start,clip.end,300),title:clip.title,
+        ...(maximum ? reviewContext(segments,clip) : {}),
         audio:audioHint(ai.audioPeaks,clip.start,clip.end) || undefined,
         maisReproduzidos:automatic ? clip.heatmapScore : undefined}));
       const system = 'Avalie os candidatos a cortes. Preserve os IDs e avalie todos os candidatos. Dê uma nota de 0 a 100 conforme gancho, contexto e conclusão. ' +
+        (maximum ? 'Use antes e depois apenas para verificar o contexto. Penalize cortes que dependam dessas falas externas para entender o assunto ou o desfecho. ' : '') +
         editorialEvidence + ' Responda apenas JSON {"windows":[{"id":0,"score":80,"reason":"até 12 palavras"}]}.' + (automatic ? ' '+maxCutGuidance : '');
-      const final = {...ai,rankingCache:automatic ? rankingCache : null};
-      const batchSize = automatic ? 4 : windows.length;
+      const final = {...ai,rankingCache:automatic || maximum ? rankingCache : null};
+      const batchSize = maximum ? 2 : automatic ? 4 : Math.max(1,windows.length);
       const scored = new Map();
       for (let index = 0; index < windows.length; index += batchSize) {
         const batch = windows.slice(index,index+batchSize);
@@ -2365,9 +2294,9 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
         for (const item of items || []) {
           if (Number.isInteger(item.id) && item.id >= index && item.id < index+batch.length && Number.isFinite(item.score)) scored.set(item.id,item);
         }
-        if (automatic) progress?.(Math.min(index+batch.length,windows.length),windows.length);
+        if (automatic || maximum) progress?.(Math.min(index+batch.length,windows.length),windows.length);
       }
-      if (!scored.size || (automatic && scored.size !== windows.length)) {
+      if (!scored.size || ((automatic || maximum) && scored.size !== windows.length)) {
         throw new Error('A segunda avaliação não retornou todas as notas esperadas.');
       }
       const finalists = candidates.flatMap((clip,id) => {
@@ -2378,7 +2307,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
       });
       const allowedOverlap = range || LONG_CLIP_DURATIONS.has(input.duration) ? 0 : 5;
       clips = await selectRankedClips(finalists,count,heatmap,allowedOverlap,ai,signal);
-      diagnostics.rankingMode = 'Triagem Qwen 3.5 4B + ' + input.ai.model;
+      diagnostics.rankingMode = (maximum ? 'Revisão contextual ampliada · ' : '') + (lightweight ? 'Triagem Qwen 3.5 4B + ' : '') + input.ai.model;
     } catch (error) {
       signal.throwIfAborted();
       diagnostics.rankingMode = 'Avaliação direta com ' + input.ai.model;
