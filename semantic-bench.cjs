@@ -9,12 +9,23 @@ const cases=[
  ['História com desfecho',['Eu quase perdi a entrevista mais importante do ano.','O gravador ficou sem bateria no começo da conversa.','Por sorte o microfone da câmera tinha gravado tudo.','Já que estamos aqui, deixe o like.','Tem mais uma pergunta...'],[0,2]]
 ];
 async function benchmark(url,model,context,signal){
- const prompt='Você é editor profissional. Para cada vídeo identifique separadamente qual fala inicia o assunto principal e qual é a última fala que o conclui. Escolha um único intervalo contínuo por vídeo. Não inclua saudações, pedidos de like, perguntas incompletas ou comentários sem relação com o tema. Retenha pergunta, contexto, correção e desfecho completos. Exclua distrações. Use IDs inclusivos de 0 a 4. Devolva apenas JSON {"cortes":[[inicio,fim],...]} na ordem dos vídeos. '+JSON.stringify(cases.map(([topic,lines])=>[topic,lines.map((line,i)=>String(i)+' - '+line)]));
- const r=await fetch(url+'/api/generate',{method:'POST',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(150000)]),headers:{'Content-Type':'application/json'},body:JSON.stringify({model,prompt,stream:false,think:false,format:{type:'object',properties:{cortes:{type:'array',minItems:6,maxItems:6,items:{type:'array',minItems:2,maxItems:2,items:{type:'integer',minimum:0,maximum:4}}}},required:['cortes'],additionalProperties:false},keep_alive:'30s',options:{temperature:0,seed:7,num_ctx:context,num_predict:384}})});
- if(!r.ok)throw Error('Ollama HTTP '+r.status);
- const data=await r.json();
- const ranges=JSON.parse(data.response).cortes;
- if(!Array.isArray(ranges)||ranges.length!==cases.length)throw Error('Quantidade de cortes inválida');
+ const {instructions}=require('./editorial.cjs');
+ const ranges=[];
+ const totals={prompt_eval_count:0,prompt_eval_duration:0,eval_count:0,eval_duration:0,load_duration:0,total_duration:0};
+ const timeout=AbortSignal.any([signal,AbortSignal.timeout(150000)]);
+ for(const [topic,lines] of cases){
+   const prompt=instructions+'\nEscolha um único corte sobre o tema "'+topic+'". Devolva apenas JSON {"inicio":inteiro,"fim":inteiro}.\n'+lines.map((line,i)=>'#'+i+' '+line).join('\n');
+   const id={type:'integer',minimum:0,maximum:lines.length-1};
+   const format={type:'object',properties:{inicio:id,fim:id},required:['inicio','fim'],additionalProperties:false};
+   const r=await fetch(url+'/api/generate',{method:'POST',redirect:'error',signal:timeout,headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({model,prompt,stream:false,think:false,format,keep_alive:'30s',options:{temperature:0,seed:7,num_ctx:context,num_predict:384}})});
+   if(!r.ok)throw Error('Ollama HTTP '+r.status);
+   const result=await r.json();
+   const {inicio,fim}=JSON.parse(result.response);
+   ranges.push([inicio,fim]);
+   for(const key of Object.keys(totals))totals[key]+=result[key]||0;
+ }
+ const data=totals;
  if(require.main===module)console.log(ranges);
  const correct=cases.filter(([, ,expected],i)=>JSON.stringify(expected)===JSON.stringify(ranges[i])).length;
  const speed=(n,t)=>n>0&&t>0?Math.round(n*1e10/t)/10:0;
