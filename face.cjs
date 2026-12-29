@@ -86,7 +86,7 @@ function speakers(frames,levels,fps) {
         best={x:face.x,y:face.y,score:0};
         tracks.push(best);
       }
-      if(best.seen!==i-1) best.score=0;
+      if(best.seen!==i-1 || !face.patch || !best.patch) best.score=0;
       const moving=best.seen===i-1 && levels[i]>.005 ? motion(best.patch,face.patch) : 0;
       const voiced=levels[i]>.005;
       best.score=voiced ? .55*best.score+.45*moving : 0;
@@ -95,6 +95,8 @@ function speakers(frames,levels,fps) {
       Object.assign(best,{r:face.r,seen:i,patch:face.patch,moving});
       visible.push(best);
     }
+    // Require fresh confirmation after silence or loss of the active mouth.
+    if(active && (!(levels[i]>.005) || active.seen!==i || !active.patch)) active=null;
     const [first,second]=visible.sort((a,b)=>b.score-a.score);
     if(!first || first.score<3 || first.moving<1 ||
        (second && first.score<second.score*1.3)) {
@@ -105,7 +107,7 @@ function speakers(frames,levels,fps) {
     if(first!==active) {
       streak=pending===first ? streak+1 : 1;
       pending=first;
-      if(streak<(active && tracks.includes(active)?3:2)) continue;
+      if(streak<(active?3:2)) continue;
       active=first;
     }
     pending=null;

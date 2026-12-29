@@ -75,3 +75,37 @@ test('automatic inference keeps the frame preceding speech and skips older silen
     assert.equal(run.mock.callCount(),5);
     assert.equal(new Set(run.mock.calls.map(c=>c.arguments[0].input)).size,1);
   });
+
+test('reacquisition after silence or occlusion requires sustained motion',()=>{
+  for(const gap of ['silent','missing','masked']) {
+    const rows=[0,16,0,16,0,16,0,0].map((n,i)=>[
+      ...(i===4 && gap==='missing'?[]:[face(.2,n)]),face(.8,0)
+    ]);
+    if(gap==='masked') rows[4][0].patch=null;
+    const levels=rows.map((_,i)=>i===4 && gap==='silent'?0:.1);
+    // Only one moving sample after the break (frame 5 or 6).
+    if(gap==='silent') rows[6][0]=rows[7][0]=face(.2,16);
+    assert.deepEqual(speakers(rows,levels,8).map(([t])=>t*8),[2,3],gap);
+  }
+});
+
+test('annotated two-face turns with silence and an occluded speaker',()=>{
+  // 8 fps, L/R speaking, - silent, X left speaking behind occlusion.
+  const labels='LLLLLLLLRRRRRRRR----LLLLXXLLLLLLRRRRRRRR';
+  let left=0,right=0;
+  const rows=Array.from(labels,(label,i)=>{
+    if(label==='L' || label==='-') left=16-left;
+    if(label==='R') right=16-right;
+    const row=[face(.8,right)];
+    if(label!=='X') row.push(face(.2,left));
+    return i%2 ? row.reverse() : row;
+  });
+  const points=speakers(rows,Array.from(labels,l=>l==='-'?0:.1),8);
+  const observed=Array(labels.length).fill('.');
+  for(const [time,x] of points){
+    const i=time*8;
+    observed[i]=x<.5?'L':'R';
+    assert.equal(observed[i],labels[i],'frame '+i);
+  }
+  assert.equal(observed.join(''),'..LLLLLL...RRRRR.....LLL....LLLL...RRRRR');
+});
