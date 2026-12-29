@@ -34,7 +34,7 @@ fn cache(req: &Value) -> Result<Value> {
     let mut hash = Sha256::new();
     hash.update(field(req, "prefix")?.as_bytes());
     let mut input = File::open(field(req, "file")?)?;
-    let duration = pcm(&mut input).ok().map(|(_, len)| len as f64 / 32000.);
+    let duration = pcm(&mut input).ok().map(|(_, len)| len as f64 / PCM_BYTES_PER_SECOND);
     input.rewind()?;
     let mut buf = vec![0; 1024 * 1024];
     loop {
@@ -53,7 +53,8 @@ fn cache(req: &Value) -> Result<Value> {
         )
         .optional()?;
     let hit = row.and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    Ok(json!({"id":id,"hit":hit,"duration":duration}))
+    let plan = duration.filter(|d| *d > 0.).map(plan).transpose()?;
+    Ok(json!({"id":id,"hit":hit,"duration":duration,"plan":plan}))
 }
 fn pcm(f: &mut File) -> Result<(u64, u64)> {
     let mut head = [0u8; 12];
@@ -88,13 +89,67 @@ fn header(n: u32) -> Vec<u8> {
     b.extend(n.to_le_bytes());
     b
 }
-fn range(i: u64, len: u64) -> Result<(u64, u64)> {
-    let start = i.checked_mul(180 * 32000).ok_or("bloco")?;
-    if start >= len {
+const PCM_BYTES_PER_SECOND: f64 = 32_000.;
+const BLOCK: f64 = 180.;
+const OVERLAP: f64 = 3.;
+
+struct Block {
+    start: f64,
+    end: f64,
+    offset: f64,
+    span: f64,
+}
+
+fn block(i: u64, duration: f64) -> Result<Block> {
+    let start = i as f64 * BLOCK;
+    if start >= duration {
         return Err("fora do áudio".into());
     }
-    let offset = start.saturating_sub(3 * 32000);
-    Ok((offset, (start + 183 * 32000).min(len) - offset))
+    let end = (start + BLOCK).min(duration);
+    let offset = (start - OVERLAP).max(0.);
+    let span = (end + OVERLAP).min(duration) - offset;
+    Ok(Block {
+        start,
+        end,
+        offset,
+        span,
+    })
+}
+
+fn plan(duration: f64) -> Result<Value> {
+    // Bound allocation by the maximum size of a RIFF PCM data chunk.
+    if !duration.is_finite() || duration <= 0. || duration > u32::MAX as f64 / PCM_BYTES_PER_SECOND {
+        return Err("duração inválida".into());
+    }
+    let mut rows = Vec::new();
+    for i in 0..(duration / BLOCK).ceil() as u64 {
+        let b = block(i, duration)?;
+        rows.push(json!({
+            "i":i,"start":b.start,"end":b.end,"offset":b.offset,"span":b.span
+        }));
+    }
+    Ok(Value::Array(rows))
+}
+
+fn range(i: u64, len: u64) -> Result<(u64, u64)> {
+    let b = block(i, len as f64 / PCM_BYTES_PER_SECOND)?;
+    let bytes = |seconds: f64| (seconds * PCM_BYTES_PER_SECOND).round() as u64;
+    Ok((bytes(b.offset), bytes(b.span)))
+}
+
+#[test]
+fn plan_boundaries() {
+    assert_eq!(plan(180.).unwrap().as_array().unwrap().len(), 1);
+    let rows = plan(360.125).unwrap();
+    assert_eq!(rows[1], json!({"i":1,"start":180.0,"end":360.0,"offset":177.0,"span":183.125}));
+    assert_eq!(rows[2], json!({"i":2,"start":360.0,"end":360.125,"offset":357.0,"span":3.125}));
+    let len = 360 * 32000 + 2;
+    assert_eq!(range(1, len).unwrap(), (177 * 32000, 183 * 32000 + 2));
+    assert_eq!(range(2, len).unwrap(), (357 * 32000, 3 * 32000 + 2));
+    assert!(range(u64::MAX, len).is_err());
+    for invalid in [0., -1., f64::NAN, f64::INFINITY, f64::MAX] {
+        assert!(plan(invalid).is_err());
+    }
 }
 fn slice(req: &Value) -> Result<Value> {
     let input = Path::new(field(req, "file")?);
@@ -293,7 +348,9 @@ fn stitch_preserves_words_and_breaks_phrases() {
 
 fn main() -> Result<()> {
     let req: Value = serde_json::from_reader(io::stdin())?;
-    let v = if req["action"] == "stitch" {
+    let v = if req["action"] == "plan" {
+        plan(number(&req, "duration")?)?
+    } else if req["action"] == "stitch" {
         stitch(&req)?
     } else if req["action"] == "transcriptions" {
         transcriptions(&req)?
