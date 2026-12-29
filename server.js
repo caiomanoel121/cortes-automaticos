@@ -816,7 +816,7 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
       processingPreferences().adaptiveContext !== false && !ai.forceRankingContext);
     if (ai.diagnostics) ai.diagnostics.rankingContext = Math.max(ai.diagnostics.rankingContext || 0,requestBody.options.num_ctx);
     if (!ai.rankingWithoutFormat) requestBody.format = messages[0]?.content.includes('"start_id":inteiro') ? {
-      type:'object',required:['clips'],properties:{clips:{type:'array',items:{type:'object',required:['start_id','end_id','score','title','reason'],
+      type:'object',required:['clips'],properties:{clips:{type:'array',...(ai.singleClip ? {maxItems:1} : {}),items:{type:'object',required:['start_id','end_id','score','title','reason'],
       properties:{start_id:{type:'integer',minimum:0},end_id:{type:'integer',minimum:0},score:{type:'number'},title:{type:'string'},reason:{type:'string'}}}}}
     } : 'json';
   }
@@ -994,14 +994,19 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
     const byId = ai.provider==='ollama' && Boolean(ai.plannedContext);
+    const singleClip = byId && count === 1 && !ai.openRanges && chunks.length === 1 &&
+      chunk.end - chunk.start <= 180 && /^qwen3\.5:9b(?:-q8_0)?$/i.test(ai.model);
     const seconds = value => byId ? Number(value.toFixed(2)) : value.toFixed(2);
     const transcript = chunk.inside.map((s,id) => `${byId?'#'+id+' ':''}${seconds(s.start)}–${seconds(s.end)}: ${s.text}`).join('\n');
-    const system = `Você é um editor de vídeos curtos. Analise uma transcrição em português com tempos absolutos em segundos e selecione momentos que funcionem como cortes independentes. Prefira reações fortes, humor, surpresa, conflito, revelação, opinião marcante ou uma história que tenha payoff. Para title, escolha uma frase completa e literal dita dentro do trecho, incluindo negações. Evite conversa genérica, cumprimentos, anúncios, repetição e trechos sem conclusão. Comece com o gancho ou a frase imediatamente anterior que dá contexto. Termine depois da reação ou desfecho. Descarte cenas de passagem e falas genéricas. ${editorialEvidence} Na justificativa, diga qual acontecimento concreto tem valor e como ele termina. Se faltar um momento completo, sugira menos cortes. Os tempos precisam cair perto de falas completas. Retorne JSON válido no formato {"clips":[{"start":numero,"end":numero,"title":"título curto","reason":"por que funciona como corte","score":0}]} com no máximo ${limitPerBlock} sugestões. Justifique com até 14 palavras. score é um número de 0 a 100. Duração desejada: ${duration} segundos; cada corte deve ter entre 15 e ${duration} segundos. Os limites desta parte do vídeo são ${chunk.start.toFixed(2)} e ${chunk.end.toFixed(2)} segundos. Não invente falas nem tempos fora desse intervalo. ${automatic ? maxCutGuidance : ''}`;
+    const system = singleClip
+      ? `Escolha no máximo um corte independente em português de 15 a ${duration} segundos. Prefira gancho forte, humor, surpresa, conflito ou revelação com conclusão. ${editorialEvidence} Retorne apenas JSON {"clips":[{"start_id":inteiro,"end_id":inteiro,"score":0,"title":"frase curta completa e literal do trecho, com negações","reason":"evento concreto e desfecho em até 14 palavras"}]}. Nota de 0 a 100. Sem momento completo, retorne {"clips":[]}.`
+      : `Você é um editor de vídeos curtos. Analise uma transcrição em português com tempos absolutos em segundos e selecione momentos que funcionem como cortes independentes. Prefira reações fortes, humor, surpresa, conflito, revelação, opinião marcante ou uma história que tenha payoff. Para title, escolha uma frase completa e literal dita dentro do trecho, incluindo negações. Evite conversa genérica, cumprimentos, anúncios, repetição e trechos sem conclusão. Comece com o gancho ou a frase imediatamente anterior que dá contexto. Termine depois da reação ou desfecho. Descarte cenas de passagem e falas genéricas. ${editorialEvidence} Na justificativa, diga qual acontecimento concreto tem valor e como ele termina. Se faltar um momento completo, sugira menos cortes. Os tempos precisam cair perto de falas completas. Retorne JSON válido no formato {"clips":[{"start":numero,"end":numero,"title":"título curto","reason":"por que funciona como corte","score":0}]} com no máximo ${limitPerBlock} sugestões. Justifique com até 14 palavras. score é um número de 0 a 100. Duração desejada: ${duration} segundos; cada corte deve ter entre 15 e ${duration} segundos. Os limites desta parte do vídeo são ${chunk.start.toFixed(2)} e ${chunk.end.toFixed(2)} segundos. Não invente falas nem tempos fora desse intervalo. ${automatic ? maxCutGuidance : ''}`;
     const hints = ai.audioPeaks ? audioHint(ai.audioPeaks,chunk.start,chunk.end) : automatic ? replayHint(heatmap,chunk.start,chunk.end) : '';
     const messages = [{role:'system',content:system},{role:'user',content:'Transcrição:\n'+transcript+hints}];
     if(byId)messages[0].content=system.replace('"start":numero,"end":numero','"start_id":inteiro,"end_id":inteiro')+
       ' '+require('./editorial.cjs').instructions;
-    let items = await requestRankingItems(ai,messages,signal,'clips',scores?.[i],dense ? 840 : 520,dense ? 960 : 620,i);
+    const rankingAI = singleClip ? {...ai,singleClip} : ai;
+    let items = await requestRankingItems(rankingAI,messages,signal,'clips',scores?.[i],dense ? 840 : 520,singleClip ? 192 : dense ? 960 : 620,i);
     if(byId&&items?.length){
       const resolved=await require('./model-engine.cjs').resolve(chunk.inside,items);
       if(!resolved.length)throw Error('A IA sugeriu identificadores de fala inválidos. Refaça a análise.');
