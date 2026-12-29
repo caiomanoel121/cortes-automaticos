@@ -1,1 +1,3 @@
-Prévia local baseada em 0c4eef1. Testes em QUALITY_VALIDATION.md. Próximo passo é medir o fluxo completo com vídeo anotado e migrar cache e agendamento sem misturar perfis.
+# Laboratório 0.6.0-alpha.1
+Tauri 2.13.1, motor PCM Rust e servidor Node local. Perfil próprio br.cortesautomaticos.lab. Estável 0.5.0 preservada. Instalador NSIS local validado. Não publicar.
+Consulte AUDITORIA-LAB.md. Priorize substituir a ponte de compatibilidade e medir o fluxo completo com referências humanas antes de promover a versão.

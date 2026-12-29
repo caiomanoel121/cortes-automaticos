@@ -11,14 +11,14 @@ const unavailable = 'Recurso indisponível no laboratório Tauri.';
 function installBridge() {
   const api = {sessionToken:async () => window.labToken};
   for (const method of [
-    'chooseLocalVideo','chooseQueueVideos','chooseTrack','chooseStorageFolder',
+    'openLogs','chooseLocalVideo','chooseQueueVideos','chooseTrack','chooseStorageFolder',
     'getStorageSettings','saveStorageSettings','getAiPerformance','saveAiPerformance',
     'getVideoEnhancements','saveVideoEnhancements','saveSubtitleLearning','saveTrashOriginal',
     'youtubeSessionStatus','forgetYoutubeSession','appUpdateStatus','checkForAppUpdate',
     'keyStatus','groqCaptionsKeyStatus','clipsAiTokenStatus','deepgramCaptionsKey'
   ]) api[method] = (...args) => window.labCall(method,args);
   for (const method of [
-    'openLogs','maintenance','openClipUpload','openYoutubeInBrowser','importYoutubeSession',
+    'maintenance','openClipUpload','openYoutubeInBrowser','importYoutubeSession',
     'installUpdate','saveApiKey','clearApiKey','enableWhisperVulkan','saveGroqCaptionsKey',
     'clearGroqCaptionsKey','saveClipsAiToken','clearClipsAiToken','choosePython','setupClipsAi'
   ]) api[method] = async () => { throw Error('Recurso indisponível no laboratório Tauri.'); };
@@ -123,6 +123,11 @@ async function handle(action,args,server) {
   if (!Array.isArray(args)) throw Error('Argumentos inválidos.');
   const [value] = args;
   switch (action) {
+    case 'openLogs': {
+      const explorer=path.join(process.env.SystemRoot,'explorer.exe');
+      require('node:child_process').execFile(explorer,[require('./support-log').folder()],{windowsHide:true},()=>{});
+      return true;
+    }
     case 'chooseStorageFolder': return (await pick('folder'))[0] || null;
     case 'chooseQueueVideos': return pick('queue',server.localVideoExtensions);
     case 'chooseLocalVideo': {

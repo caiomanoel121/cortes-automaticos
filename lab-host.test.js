@@ -1,0 +1,23 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+test('Tauri autentica chamadas e encerra o servidor com o canal privado',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'cortes-host-'));
+ const child=spawn(process.execPath,['lab-host.cjs'],{windowsHide:true,env:{...process.env,CORTES_APP_DATA:root,CORTES_VIDEOS_DIR:path.join(root,'videos')}});
+ const exit=once(child,'exit');
+ t.after(async()=>{if(child.exitCode===null)child.kill();await exit;fs.rmSync(root,{recursive:true,force:true})});
+ const [line]=await once(require('node:readline').createInterface({input:child.stdout}),'line');
+ const [port,script]=JSON.parse(line);
+ const origin='http://127.0.0.1:'+port;
+ const token=script.match(/labToken='([a-f0-9]{64})'/)[1];
+ const call=(key,source=origin)=>fetch(origin+'/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-Cortes-Token':key,Origin:source},body:JSON.stringify({action:'getStorageSettings',args:[]})});
+ assert.equal((await call('')).status,403);
+ assert.equal((await call(token,'https://example.invalid')).status,403);
+ const result=await call(token);
+ assert.equal(result.status,200);
+ assert.equal((await result.json()).value.videosDir,path.join(root,'videos'));
+ child.stdin.end();
+ assert.equal((await exit)[0],0);
+});

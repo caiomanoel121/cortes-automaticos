@@ -4,7 +4,7 @@ const {promisify}=require('node:util');
 const path=require('node:path');
 const fs=require('node:fs');
 const run=promisify(execFile);
-const binary=path.join(process.resourcesPath && __dirname.includes('app.asar') ?
+const binary=process.env.CORTES_LAB==="1" ? path.join(__dirname,"cortes-engine.exe") : path.join(process.resourcesPath && __dirname.includes('app.asar') ?
   process.resourcesPath : path.join(__dirname,'motor','target','release'),'cortes-engine.exe');
 
 async function nativeEnergy(file,signal){

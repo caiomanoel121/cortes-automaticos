@@ -30,7 +30,8 @@ test('geração extrai áudio antes da transcrição e mantém análise visual n
   const job = server.slice(server.indexOf('async function screenProposals'),server.indexOf('function transcriptionCheckpoint'));
   const download = job.indexOf('fs.renameSync(downloaded, video)');
   const extract = job.indexOf("'-i', video, '-vn'");
-  const transcribe = job.indexOf('await transcribeWhisperBlocks(');
+  const transcribe = job.indexOf('transcribeWhisperBlocks(');
+  assert.ok(job.indexOf('await compute()',transcribe) > transcribe);
   assert.ok(download > 0 && download < extract && extract < transcribe && transcribe < job.indexOf('await analyzeProject('));
   assert.doesNotMatch(job,/webcam_detect|snapClipToScenes|signals\?\.visual/);
   assert.match(job,/enhancements\.speakerReframe = false/);

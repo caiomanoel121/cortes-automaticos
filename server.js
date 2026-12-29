@@ -1906,9 +1906,12 @@ async function executeJob(input, videoJob, youtubeSession) {
         captionSegments = splitWords ? recognized.words : segments;
         record.diagnostics.whisperBackend = 'Parakeet v3 · CPU';
       } else {
-        const recognized = await transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
+        const compute = () => transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
           {...checkpoint,modelId,language,splitWords});
-        record.diagnostics.whisperBackend = modelLabel + ' · ' + recognized.backend;
+        const recognized = process.env.CORTES_LAB === "1" ? await require("./speech-cache.cjs").recognize(
+          DATA,audio,[model,whisperPath()],[modelId,language,splitWords,threads,input.quality?.mode,enhancements.whisperVulkan,processingPreferences().profile],signal,compute
+        ) : await compute();
+        record.diagnostics.whisperBackend = modelLabel + " · " + recognized.backend + (recognized.cacheHit ? " · cache" : "");
         captionSegments = recognized.cues;
         segments = splitWords ? mergeSpeechSegments(captionSegments) : captionSegments;
       }
@@ -4137,6 +4140,18 @@ const server = http.createServer(async (req,res) => {
   catch { return json(res,400,{error:'Endereço inválido.'}); }
   if (process.env.CORTES_EMBEDDED === '1' && req.method === 'POST' && (!globalThis.CORTES_SESSION_TOKEN || req.headers['x-cortes-token'] !== globalThis.CORTES_SESSION_TOKEN)) {
     return json(res,403,{error:'Sessão local inválida. Reabra o app e tente novamente.'});
+  }
+  if(process.env.CORTES_LAB==='1' && process.env.CORTES_EMBEDDED==='1' && req.method==='POST' && url.pathname==='/api/lab'){
+    try{
+      const {action,args}=await parseBody(req,65536);
+      if(typeof action!=='string'||!Array.isArray(args))throw Error('Requisição inválida');
+      if(action==='uiReady'||action==='uiError'){
+        fs.appendFileSync(path.join(DATA,'logs','desktop.log'),new Date().toISOString()+' '+action+' '+Number(args[0]||0)+'\n');
+        return json(res,200,{});
+      }
+      const value=await require('./lab-bridge.cjs').handle(action,args,server);
+      return json(res,200,{value});
+    }catch(e){return json(res,400,{error:e.message})}
   }
   if (['GET','HEAD'].includes(req.method) && url.pathname === '/api/review/original') {
     if (!['done','review'].includes(job?.phase) || job.record.id !== url.searchParams.get('id')) return json(res,404,{error:'Original fora da revisão atual.'});
