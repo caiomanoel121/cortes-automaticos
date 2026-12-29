@@ -213,7 +213,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   http.Server.prototype.listen = function () { return this; };
   globalThis.fetch = async (url,options) => {
     if (String(url).endsWith('/api/tags') && mode === 'publication-offline') return Response.json({}, {status:503});
-    if (String(url).endsWith('/api/tags')) return Response.json({models:['qwen3.5:4b',...(['two-pass','max-two-pass'].includes(mode) ? ['qwen4:35b-a3b-q4_K_M'] : []),...(modelPulled ? [embeddingModel] : [])].map(name => ({name}))});
+    if (String(url).endsWith('/api/tags')) return Response.json({models:['qwen3.5:9b',...(['two-pass','max-two-pass'].includes(mode) ? ['qwen3.5:35b-a3b'] : []),...(modelPulled ? [embeddingModel] : [])].map(name => ({name}))});
     if (String(url).endsWith('/api/show')) return Response.json({capabilities:mode === 'publication-vision' ? ['vision'] : []});
     if (String(url).endsWith('/api/generate')) {
       unloaded.push(JSON.parse(options.body));
@@ -266,7 +266,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     }
     if (mode === 'two-pass') {
       twoPassCalls.push([payload.model,payload.options.num_ctx]);
-      const picks = payload.model === 'qwen3.5:4b'
+      const picks = payload.model === 'qwen3.5:9b'
         ? {clips:[{start:0,end:18,title:'Primeiro',score:80},{start:25,end:43,title:'Segundo',score:75}]}
         : {windows:[{id:1,score:50,reason:'Trecho avaliado'},{id:18,score:100}]};
       return Response.json({message:{content:JSON.stringify(picks)},prompt_eval_duration:5000000,eval_count:30,eval_duration:7000000});
@@ -274,7 +274,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     if (mode.startsWith('max-')) {
       const {messages,model} = payload;
       maxRequests.push({system:messages[0].content,user:messages[1].content,model});
-      if (model !== 'qwen3.5:4b') {
+      if (model !== 'qwen3.5:9b') {
         const windows = JSON.parse(messages[1].content).map(window => ({
           id:window.id,score:window.title === 'Momento 2' || window.title === 'Momento 5' ? 58 :
             window.title === 'Momento 9' ? 35 : 84
@@ -295,7 +295,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       if (clips.length && clips.length < (variable ? 4 : 5)) clips.push({...clips[0],title:'Duplicado'});
       return Response.json({message:{content:JSON.stringify({clips})}});
     }
-    assert.equal(payload.model,'qwen3.5:4b');
+    assert.equal(payload.model,'qwen3.5:9b');
 
     if (Number.isInteger(payload.options?.seed)) comparisons.push(payload);
     if (payload.messages.some(message => message.content.includes('Exemplos locais de decisões anteriores'))) promptWithExamples = true;
@@ -389,8 +389,8 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   await t.test('migra o modelo antigo sem disponibilizar o Qwen 2.5',async () => {
     await fs.writeFile(path.join(data,'config.json'),JSON.stringify({model:'qwen2.5:3b'}));
     const models = await api('/api/ollama/status');
-    assert.equal(models.selectedModel,'qwen3.5:4b');
-    assert.equal(models.recommendedModel,'qwen3.5:4b');
+    assert.equal(models.selectedModel,'qwen3.5:9b');
+    assert.equal(models.recommendedModel,'qwen3.5:9b');
     for (const route of ['model','auto-setup','pull']) {
       assert.equal((await api('/api/ollama/' + route,{model:'qwen2.5:7b'})).status,400);
     }
@@ -659,7 +659,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const semanticId = randomUUID();
     store.save({version:1,id:semanticId,archive,video,meta:{title:'Memória',duration:50},segments,captionSegments:segments,
       input:{url:'https://www.youtube.com/watch?v=outro',reviewBeforeExport:true,duration:20,count:1,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}},completed:[],diagnostics:{}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}},completed:[],diagnostics:{}});
     assert.equal((await api('/api/projects/open',{id:semanticId})).status,202);
     const status = await state('review');
     assert.equal(status.draft.clips.length,1);
@@ -789,7 +789,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id,archive:destination,sourceDuration:500,segments:speech,captionSegments:speech,captionTiming:2,
       meta:{title:'Projeto segmentado',duration:500},proposals:[first,second],completed:[],diagnostics:{},
       input:{url:'https://www.youtube.com/watch?v=fixture',audioFirst:true,horizontal:true,reviewBeforeExport:true,burnSubtitles:true,
-        duration:20,count:2,ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{trimPauses:true}}});
+        duration:20,count:2,ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{trimPauses:true}}});
     const opened = await api('/api/projects/open',{id});
     assert.equal(opened.status,202,opened.error);
     const {draft} = await state('review');
@@ -828,7 +828,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:extraId,archive,video,meta:{title:'Mais cortes',duration:50},
       sourceDuration:50,segments,captionSegments:segments,proposals:[original],completed:[],diagnostics:{},
       input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
     await api('/api/projects/open',{id:extraId});
     const edited = {...original,end:17,selected:false,discardReason:'hook',captionEdits:[[0,'Legenda revista.']],burnCaptions:true};
     mode = 'cancel';
@@ -874,7 +874,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       store.save({version:1,id:extraId,archive,video,meta:{title:'Mais cortes',duration:sourceDuration},
         sourceDuration,segments:sourceSegments,captionSegments:sourceSegments,proposals:[existing],completed:[],diagnostics:{},
         input:{localVideo:video,reviewBeforeExport:true,duration,contextRange,count:1,horizontal:true,
-          ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+          ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
       await api('/api/projects/open',{id:extraId});
       assert.equal((await api('/api/projects/add-cut',{id:extraId,clips:[existing]})).status,202);
       const {draft} = await state('review');
@@ -889,7 +889,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const speech = [{start:2,end:5,text:'Começo da gravação.'},{start:45,end:49,text:'Fim da gravação.'}];
     store.save({version:1,id:testId,archive,video,meta:{title:'Pausa longa',duration:50},segments:speech,
       input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}},completed:[],diagnostics:{}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}},completed:[],diagnostics:{}});
     mode = 'silent-guess';
     try {
       assert.equal((await api('/api/projects/open',{id:testId})).status,202);
@@ -914,7 +914,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     ];
     store.save({version:1,id:testId,archive,video,meta:{title:'Partida',duration:50},segments:speech,
       input:{localVideo:video,reviewBeforeExport:true,duration:180,count:2,horizontal:true,
-        contextRange:{min:15,max:180,long:false},ai:{provider:'ollama',model:'qwen3.5:4b'},
+        contextRange:{min:15,max:180,long:false},ai:{provider:'ollama',model:'qwen3.5:9b'},
         enhancements:{}},completed:[],diagnostics:{}});
     mode = 'setup-guess';
     try {
@@ -931,18 +931,18 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const heatmap = [{start_time:0,end_time:18,value:.2},{start_time:25,end_time:43,value:1}];
     store.save({version:1,id:twoPassId,archive,video,meta:{title:'Triagem',duration:50,heatmap},segments,
       input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,
-        ai:{provider:'ollama',model:'qwen4:35b-a3b-q4_K_M'},enhancements:{}},completed:[],diagnostics:{}});
+        ai:{provider:'ollama',model:'qwen3.5:35b-a3b'},enhancements:{}},completed:[],diagnostics:{}});
     mode = 'two-pass';
     try {
       assert.equal((await api('/api/projects/open',{id:twoPassId})).status,202);
       const {draft,diagnostics} = await state('review');
-      assert.deepEqual(twoPassCalls,[['qwen3.5:4b',2048],['qwen4:35b-a3b-q4_K_M',2048]]);
+      assert.deepEqual(twoPassCalls,[['qwen3.5:9b',2048],['qwen3.5:35b-a3b',2048]]);
       assert.equal(draft.clips[0].evidence.text,'Outro assunto foi discutido nesta segunda cena.');
       assert.equal(draft.clips[0].aiScore,58);
       assert.equal(draft.clips[0].heatmapScore,100);
       assert.equal(draft.clips[0].score,63);
       assert.equal(diagnostics.ollamaPromptNs,10000000);
-      assert.match(diagnostics.rankingMode,/Qwen 3.5 4B/);
+      assert.match(diagnostics.rankingMode,/Qwen 3.5 9B/);
     } finally {
       mode = 'regular';
       if (previous === undefined) delete process.env.CORTES_AI_PERFORMANCE;
@@ -965,7 +965,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         store.save({version:1,id:maxId,archive,video,meta:{title:'Live extensa',duration:1100,heatmap:variant.heatmap},
           segments:speech,captionSegments:speech,input:{localVideo:video,reviewBeforeExport:true,duration:variable ? 180 : 20,count:'max',horizontal:true,
             contextRange:variable ? {min:15,max:180,long:false} : undefined,
-            ai:{provider:'ollama',model:twoPass ? 'qwen4:35b-a3b-q4_K_M' : 'qwen3.5:4b'},enhancements:{}},
+            ai:{provider:'ollama',model:twoPass ? 'qwen3.5:35b-a3b' : 'qwen3.5:9b'},enhancements:{}},
           completed:[],diagnostics:{}});
         assert.equal((await api('/api/projects/open',{id:maxId})).status,202);
         const {draft,diagnostics} = await state('review');
@@ -979,7 +979,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         assert.ok(maxRequests.every(({system}) => system.includes('Modo Máximo')));
         if (twoPass) {
           assert.match(diagnostics.rankingMode,/Triagem/);
-          assert.equal(maxRequests.filter(({model}) => model === 'qwen4:35b-a3b-q4_K_M').length,5);
+          assert.equal(maxRequests.filter(({model}) => model === 'qwen3.5:35b-a3b').length,5);
         }
       }
     } finally {
@@ -995,7 +995,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:pauseId,archive,video,meta:{title:'Pausa',duration:650},segments:speech,
       captionSegments:speech,completed:[],diagnostics:{},
       input:{localVideo:video,reviewBeforeExport:true,duration:20,count:2,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
     mode = 'pause-ranking';
     await api('/api/projects/open',{id:pauseId});
     for(let attempt=0;pauseBatches.length<2 && attempt<50;attempt++) await sleep(30);
@@ -1004,7 +1004,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal((await api('/api/projects/pause',{id:pauseId})).status,202);
     const paused = await state('paused');
     assert.equal(paused.id,pauseId);
-    assert.deepEqual(unloaded,[{model:'qwen3.5:4b',keep_alive:0,stream:false}]);
+    assert.deepEqual(unloaded,[{model:'qwen3.5:9b',keep_alive:0,stream:false}]);
     assert.equal((await api('/api/projects/list')).projects.find(project => project.id === pauseId).state,'paused');
     assert.equal(store.read(pauseId).pausedPhase,'ranking');
 
@@ -1049,7 +1049,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     try {
       store.save({version:1,id,archive,video:longVideo,meta:{title:'Pausa da legenda',duration:385},
         completed:[],diagnostics:{},input:{localVideo:longVideo,reviewBeforeExport:true,duration:20,count:2,horizontal:true,
-          ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{transcriptionModel:'small'}}});
+          ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{transcriptionModel:'small'}}});
       launch();
       assert.equal((await api('/api/projects/open',{id})).status,202);
       for(let attempt=0;seen.length<2 && attempt<150;attempt++) await sleep(30);
@@ -1152,7 +1152,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const crop = {version:1,id:layoutId,archive:destination,video:landscape,sourceDuration:6,
       captionTiming:2,meta:{title:'Teste visual'},segments:[{start:.2,end:.6,text:'Webcam'},{start:1.7,end:3,text:'Gameplay'}],
       input:{localVideo:landscape,reviewBeforeExport:true,duration:5,count:1,horizontal:false,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{wordCaptions:true}},completed:[],diagnostics:{}};
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{wordCaptions:true}},completed:[],diagnostics:{}};
     const proposal = {id:0,start:0,end:4,selected:true,title:'Composição',burnCaptions:true};
     store.save({...crop,proposals:[proposal]});
     await api('/api/projects/open',{id:layoutId});
@@ -1217,7 +1217,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id,archive:path.join(root,'rostos'),video:source,sourceDuration:4,
       meta:{title:'Acompanhamento'},segments:speech,captionSegments:speech,proposals:[proposal],
       input:{localVideo:source,reviewBeforeExport:true,duration:4,count:1,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}},completed:[],diagnostics:{}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}},completed:[],diagnostics:{}});
     assert.equal((await api('/api/projects/open',{id})).status,202);
     await state('review');
     assert.equal((await api('/api/projects/save',{id,clips:[{...proposal,faceTrack:[[0,4,.5]]}]})).status,400);
@@ -1257,7 +1257,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id,archive:destination,video,sourceDuration:50,segments:speech,captionSegments:speech,
       meta:{title:'Formatos por corte'},proposals:[landscape,portrait],completed:[],diagnostics:{},
       input:{localVideo:video,reviewBeforeExport:true,duration:3,count:2,horizontal:true,burnSubtitles:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
     await api('/api/projects/open',{id});
     assert.equal((await state('review')).draft.horizontal,true);
 
@@ -1321,7 +1321,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id,archive:destination,video,sourceDuration:50,segments:speech,captionSegments:speech,
       meta:{title:'Efeitos e títulos'},proposals:[clip],completed:[],diagnostics:{},
       input:{localVideo:video,reviewBeforeExport:true,horizontal:true,burnSubtitles:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
     await api('/api/projects/open',{id});
     await state('review');
     const ffmpeg = path.join(tools,'ffmpeg.exe');
@@ -1386,7 +1386,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const speech = [{start:1,end:3,text:'Nós não ganhamos a partida.'},{start:4,end:7,text:'O placar terminou empatado.'}];
     store.save({version:1,id:publicationId,archive:path.join(root,'publicação'),video,segments:speech,captionSegments:speech,
       meta:{title:'Publicação'},sourceDuration:50,captionTiming:2,input:{localVideo:video,horizontal:true,reviewBeforeExport:true,
-      duration:10,count:1,ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}},proposals:[proposal],completed:[],diagnostics:{}});
+      duration:10,count:1,ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}},proposals:[proposal],completed:[],diagnostics:{}});
     await api('/api/projects/open',{id:publicationId});
     await state('review');
     assert.equal((await api('/api/projects/export',{id:publicationId,clips:[proposal]})).status,200);
@@ -1421,7 +1421,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         const original = {id:0,start:0,end:18,title:'Título revisado',selected:true,suggestedStart:0,suggestedEnd:18,manualBounds:false};
         store.save({version:1,id:batchId,archive,video,meta:{title:'Lotes',duration:1300},
           sourceDuration:1300,segments:speech,proposals:[original],completed:[],diagnostics:{},
-          input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+          input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
         await api('/api/projects/open',{id:batchId});
         const {draft:before} = await state('review');
         assert.equal((await api('/api/projects/add-cut',{id:batchId,clips:[],count:2})).status,400);
@@ -1456,7 +1456,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:alignmentId,archive:destination,video,sourceDuration:50,
       captionTiming:2,meta:{title:'Tempos seletivos'},segments,
       input:{localVideo:video,reviewBeforeExport:true,duration:4,count:4,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},whisperX:true,enhancements:{preciseCaptions:false}},
+        ai:{provider:'ollama',model:'qwen3.5:9b'},whisperX:true,enhancements:{preciseCaptions:false}},
       proposals:raw,completed:[],diagnostics:{}});
     const oldPython = process.env.CORTES_CLIPSAI_PYTHON;
     const processModule = require('./video-process');
@@ -1520,7 +1520,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const clip = {id:9,start:0,end:12,selected:true,title:'Momento'};
     const speech = [{start:1,end:7,text:'Uma fala que atravessa a divisão.'},{start:8,end:11,text:'A conclusão.'}];
     store.save({version:1,id,archive,video,segments:speech,captionTiming:2,meta:{title:'Revisão'},sourceDuration:50,
-      input:{localVideo:video,reviewBeforeExport:true,duration:12,count:1,horizontal:false,ai:{provider:'ollama',model:'qwen3.5:4b'},
+      input:{localVideo:video,reviewBeforeExport:true,duration:12,count:1,horizontal:false,ai:{provider:'ollama',model:'qwen3.5:9b'},
         enhancements:{}},completed:[],diagnostics:{},proposals:[clip]});
     await api('/api/projects/open',{id});
     await state('review');
@@ -1574,7 +1574,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:specialId,archive:special,video,meta:{title:'Exportação',duration:50},
       sourceDuration:50,segments,captionSegments:segments,proposals:[proposal,second],
       input:{localVideo:video,reviewBeforeExport:true,duration:18,count:2,horizontal:true,burnSubtitles:false,
-        ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}},completed:[],diagnostics:{}});
+        ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}},completed:[],diagnostics:{}});
     assert.equal((await api('/api/projects/open',{id:specialId})).status,202);
     assert.equal((await api('/api/projects/export',{id:specialId,clips:[proposal,second]})).status,200);
     const {result:exported,diagnostics} = await state('done');
@@ -1595,7 +1595,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id,archive,video,meta:{title:'Podcast',duration:50},sourceDuration:50,
       segments,captionSegments:segments,proposals,completed:[],diagnostics:{},
       input:{localVideo:video,reviewBeforeExport:false,duration:18,count:2,horizontal:true,
-        quality:{captions:'off'},ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}});
+        quality:{captions:'off'},ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
     assert.equal((await api('/api/projects/open',{id})).status,202);
     const draft=(await state('review')).draft;
     assert.equal(draft.clips[0].exported,true);

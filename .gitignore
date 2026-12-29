@@ -29,3 +29,5 @@ cookies*.txt
 !/tools/webcam_detect.py
 
 /.ai/real-whisper*.json
+/.ai/*.pid
+/face-assets/

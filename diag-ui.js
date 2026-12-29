@@ -69,12 +69,12 @@
         add(box, 'strong', value || 'Não identificado');
         add(box, 'small', parts.filter(Boolean).join(' · '));
       }
-      card('CPU', hw.cpu, [hw.cores && hw.cores + ' núcleos', hw.threads && hw.threads + ' threads']);
+      card('CPU', hw.cpu, [hw.cores && hw.cores + ' núcleos', hw.threads && hw.threads + ' threads',hw.copyMBs && hw.copyMBs+' MiB/s de cópia']);
       card('Memória RAM', hw.ramGB && hw.ramGB + ' GB');
       if (!hw.gpus?.length) card('GPU', 'Sem dados');
       for (const gpu of hw.gpus || []) {
         card('GPU', gpu.name || gpu.vendor, [gpu.vramGB && gpu.vramGB + ' GB de VRAM',
-          gpu.driver && 'Driver ' + gpu.driver]);
+          Number.isFinite(gpu.freeGB)&&gpu.freeGB+' GiB livres na medição', gpu.driver && 'Driver ' + gpu.driver]);
       }
 
       results.replaceChildren();

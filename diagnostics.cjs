@@ -33,7 +33,7 @@ function detect(){
 function plan(){return hw?policy(hw,state.tests):{gpu:true,encoder:'auto',batch:1}}
 function stamp(file){const s=file&&fs.statSync(file,{throwIfNoEntry:false});return s?[s.size,s.mtimeMs]:null}
 function fingerprint(h,files,model){
- return createHash('sha256').update(JSON.stringify([4,h,files.map(stamp),model])).digest('hex');
+ return createHash('sha256').update(JSON.stringify([6,h.cpu,h.threads,h.cores,h.ramGB,h.gpus.map(({freeGB,...g})=>g),files.map(stamp),model])).digest('hex');
 }
 async function bench(force,signal){
  const h=await detect();
@@ -45,7 +45,8 @@ async function bench(force,signal){
  const model=server.labModel();
  const models=process.env.OLLAMA_MODELS;
  const manifest=/^[\w.-]+:[\w.-]+$/.test(model)?path.join(models,'manifests','registry.ollama.ai','library',...model.split(':')):null;
- const key=fingerprint(h,[process.env.CORTES_REUSE_EXE,ff,cpu,vk,path.join(path.dirname(vk),'ggml-vulkan.dll'),voice,manifest,path.join(process.env.OLLAMA_INSTALL_DIR,'ollama.exe')],model);
+ const candidates=require('./qwen-catalog.json').filter(c=>!c.manualOnly&&require('./model-engine.cjs').installed(c));
+ const key=fingerprint(h,[process.env.CORTES_REUSE_EXE,ff,cpu,vk,path.join(path.dirname(vk),'ggml-vulkan.dll'),voice,manifest,...candidates.map(c=>path.join(models,'manifests','registry.ollama.ai','library',...c.id.split(':'))),path.join(process.env.OLLAMA_INSTALL_DIR,'ollama.exe')],model);
  if(!force&&!h.partial){
   try{const old=JSON.parse(fs.readFileSync(cache,'utf8'));if(old.key===key&&old.phase==='done'&&Array.isArray(old.tests)&&Date.now()-Date.parse(old.updatedAt)<30*86400000){
    Object.assign(state,old);return;
@@ -100,8 +101,9 @@ async function bench(force,signal){
    return 'Large-v3 · inclui carregamento do modelo';
   });
  }
- test('IA local · '+model,async()=>{
-  if(!stamp(manifest))return skip('Modelo ainda não disponível na biblioteca do laboratório');
+ for(const candidate of new Set([model,...candidates.map(c=>c.id)]))test('IA local · '+candidate,async()=>{
+  const model=candidate;
+  if(!stamp(path.join(models,'manifests','registry.ollama.ai','library',...model.split(':'))))return skip('Modelo ainda não disponível na biblioteca do laboratório');
   const url=await server.labOllama();
   if(!url)return skip('Ollama indisponível');
   const req=async(endpoint,body)=>{
@@ -111,9 +113,14 @@ async function bench(force,signal){
   };
   const info=(await req('tags')).models.find(m=>m.name===model);
   if(!info||info.size>os.freemem()*.65+Math.max(0,...h.gpus.map(g=>g.vramGB||0))*2**30*.75)return skip('Memória livre insuficiente para o teste');
-  const result=await req('generate',{model,prompt:'Conte de um a dez em português.',stream:false,think:false,keep_alive:'15s',options:{num_predict:20,num_ctx:2048,temperature:0}});
+  const engine=require('./model-engine.cjs');
+  const item=require('./qwen-catalog.json').find(c=>c.id===model);
+  if(!item||!engine.installed(item)||!engine.compatible((await req('version')).version,item.requires))return skip('Instalação ou versão do motor incompatível');
+  const result=await require('./semantic-bench.cjs').benchmark(url,model,8192,signal);
+  result.runtime=(await req('version')).version;
+  engine.savePerf(h,result);
   const loaded=(await req('ps')).models.find(m=>m.name===model);
-  const speed=result.eval_duration>0?(result.eval_count*1e9/result.eval_duration).toFixed(1)+' tokens/s':'sem taxa';
+  const speed=result.correct+'/'+result.cases+' cortes exatos · '+result.promptRate+' tokens/s de entrada · '+result.rate+' tokens/s de geração';
   return speed+' · '+(loaded?.size_vram>0?(loaded.size_vram/2**30).toFixed(2)+' GiB na GPU':loaded?'CPU':'GPU não confirmada');
  });
  try{

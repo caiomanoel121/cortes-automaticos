@@ -134,7 +134,8 @@ function showModelPlan(plan) {
     'Contexto de ' + plan.context.toLocaleString('pt-BR') + ' tokens'
   ];
   if (plan.offload != null && plan.offload !== '') facts.push('Offload ' + plan.offload);
-  if (Number.isFinite(plan.score)) facts.push('Pontuação ' + plan.score.toLocaleString('pt-BR'));
+  if (Number.isFinite(plan.score)) facts.push('Teste de limites · ' + plan.score.toLocaleString('pt-BR') + '% em 6 exemplos');
+  if (Number.isFinite(plan.estimatedSelectionSeconds)) facts.push('Seleção estimada · ' + plan.estimatedSelectionSeconds + ' s para 8.192 tokens de entrada e 512 de saída');
   $('#model-plan-info').textContent = facts.join(' · ');
   $('#model-plan-reason').textContent = (plan.limited ? 'Atenção, desempenho limitado. ' : '') + plan.reason;
 }

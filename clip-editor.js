@@ -698,8 +698,9 @@
     project = current;
     clip = item;
     pickingFace = false;
+    if(current.faceDetector==='YuNet')followSpeaker.textContent='Seguir rosto automaticamente';
     followStatus.textContent = item.faceTrack ? 'Acompanhamento ativo neste corte.' :
-      current.faceTracking ? '' : 'Disponível com o TalkNet em Configurações → Vídeo e legendas.';
+      current.faceDetector==='YuNet'?'YuNet local · escolha o rosto a acompanhar.':current.faceTracking ? '' : 'Disponível com o TalkNet em Configurações → Vídeo e legendas.';
     sourceMode = false;
     drag = null;
     if (item.layout) item.layout = model.normalize(item.layout);

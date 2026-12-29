@@ -50,6 +50,11 @@ async function detect(frame,ort,session) {
   return faces.sort((a,b)=>b.score-a.score).slice(0,64);
 }
 function follow(frames,anchor,fps) {
+  if(!anchor){
+    const i=frames.findIndex(row=>row.length);
+    if(i<0)return [];
+    anchor={time:i/fps,x:frames[i][0].x,y:frames[i][0].y};
+  }
   const start = Math.min(frames.length-1,Math.round(anchor.time*fps));
   const points = [];
   for (const direction of [1,-1]) {
@@ -76,9 +81,10 @@ function follow(frames,anchor,fps) {
 }
 async function track({file,from,to,anchor,ffmpeg,signal}) {
   signal?.throwIfAborted();
-  if (![from,to,anchor?.time,anchor?.x,anchor?.y].every(Number.isFinite) ||
+  if (![from,to].every(Number.isFinite)||from<0||to<=from) throw Error('Intervalo inválido.');
+  if (anchor!=null && (![from,to,anchor?.time,anchor?.x,anchor?.y].every(Number.isFinite) ||
       from<0 || to<=from || anchor.time<0 || anchor.time>to-from ||
-      anchor.x!==clamp(anchor.x) || anchor.y!==clamp(anchor.y)) throw Error('Âncora ou intervalo inválido.');
+      anchor.x!==clamp(anchor.x) || anchor.y!==clamp(anchor.y))) throw Error('Âncora ou intervalo inválido.');
   const model = await prepare();
   const ort = require('./face-assets/runtime/node_modules/onnxruntime-node');
   loaded ||= ort.InferenceSession.create(model,{executionProviders:['cpu'],intraOpNumThreads:2})

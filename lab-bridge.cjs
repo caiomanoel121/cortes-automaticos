@@ -123,6 +123,8 @@ async function handle(action,args,server) {
   if (!Array.isArray(args)) throw Error('Argumentos inválidos.');
   const [value] = args;
   switch (action) {
+    case 'modelManual': return require('./model-engine.cjs').manual(value);
+    case 'modelPlan': return require('./model-engine.cjs').plan(value,server);
     case 'diagnostics': return require('./diagnostics.cjs').report();
     case 'benchmark': return require('./diagnostics.cjs').start(server,true);
     case 'openLogs': {

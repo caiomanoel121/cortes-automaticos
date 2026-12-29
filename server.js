@@ -57,8 +57,8 @@ const embeddingCache = path.join(DATA,'memoria-vetores.json');
 const inactivePhases = ['done', 'review', 'error', 'cancelled', 'paused'];
 const pausablePhases = ['audio','transcribe','ranking','comparing','adding-cut'];
 let OLLAMA_URL = 'http://127.0.0.1:11434';
-const DEFAULT_OLLAMA_MODEL = 'qwen3.5:4b';
-const ALLOWED_MODELS = new Set([DEFAULT_OLLAMA_MODEL,'qwen4:35b-a3b-q4_K_M']);
+const DEFAULT_OLLAMA_MODEL = 'qwen3.5:9b';
+const ALLOWED_MODELS = new Set(require('./qwen-catalog.json').map(m=>m.id));
 const PORT = Number(process.env.CORTES_PORT || 8765);
 const LONG_CLIP_DURATIONS = new Set([600, 1200]);
 const CONTEXT_DURATIONS = {
@@ -793,10 +793,13 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
     ? { model: ai.model, stream: false, response_format: { type: 'json_object' }, messages, temperature: 0.15, max_tokens: maxTokens }
     : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: 0.15, num_predict: localMaxTokens } };
   if (!isApi) {
-    requestBody.options.num_ctx = rankingContext(messages,localMaxTokens,requestBody.options.num_ctx,
+    requestBody.options.num_ctx = rankingContext(messages,localMaxTokens,ai.plannedContext||requestBody.options.num_ctx,
       processingPreferences().adaptiveContext !== false && !ai.forceRankingContext);
     if (ai.diagnostics) ai.diagnostics.rankingContext = Math.max(ai.diagnostics.rankingContext || 0,requestBody.options.num_ctx);
-    if (!ai.rankingWithoutFormat) requestBody.format = 'json';
+    if (!ai.rankingWithoutFormat) requestBody.format = messages[0]?.content.includes('"start_id":inteiro') ? {
+      type:'object',required:['clips'],properties:{clips:{type:'array',items:{type:'object',required:['start_id','end_id','score','title','reason'],
+      properties:{start_id:{type:'integer',minimum:0},end_id:{type:'integer',minimum:0},score:{type:'number'},title:{type:'string'},reason:{type:'string'}}}}}
+    } : 'json';
   }
   if (!isApi && Number.isInteger(ai.seed)) requestBody.options.seed = ai.seed;
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(300000)]);
@@ -969,11 +972,19 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
     chunk.inside.map(segment => segment.text).join(' ')),signal) : null;
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
-    const transcript = chunk.inside.map(s => `${s.start.toFixed(2)}–${s.end.toFixed(2)}: ${s.text}`).join('\n');
+    const byId = ai.provider==='ollama' && Boolean(ai.plannedContext);
+    const transcript = chunk.inside.map((s,id) => `${byId?'#'+id+' ':''}${s.start.toFixed(2)}–${s.end.toFixed(2)}: ${s.text}`).join('\n');
     const system = `Você é um editor de vídeos curtos. Analise uma transcrição em português com tempos absolutos em segundos e selecione momentos que funcionem como cortes independentes. Prefira reações fortes, humor, surpresa, conflito, revelação, opinião marcante ou uma história que tenha payoff. Para title, escolha uma frase completa e literal dita dentro do trecho, incluindo negações. Evite conversa genérica, cumprimentos, anúncios, repetição e trechos sem conclusão. Comece com o gancho ou a frase imediatamente anterior que dá contexto. Termine depois da reação ou desfecho. Descarte cenas de passagem e falas genéricas. ${editorialEvidence} Na justificativa, diga qual acontecimento concreto tem valor e como ele termina. Se faltar um momento completo, sugira menos cortes. Os tempos precisam cair perto de falas completas. Retorne JSON válido no formato {"clips":[{"start":numero,"end":numero,"title":"título curto","reason":"por que funciona como corte","score":0}]} com no máximo ${limitPerBlock} sugestões. Justifique com até 14 palavras. score é um número de 0 a 100. Duração desejada: ${duration} segundos; cada corte deve ter entre 15 e ${duration} segundos. Os limites desta parte do vídeo são ${chunk.start.toFixed(2)} e ${chunk.end.toFixed(2)} segundos. Não invente falas nem tempos fora desse intervalo. ${automatic ? maxCutGuidance : ''}`;
     const hints = ai.audioPeaks ? audioHint(ai.audioPeaks,chunk.start,chunk.end) : automatic ? replayHint(heatmap,chunk.start,chunk.end) : '';
     const messages = [{role:'system',content:system},{role:'user',content:'Transcrição:\n'+transcript+hints}];
-    const items = await requestRankingItems(ai,messages,signal,'clips',scores?.[i],dense ? 840 : 520,dense ? 960 : 620,i);
+    if(byId)messages[0].content=system.replace('"start":numero,"end":numero','"start_id":inteiro,"end_id":inteiro')+
+      ' Retorne IDs inclusivos das falas marcadas com #. O primeiro ID deve incluir o contexto e o último deve concluir a ideia. Exclua saudações e mudanças de tema. Use os tempos somente para estimar a duração.';
+    let items = await requestRankingItems(ai,messages,signal,'clips',scores?.[i],dense ? 840 : 520,dense ? 960 : 620,i);
+    if(byId&&items?.length){
+      const resolved=await require('./model-engine.cjs').resolve(chunk.inside,items);
+      if(!resolved.length)throw Error('A IA sugeriu identificadores de fala inválidos. Refaça a análise.');
+      items=resolved;
+    }
     if (!items) invalid = true;
     for (const item of (items || []).slice(0,limitPerBlock)) {
       let start = Number(item.start), end = Number(item.end);
@@ -1980,6 +1991,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         });
       if (input.simple) for (const proposal of proposals) Object.assign(proposal,simpleClip(input.simple,proposal.title));
       record.proposals = proposals;
+      if(diag)prepareDetector();
       update('selected','Sugestões salvas.',85);
       if (used.size) record.diagnostics.feedbackExamples = used.size;
       projects.save(record);
@@ -2207,12 +2219,14 @@ async function checkRankingModel(ai,signal) {
     if (!globalThis.CORTES_AI_API_KEY) throw new Error('Salve a chave da API nas configurações de IA.');
     return ai;
   }
+  if(diag&&!ALLOWED_MODELS.has(ai.model))throw Error('O modelo anterior não está no catálogo validado. Selecione o modelo para este projeto.');
   const model = supportedLocalModel(ai.model);
   const ollama = await getOllamaStatus(model);
   signal.throwIfAborted();
   if (!ollama.available || !ollama.selectedInstalled) {
     throw new Error('Em Configurações → IA e desempenho, selecione ' + model + ' e clique em “Preparar IA local”. Depois, retome o projeto.');
   }
+  if(diag && !require('./model-engine.cjs').installed(require('./qwen-catalog.json').find(item=>item.id===model)))throw Error('Pesos diferentes do catálogo validado. Confira a instalação do modelo.');
   return model === ai.model ? ai : {...ai,model};
 }
 
@@ -2324,7 +2338,7 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
       });
       const allowedOverlap = range || LONG_CLIP_DURATIONS.has(input.duration) ? 0 : 5;
       clips = await selectRankedClips(finalists,count,heatmap,allowedOverlap,ai,signal);
-      diagnostics.rankingMode = (maximum ? 'Revisão contextual ampliada · ' : '') + (lightweight ? 'Triagem Qwen 3.5 4B + ' : '') + input.ai.model;
+      diagnostics.rankingMode = (maximum ? 'Revisão contextual ampliada · ' : '') + (lightweight ? 'Triagem Qwen 3.5 9B + ' : '') + input.ai.model;
     } catch (error) {
       signal.throwIfAborted();
       if (maximum) throw new Error('A revisão contextual da Qualidade Máxima falhou. Tente novamente ou selecione Normal.', {cause:error});
@@ -2534,7 +2548,12 @@ async function addProjectCut(project) {
   }
 }
 
+function prepareDetector(){
+  if(!diag)return;
+  require('./face.cjs').prepare().catch(error=>require('./support-log').log('face-model',error));
+}
 function projectDraft(record,notice,addedClipId) {
+  if(diag && record.proposals?.length)prepareDetector();
   const exported = new Set(record.completed.map(clip => clip.proposalId));
   const enhancements = videoEnhancementOptions();
   const whole = fullVideo(record);
@@ -2548,7 +2567,8 @@ function projectDraft(record,notice,addedClipId) {
     whisperAlignment:true,whisperX:record.input.whisperX ?? !record.input.manual,
     horizontal:record.input.horizontal === true,framing:record.input.enhancements?.framing || 'center',
     webcamDetection:Boolean(webcamPython()),
-    faceTracking:Boolean(speakerReframePython({speakerEngine:'talknet'})),
+    faceTracking:Boolean(diag || speakerReframePython({speakerEngine:'talknet'})),
+    faceDetector:diag?'YuNet':null,
     learning:enhancements.learnFromCuts === true,memoryProfile:profileName(record.input.memoryProfile),discardReasons,
     canCompare:Boolean(whole) && record.input.ai.provider === 'ollama' && !exported.size, notice,addedClipId,
     comparison:record.comparison && {active:record.comparison.active,ratings:record.comparison.ratings},clips:record.proposals.map(clip =>
@@ -2978,7 +2998,7 @@ async function followFace(res,project,body) {
   const media = fullVideo(record) || segmentVideo(record,clip);
   if (!coversRange(media,from,to)) return json(res,409,{error:'Escolha limites dentro do vídeo disponível.'});
   const python = speakerReframePython({speakerEngine:'talknet'});
-  if (!python) return json(res,409,{error:'Instale o TalkNet em Configurações → Vídeo e legendas.'});
+  if (!python && !diag) return json(res,409,{error:'Instale o TalkNet em Configurações → Vídeo e legendas.'});
   if (subtitleJob || waveformTask || adjustmentJob) return json(res,409,{error:'Aguarde a tarefa atual da revisão.'});
   const task = {kind:'face',project,clip,controller:new AbortController(),child:null,message:'Analisando rostos no corte…'};
   const signal = task.controller.signal;
@@ -2989,6 +3009,16 @@ async function followFace(res,project,body) {
   let folder;
   try {
     await fs.promises.mkdir(WORK,{recursive:true});
+    if(diag && !python){
+      const faces=require('./face.cjs');
+      await faces.prepare();
+      const points=await faces.track({file:media.file,from:from-media.start,to:to-media.start,
+        anchor:anchor?{...anchor,time:anchor.time-from}:null,ffmpeg:tool('ffmpeg'),signal});
+      signal.throwIfAborted();
+      const track=composition.normalizeFaceTrack(points.map(([t,x,y])=>[Math.min(to,from+t),x,y]),record.sourceDuration);
+      if(!track||!points.length)return json(res,422,{error:'Nenhum rosto acompanhado. Selecione um quadro com o rosto visível.'});
+      return json(res,200,{track});
+    }
     folder = await fs.promises.mkdtemp(path.join(WORK,'rosto-'));
     const input = path.join(folder,'video.mp4');
     const output = path.join(folder,'centros.json');
@@ -4082,10 +4112,16 @@ async function generateProject(body,respond,item) {
       if (!globalThis.CORTES_AI_API_KEY) return respond(400,{error:'Configure e salve a chave da API na seção de IA antes de gerar os cortes.'});
       if (!settings.apiModel) return respond(400,{error:'Informe o modelo da API na configuração de IA.'});
     }
-    const ollama = settings.provider === 'ollama' ? await getOllamaStatus() : null;
+    let modelPlan;
+    if(diag&&settings.provider==='ollama'){
+      try{modelPlan=await require('./model-engine.cjs').plan(body.quality?.mode,server)}
+      catch(error){return respond(400,{error:error.message})}
+      if(modelPlan.limited)return respond(409,{error:modelPlan.reason});
+    }
+    const ollama = settings.provider === 'ollama' ? await getOllamaStatus(modelPlan?.model) : null;
     const ai = settings.provider === 'api'
       ? { provider:'api', model:settings.apiModel, apiEndpoint:settings.apiEndpoint }
-      : { provider:'ollama', model:ollama.selectedModel };
+      : { provider:'ollama', model:ollama.selectedModel, ...(modelPlan?{plannedContext:modelPlan.context}:{} ) };
     const trashOriginal = body.trashOriginal ?? (process.env.CORTES_TRASH_ORIGINAL === '1');
     const input = {audioOnly:true,signals:body.signals,quality:body.quality,profileChoice:body.profileChoice,fixed:body.durationMode==='fixed',url:downloadUrl, localVideo, youtubeSessionSource, duration, count, horizontal, contextRange, ai,
       downloadResolution:body.downloadResolution ?? enhancementSettings.downloadResolution,enhancements: enhancementSettings, memoryProfile:profileName(enhancementSettings.memoryProfile), reviewBeforeExport: body.reviewBeforeExport !== false, burnSubtitles: body.burnSubtitles === true, trashOriginal: !localVideo && trashOriginal === true };
@@ -4669,6 +4705,7 @@ server.selectLocalVideo = file => {
 if(diag){
   UI_FILES.add('diag-ui.js'); UI_FILES.add('diag-ui.css');
   server.labModel=selectedModel;
+  server.labSelect=saveSelectedModel;
   server.labOllama=async()=>await connectOllama()?OLLAMA_URL:null;
 }
 module.exports = server;

@@ -20,7 +20,7 @@ async function check(){
  if(state.phase==='done'){
  assert.ok(state.hardware.cpu);
  assert.equal(state.tests.find(t=>t.name==='Whisper · Vulkan').status,'skipped');
- assert.ok(state.tests.find(t=>t.name==='IA local · qwen3.5:4b'&&t.status==='skipped'));
+ assert.ok(state.tests.find(t=>t.name==='IA local · qwen3.5:9b'&&t.status==='skipped'));
  console.log(state.recommendation,state.updatedAt);
  return state.updatedAt;
  }
