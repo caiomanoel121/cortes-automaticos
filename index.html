@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/clip-editor.css">
   <link rel="stylesheet" href="/app-polish.css">
   <link rel="stylesheet" href="/simple-mode.css">
-<link rel="stylesheet" href="/pilot.css"></head>
+<link rel="stylesheet" href="/pilot.css"><link rel="stylesheet" href="/tracks-ui.css"><link rel="stylesheet" href="/captions5.css"><link rel="stylesheet" href="/studio5.css"></head>
 <body id="app-shell">
   <a class="skip-to-content" href="#workspace">Ir para o conteúdo</a>
   <aside class="workspace-nav">
@@ -223,14 +223,26 @@
               <div class="editor-actions">
                 <button id="draft-show-list" class="secondary" type="button" data-draft-editor-only>Voltar aos cortes</button>
                 <button id="draft-save" class="secondary" type="button" data-draft-editor-only>Salvar revisão</button>
-                <label id="montage-option" data-draft-editor-only title="Gera também um MP4 na ordem da lista, no formato do primeiro corte"><input type="checkbox" id="draft-montage"> Montagem única + cortes</label>
+                <label id="montage-option" data-draft-editor-only title="Gera também um MP4 na ordem da lista, no formato do primeiro corte"><input type="checkbox" id="draft-montage"> Incluir montagem</label>
                 <button id="draft-solo" class="secondary" type="button" title="Exporta o corte aberto e mantém a seleção do projeto">Exportar só este</button>
                 <button id="draft-export" class="primary" type="button">Exportar seleção</button>
               </div>
             </header>
-            <div class="editor-workbench">
+            <nav id="studio-bar" data-draft-editor-only aria-label="Ferramentas do Estúdio">
+<button type="button" data-panel="layout">Editar</button>
+<button type="button" id="open-tracks">Faixas</button>
+<button type="button" data-panel="audio">Áudio</button>
+<button type="button" data-panel="captions">Legendas</button>
+<button type="button" data-panel="overlay">Elementos</button>
+<button type="button" data-panel="effects">Efeitos</button>
+<button type="button" data-panel="timing">Tempos</button>
+<button type="button" id="assist5">IA</button>
+<button type="button" id="sequence5">Assistir montagem</button>
+<button type="button" id="focus5" aria-pressed="false">Ampliar</button>
+</nav>
+<div class="editor-workbench">
               <aside class="editor-library" aria-label="Cortes sugeridos">
-                <header class="editor-panel-heading"><h3>Cortes sugeridos</h3><span id="editor-cut-count"></span></header>
+                <header class="editor-panel-heading"><h3>Meus cortes</h3><span id="editor-cut-count"></span></header>
                 <div class="editor-library-body">
                   <div id="draft-cuts" class="draft-cuts"></div>
                   <div class="editor-add-cuts">
@@ -246,7 +258,7 @@
               </aside>
               <section class="editor-monitor" aria-label="Prévia do corte">
                 <header class="editor-panel-heading">
-                  <h3 data-draft-editor-only>Monitor do corte</h3>
+                  <h3 data-draft-editor-only>Prévia</h3>
                   <h3 id="draft-preview-title" hidden></h3><label data-draft-quick-only style="flex:1;min-width:0">Nome do corte<input id="quick-clip-name" maxlength="90" style="width:100%"></label>
                   <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Abrir editor</button>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
@@ -283,7 +295,7 @@
                 </fieldset>
               </section>
               <aside class="editor-properties" aria-label="Propriedades do corte" data-draft-editor-only>
-                <header class="editor-panel-heading"><h3>Ajustes do corte</h3></header>
+                <div id="tracks-panel" hidden></div><header class="editor-panel-heading"><h3 id="tool5-title">Ajustes do corte</h3><label title="Centraliza o vídeo sem esticar"><input type="checkbox" id="square5"> 1:1</label></header>
                 <label class="editor-output-format" for="clip-output-format">Formato de exportação
                   <select id="clip-output-format">
                     <option value="horizontal">Horizontal (16:9)</option>
@@ -374,7 +386,7 @@
             </details>
                   </section>
                   <section id="editor-captions-panel" role="tabpanel" aria-labelledby="editor-tab-captions" data-editor-panel="captions" hidden>
-                    <details id="draft-caption-panel" class="review-subtitles">
+                    <div id="captions5"></div><details id="draft-caption-panel" class="review-subtitles">
               <summary>Corrigir legendas antes de exportar</summary>
               <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
                 <p id="draft-caption-status" role="status"></p>
@@ -504,15 +516,18 @@
               </aside>
               <section id="clip-timeline" class="clip-timeline" aria-label="Linha do tempo" data-draft-editor-only hidden>
                 <header class="editor-panel-heading timeline-heading"><h3>Linha do tempo</h3>
-                  <div class="timeline-tools">
+                  <div class="timeline-tools"><label id="pauses-row"><input type="checkbox" id="skip5"> Tirar pausas</label>
+<button id="undo-cut" type="button" class="secondary" title="Desfazer operação de montagem">↶ Montagem</button>
+<button id="redo-cut" type="button" class="secondary" title="Refazer operação de montagem">↷ Montagem</button>
+<button id="delete-cut" type="button" class="secondary" title="Remover o corte da sequência">Remover</button>
                     <label for="timeline-zoom" class="editor-visually-hidden">Zoom da linha do tempo</label>
                     <select id="timeline-zoom"><option value="context">15 s de contexto</option><option value="clip">Só o corte</option><option value="minute">1 min de contexto</option><option value="full">Vídeo inteiro</option></select>
                     <button id="editor-show-trim" type="button" class="secondary">Tempos exatos</button>
                     <button id="timeline-wave-toggle" type="button" class="secondary" aria-pressed="false">Onda de áudio</button>
                     <button id="draft-add-manual" type="button" class="secondary">Novo trecho</button>
                     <button id="draft-split" type="button" class="secondary" title="Dividir no cursor (S)" disabled>Dividir</button>
-                    <button type="button" class="secondary" id="trim-back" title="Desfazer ajuste de tempo" disabled>Desfazer</button>
-                    <button type="button" class="secondary" id="trim-forward" title="Refazer ajuste de tempo" disabled>Refazer</button>
+                    <button type="button" class="secondary" id="trim-back" title="Desfazer ajuste de tempo" disabled>↶ Tempo</button>
+                    <button type="button" class="secondary" id="trim-forward" title="Refazer ajuste de tempo" disabled>↷ Tempo</button>
                     <button type="button" class="secondary" id="trim-left" title="Deslocar o trecho mantendo a duração">−1 s</button>
                     <button type="button" class="secondary" id="trim-right" title="Deslocar o trecho mantendo a duração">+1 s</button>
                     <button type="button" class="secondary" id="trim-speech" title="Aparar as bordas pelas legendas, com margem de 150 ms">Ajustar à fala</button>
@@ -536,7 +551,7 @@
                       <button id="timeline-end" type="button" role="slider" aria-label="Fim do corte" title="Arrastar fim"><span></span></button>
                     </div>
                   </div>
-                  <div id="clip-tracks" class="clip-tracks" aria-label="Trilhas">
+                  <div id="tracks-lanes"></div><div id="caption5-lane"></div><div id="clip-tracks" class="clip-tracks" aria-label="Trilhas">
                   <div class="clip-track-row"><button type="button" data-track="gameplay">Gameplay</button><div class="clip-track-lane" data-lane="gameplay" aria-hidden="true"></div></div>
                   <div class="clip-track-row"><button type="button" data-track="webcam">Webcam</button><div class="clip-track-lane" data-lane="webcam" aria-hidden="true"></div></div>
                   <div class="clip-track-row"><button type="button" data-track="title">Título</button><div class="clip-track-lane" data-lane="title" aria-hidden="true"></div></div>
@@ -832,5 +847,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script></body>
 </html>

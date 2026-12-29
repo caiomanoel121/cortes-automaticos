@@ -17,6 +17,12 @@ function draftOpening(clip) {
 }
 
 function startDraftPlayback(clip) {
+  const pauses=window.studio5?.ranges(clip);
+  if(pauses?.length){
+    const mapped=pauses.map(r=>({start:clip.start+r.start,end:clip.start+r.end}));
+    draftRemaining=mapped.slice(1);
+    playDraftRange(mapped[0]);return;
+  }
   const hook = draftOpening(clip);
   draftRemaining = hook ? [{start:clip.start,end:hook.start},{start:hook.end,end:clip.end}] : [];
   playDraftRange(hook || clip);
@@ -225,7 +231,7 @@ async function refreshStoredProjects(page = storedProjectsPage) {
           draftVideo.pause();
           await flushEditorSave();
           await flushCaptionDrafts();
-          await api('/api/projects/open',{id:project.id});
+          await api('/api/projects/open',{id:project.id,migrate:true});
           window.cortesLayout.showPage('review',{focus:true});
           startProjectPolling();
         } catch(error) { toast(error.message); }
@@ -277,7 +283,7 @@ function showDraftReview(project) {
   $('#draft-add-cut').disabled = !project.canGenerateMore;
   if (!pendingSubtitleLearningPreference) draftCaptionAutoLearn.checked = project.learnFromSubtitleExports === true;
   if (!sameProject) {
-    $('#draft-montage').checked=false;
+    $('#draft-montage').checked=!!project.globalTracks?.length;
     draftReview.dataset.mode = document.body.classList.contains('pro050')?'edit':'quick';
     draftCaptionPanel.open = false;
     draftPreviewMode.value = 'clip';
@@ -335,8 +341,8 @@ $('#draft-review .editor-library-body').append($('#draft-caption-panel'));
 
 function editedClips(project){
   return project.clips.map(
-      ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,title,titleEdited,exported}) => ({
-        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,layout,format,faceTrack,effects,titleEdited,title:titleEdited ? title : undefined})
+      ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,tracks,customCaptions,square,layout,format,faceTrack,effects,title,titleEdited,exported}) => ({
+        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,tracks,customCaptions,square,layout,format,faceTrack,effects,titleEdited,title:titleEdited ? title : undefined})
       }));
 }
 
@@ -359,7 +365,7 @@ async function flushEditorSave(){
   try{
     await flushCaptionDrafts();
     if(project!==draftProject || jobPollActive)return;
-    const payload={id:project.id,clips:editedClips(project),whisperX:draftWhisperX.checked};
+    const payload={id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,clips:editedClips(project),whisperX:draftWhisperX.checked};
     editorSaving=api('/api/projects/save',payload);
     await editorSaving;
     $('#draft-save').title='Último salvamento automático às '+new Date().toLocaleTimeString();
@@ -403,8 +409,9 @@ function updateDraftSelection() {
   const pending=draftProject.clips.filter(c=>c.selected&&!c.exported).length;
   $('#draft-export').textContent=pending===1?'Exportar 1 corte':'Exportar seleção ('+pending+')';
   $('#draft-solo').disabled=draftSubmitting || !!draftProject.clips[draftIndex]?.exported;
-  $('#draft-montage').disabled=pending<2;
-  $('#montage-option').hidden=pending<2;
+  const allow=pending>1 || !!draftProject.globalTracks?.length;
+  $('#draft-montage').disabled=!allow;
+  $('#montage-option').hidden=!allow;
   $('#draft-export').disabled = draftSubmitting || !draftProject.clips.some(clip => clip.selected && !clip.exported);
 }
 
@@ -433,6 +440,7 @@ function renderDraftCuts() {
       if (draftSubmitting || index === draftIndex || !readDraftBounds()) return;
       list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
       button.setAttribute('aria-pressed','true');
+      window.studio5?.stop();
       draftIndex = index;
       loadDraftClip();
     };
@@ -521,6 +529,9 @@ function loadDraftClip() {
   renderDraftDuration(clip);
   updateDraftSelection();
   window.cortesEditor?.load(draftProject,clip);
+  window.studio5?.refresh();
+  window.trackStudio?.refresh();
+  window.captionStudio?.refresh();
   $('#draft-align-captions').disabled = clip.exported || !draftProject.whisperAlignment;
   if (draftReview.dataset.mode === 'edit') refreshDraftSpeech();
   refreshDraftCaptions();
@@ -528,7 +539,7 @@ function loadDraftClip() {
 
 function draftCardDetail(clip) {
   const format = window.cortesComposition.clipFormat(clip,draftProject.horizontal);
-  return formatBound((clip.end-clip.start)/(clip.effects?.speed || 1)) + ' · ' + (format === 'horizontal' ? '16:9' : '9:16');
+  return formatBound((clip.end-clip.start)/(clip.effects?.speed || 1)) + ' · ' + (clip.square?'1:1':format === 'horizontal' ? '16:9' : '9:16');
 }
 
 let displayedOpening;
@@ -627,6 +638,8 @@ function readDraftBounds(exact,restoring=false) {
     draftRemaining = [];
     renderDraftDuration(clip);
     drawAssembly();
+    window.trackStudio?.refresh();
+    window.studio5?.schedule();
     queueEditorSave();
     refreshDraftCaptions();
   }
@@ -665,7 +678,7 @@ function updateDraftCaptionPreview() {
   const clip = draftProject?.clips[draftIndex];
   if (clip && displayedOpening !== draftOpening(clip)) {
     updateDraftOpening(clip);
-    if (!displayedOpening && draftRemaining.length) {
+    if (!displayedOpening && draftRemaining.length && !window.studio5?.ranges(clip)) {
       draftRemaining = [];
       draftEnd = clip.end;
     }
@@ -674,6 +687,7 @@ function updateDraftCaptionPreview() {
     .map(cue => ({...cue,text:clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original}))
     .filter(cue => cue.text);
   window.cortesEditor?.previewCaption(active.map(cue => cue.text).join('\n'),active[0],at);
+  window.captionStudio?.paint?.();
 }
 
 function pendingDraftCaptionEdits(clip) {
@@ -960,6 +974,7 @@ function pauseDraftAtEnd() {
     playDraftRange(draftRemaining.shift());
     return;
   }
+  if(window.studio5?.advance())return;
   const end = draftEnd;
   draftEnd = null;
   draftRemaining = [];
@@ -1070,16 +1085,19 @@ async function submitDraft(action,variant) {
   buttons.forEach(button => { button.disabled = true; });
   draftCaptionFields.disabled = $('#clip-caption-options').disabled = true;
   const project = draftProject;
-  const point = ['move-cut','split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftTime()} : {};
+  const point = ['undo-cut','redo-cut','delete-cut','move-cut','split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftTime()} : {};
   if (['split','manual-cut','join-cut'].includes(action)) draftVideo.pause();
   try {
     clearTimeout(editorTimer);
     if(editorSaving)await editorSaving;
+    if(action==='export' && variant!=='solo' && project.globalTracks?.length && !$('#draft-montage').checked &&
+      !confirm('Os arquivos individuais usam apenas as faixas do corte. Para incluir as faixas globais, cancele e marque Incluir montagem. Continuar só com os individuais?'))return;
     if (action === 'export' && pendingSubtitleLearningPreference) await pendingSubtitleLearningPreference;
     await flushCaptionDrafts();
     if (draftProject !== project) return;
+    window.studio5?.stop();
     const count = action === 'add-cut' ? Number(draftAddCount.value) : undefined;
-    const result = await api('/api/projects/' + action,{id:project.id,step:action==='move-cut'?variant:undefined,soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:!$('#draft-montage').disabled && $('#draft-montage').checked,variant,count,whisperX:draftWhisperX.checked,...point,clips:editedClips(project)});
+    const result = await api('/api/projects/' + action,{id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,step:action==='move-cut'?variant:undefined,soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:!$('#draft-montage').disabled && $('#draft-montage').checked,variant,count,whisperX:draftWhisperX.checked,...point,clips:editedClips(project)});
     if (draftProject !== project) return;
     pendingEditor=null;
     refreshFeedbackTotals();
@@ -1112,6 +1130,7 @@ $('#draft-learn').onclick = () => submitDraft('feedback');
 $('#draft-solo').onclick=()=>submitDraft('export','solo');
 $('#draft-export').onclick = () => submitDraft('export');
 $('#draft-add-cut').onclick = () => submitDraft('add-cut');
+for(const action of ['undo-cut','redo-cut','delete-cut'])$('#'+action).onclick=()=>submitDraft(action);
 $('#move-before').onclick=()=>submitDraft('move-cut',-1);
 $('#move-after').onclick=()=>submitDraft('move-cut',1);
 $('#draft-split').onclick = () => submitDraft('split');

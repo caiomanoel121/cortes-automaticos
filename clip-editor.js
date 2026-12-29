@@ -644,6 +644,7 @@
     $('#draft-mark-out').disabled = locked || Math.abs(at-bounds.end) < .01 || at-bounds.start < 1;
     $('#draft-duplicate').disabled = locked;
     const fixedOrder=locked || project.clips.some(c=>c.exported);
+    $('#delete-cut').disabled=fixedOrder || project.clips.length===1;
     $('#move-before').disabled=fixedOrder || project.clips[0]===clip;
     $('#move-after').disabled=fixedOrder || project.clips.at(-1)===clip;
     const adjacent = project.clips[project.clips.indexOf(clip)+1];

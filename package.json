@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test internal-editor.test.js final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test studio-model.test.js tracks5.test.js captions5.test.js internal-editor.test.js final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
@@ -29,6 +29,15 @@
       "server.js",
       "model-download.js",
       "clip-checks.js",
+      "studio-model.js",
+      "studio5.js",
+      "studio5.css",
+      "tracks5.js",
+      "tracks-ui.js",
+      "tracks-ui.css",
+      "captions5.js",
+      "captions5.css",
+      "captions-render.js",
       "timeline-render.js",
       "timeline-index.js",
       "ollama-storage.js",

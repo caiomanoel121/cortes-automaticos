@@ -4,7 +4,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 
 function graph(clips){
-  const [w,h]=clips[0].format==='horizontal'?[1920,1080]:[1080,1920];
+  const [w,h]=clips[0].square?[1080,1080]:clips[0].format==='horizontal'?[1920,1080]:[1080,1920];
   const filters=[],inputs=[];
   for(const [i] of clips.entries()){
     filters.push('['+i+':v]setpts=PTS-STARTPTS,scale='+w+':'+h+':force_original_aspect_ratio=decrease:force_divisible_by=2,pad='+w+':'+h+':(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v'+i+']');
@@ -14,7 +14,7 @@ function graph(clips){
   return filters.concat(inputs.join('')+'concat=n='+clips.length+':v=1:a=1[v][a]').join(';');
 }
 
-async function assemble({clips,output,downloadStage,runVideo,tool,signal}){
+async function assemble({clips,output,downloadStage,runVideo,tool,signal,record}){
   const name='Montagem-'+randomUUID()+'.mp4';
   const target=path.join(downloadStage,name);
   const list=clips.map(c=>{
@@ -46,6 +46,11 @@ async function assemble({clips,output,downloadStage,runVideo,tool,signal}){
   const info=JSON.parse(data);
   if(!(Number(info.format.duration)>0) || !['video','audio'].every(k=>info.streams.some(s=>s.codec_type===k)))throw Error('Montagem incompleta');
   signal.throwIfAborted();
+  if(record?.globalTracks?.length){
+    const duration=Number(info.format.duration);
+    await require('./tracks5').render({file:target,tracks:record.globalTracks,duration,speed:1,keep:[{start:0,end:duration,outputStart:0}],horizontal:clips[0].format==='horizontal',square:!!clips[0].square,signal,tool,runVideo,resolve:a=>require('./studio-model').resolve(record,a)});
+    signal.throwIfAborted();
+  }
   fs.renameSync(target,path.join(output,name));
   return name;
 }

@@ -1078,7 +1078,7 @@ async function openInternalEditor(id){
       if(!file)return;
       setVideoSource(file);
     }
-    const {draft}=await api(id?'/api/projects/editor':'/api/projects/manual',id?{id}:{});
+    const {draft}=await api(id?'/api/projects/editor':'/api/projects/manual',id?{id,migrate:true}:{});
     stopPolling();
     $('#clip-preview').pause();
     draftVideo.pause();

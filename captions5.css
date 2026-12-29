@@ -1,0 +1,20 @@
+#captions5:not([hidden]), #captions5 [data-fields]:not([hidden]) {
+  display:grid; gap:9px; min-width:0; grid-template-columns:minmax(0,1fr);
+}
+#captions5 {margin-bottom:12px; font-size:12px}
+#captions5 .c5-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#captions5 :is(label,select,textarea,input,button) {min-width:0;max-width:100%;font-size:12px}
+#captions5 :is(input:not([type=checkbox]),select,textarea) {box-sizing:border-box;width:100%;margin-top:3px}
+#captions5 textarea {resize:vertical;min-height:66px;line-height:1.35;padding:8px}
+#captions5 input[type=color] {height:32px;padding:2px;cursor:pointer}
+#captions5 small {color:#bdb5d1;line-height:1.45}
+#app-shell #captions5 button {min-height:31px;padding:5px 8px;white-space:normal}
+#caption5-lane:not(:empty) {position:relative;margin:3px 0 3px var(--track-label,95px);height:24px;background:#151523;border-radius:5px}
+#caption5-lane:not(:empty)::before {content:"Legendas";position:absolute;right:100%;width:var(--track-label,95px);font:600 11px/24px "Segoe UI",sans-serif;color:#f8d58e}
+#app-shell #caption5-lane button {position:absolute;min-width:0;min-height:0;height:24px;overflow:hidden;padding:0 3px;white-space:nowrap;text-overflow:ellipsis;text-align:left;background:#62441e;color:#ffedc3;border:1px solid #926832;border-radius:5px;font-size:11px}
+#app-shell #caption5-lane button:is(:hover,[aria-pressed=true]) {background:#885b21;border-color:#ffd789}
+.clip-caption-on-frame.c5-muted {display:none!important}
+.clip-caption-on-frame:not(.c5-muted) {pointer-events:auto;cursor:text}
+.c5-overlay {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:12}
+.c5-overlay span {position:absolute;left:50%;transform:translate(-50%,-50%);max-width:90%;width:max-content;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;font-weight:700;line-height:1.2;paint-order:stroke fill;pointer-events:auto;cursor:text;padding:0 .12em}
+.c5-overlay span:hover {outline:1px dashed #fff9;border-radius:3px}

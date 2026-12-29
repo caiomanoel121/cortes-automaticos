@@ -307,6 +307,11 @@ ipcMain.handle('video:choose-queue-files',async event => {
     properties:['openFile','multiSelections'],filters:[{name:'Vídeos',extensions:localServer.localVideoExtensions}]});
   return result.canceled ? [] : result.filePaths;
 });
+ipcMain.handle('studio:track',async(event,id)=>{
+  if(!localServer||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame)return null;
+  const choice=await dialog.showOpenDialog(mainWindow,{title:'Adicionar vídeo ou áudio',properties:['openFile'],filters:[{name:'Mídia',extensions:require('./studio-model').extensions}]});
+  return choice.canceled?null:localServer.chooseTrack(id,choice.filePaths[0]);
+});
 ipcMain.handle('video:choose-file', async event => {
   if (event.sender !== mainWindow?.webContents || !localServer) return null;
   const result = await dialog.showOpenDialog(mainWindow, {
