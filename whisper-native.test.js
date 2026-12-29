@@ -16,7 +16,9 @@ for(const [i,out] of all('-of').entries()){
  if(!fs.existsSync(files[i]))process.exit(9);
  if(mode==='pausa'&&out.endsWith('-1')){setInterval(()=>{},1000);return}
  console.error('whisper_print_progress_callback: progress =  50%');
- fs.writeFileSync(out+'.json',mode==='ruim'&&out.endsWith('-1')?'{':JSON.stringify({transcription:[{offsets:{from:5000,to:23000},text:' Bloco '+out.slice(-1)}]}));
+ const saved=__dirname+'/'+require('node:path').basename(files[i])+'.saida';
+ if(fs.existsSync(saved))fs.copyFileSync(saved,out+'.json');
+ else fs.writeFileSync(out+'.json',mode==='ruim'&&out.endsWith('-1')?'{':JSON.stringify({transcription:[{offsets:{from:5000,to:23000},text:' Bloco '+out.slice(-1)}]}));
  console.error("output_json: saving output to '"+out+".json'");
 }`;
 function setup(t,seconds,mode){
@@ -123,4 +125,56 @@ test('limpeza em Rust dá o mesmo resultado do JavaScript',async()=>{
   }
  }
  assert.ok(silence>0&&repeats>0);
+});
+
+test('alinhamento em Rust usa uma chamada por lote e repete os tempos do JavaScript',async t=>{
+ const {align}=require('./speech-cache.cjs'),{phraseWords}=require('./subtitle-tools');
+ const s=setup(t,1,'ok');
+ let seed=11;const random=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
+ const words=['Não','é,','ação…','GTA','6,','já','online'];
+ const expected=[],clips=[];
+ for(let k=0;k<3;k++){
+  const from=[12.54,0,100.1][k],to=from+30,phrases=[];let at=0;
+  for(let p=0;p<8;p++){
+   const start=at+random(9)*70,tokens=[{text:'[_BEG_]',t_dtw:-1}];let text='',time=start;
+   for(let w=0;w<1+random(9);w++){
+    const word=words[random(words.length)];text+=' '+word;time+=random(60)*10;
+    // Phrase 5 has no valid times and must be divided by letters.
+    tokens.push({text:' '+word.slice(0,2),t_dtw:p===5?-1:time/10},{text:word.slice(2),t_dtw:time/10});
+   }
+   at=time+random(3)*400;
+   phrases.push({offsets:{from:start,to:at},text,tokens});
+  }
+  phrases.push({offsets:{from:at,to:at},text:' vazia',tokens:[]});
+  const input=path.join(s.dir,'corte-'+k+'.wav');fs.writeFileSync(input,'x');
+  // Whisper can split a letter between tokens, which leaves invalid UTF-8.
+  const bytes=Buffer.from(JSON.stringify({transcription:k===2?[]:phrases}));
+  const mark=bytes.indexOf(Buffer.from('" Nã"'));if(mark>0)bytes[mark+4]=0xff;
+  fs.writeFileSync(path.join(s.dir,'corte-'+k+'.wav.saida'),bytes);
+  const rows=[];
+  if(k!==2)for(const p of phrases){
+   if(p.offsets.to<=p.offsets.from)continue;
+   rows.push(...phraseWords({start:p.offsets.from/1000,end:p.offsets.to/1000,text:p.text.trim(),tokens:p.tokens},from,to,rows.at(-1)?.end));
+  }
+  expected.push(rows);clips.push({input,output:path.join(s.dir,'corte-'+k),from,to});
+ }
+ const {model,useGpu,gpuExe,cpuExe,options}=s.request;
+ const result=await align({dir:s.dir,model,useGpu,gpuExe,cpuExe,options,clips},run,s.task,e=>s.events.push(e));
+ assert.ok(expected[0].length>10);
+ assert.deepEqual(result,expected);
+ assert.equal(s.calls().length,1);
+ assert.deepEqual(s.calls()[0].inputs,['corte-0.wav','corte-1.wav','corte-2.wav']);
+ assert.equal(s.events.find(e=>e.event==='backend').confirmed,true);
+});
+
+test('alinhamento repete na CPU e recusa saída ilegível',async t=>{
+ const {align}=require('./speech-cache.cjs'),s=setup(t,1,'sem-gpu');
+ const {model,useGpu,gpuExe,cpuExe,options}=s.request;
+ const clip=n=>{const input=path.join(s.dir,'c-'+n+'.wav');fs.writeFileSync(input,'x');return {input,output:path.join(s.dir,'c-'+n),from:0,to:30}};
+ const request={dir:s.dir,model,useGpu,gpuExe,cpuExe,options,clips:[clip(0),clip(1)]};
+ const start=()=>align(request,run,s.task,e=>s.events.push(e));
+ assert.deepEqual((await start()).map(w=>w.length),[2,2]);
+ assert.deepEqual(s.calls().map(c=>c.gpu),[true,false]);
+ s.set('ruim');await assert.rejects(start());
+ assert.equal(fs.readdirSync(s.dir).some(f=>/pedido|resultado/.test(f)),false);
 });

@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+#[path = "../align.rs"]
+mod align;
 #[path = "../cleanup.rs"]
 mod cleanup;
 #[path = "../whisper.rs"]
@@ -424,8 +426,13 @@ fn main() -> Result<()> {
         serde_json::to_writer(io::stdout(), &result)?;
         return Ok(());
     }
-    if std::env::args().nth(1).as_deref() == Some("--transcribe") {
-        return whisper::main(&std::env::args().nth(2).ok_or("pedido ausente")?);
+    let work = match std::env::args().nth(1).as_deref() {
+        Some("--transcribe") => Some(whisper::work as fn(&Value) -> Result<Value>),
+        Some("--align") => Some(align::work as _),
+        _ => None,
+    };
+    if let Some(work) = work {
+        return whisper::main(&std::env::args().nth(2).ok_or("pedido ausente")?, work);
     }
     let req: Value = serde_json::from_reader(io::stdin())?;
     let v = if req["action"] == "plan" {

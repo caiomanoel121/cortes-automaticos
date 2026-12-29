@@ -48,7 +48,7 @@ fn emit(event: Value) -> Result<()> {
     Ok(())
 }
 
-pub fn main(request: &str) -> Result<()> {
+pub fn main(request: &str, work: fn(&Value) -> Result<Value>) -> Result<()> {
     let req: Value = serde_json::from_slice(&fs::read(request)?)?;
     match work(&req) {
         Ok(result) => {
@@ -110,22 +110,22 @@ impl<'a> Checkpoint<'a> {
     }
 }
 
-struct Item {
-    i: usize,
-    start: f64,
-    end: f64,
-    input: PathBuf,
-    output: PathBuf,
+pub struct Item {
+    pub i: usize,
+    pub start: f64,
+    pub end: f64,
+    pub input: PathBuf,
+    pub output: PathBuf,
 }
 impl Item {
-    fn json(&self) -> PathBuf {
+    pub fn json(&self) -> PathBuf {
         let mut name = self.output.clone().into_os_string();
         name.push(".json");
         name.into()
     }
 }
 
-fn work(req: &Value) -> Result<Value> {
+pub fn work(req: &Value) -> Result<Value> {
     let audio = Path::new(field(req, "audio")?);
     let dir = audio.parent().ok_or("pasta do áudio")?;
     let duration = number(req, "duration")?;
@@ -223,7 +223,7 @@ fn remove(file: &Path) -> Result<()> {
     }
 }
 
-fn recognize(req: &Value, dir: &Path, items: &[Item], duration: f64) -> Result<&'static str> {
+pub fn recognize(req: &Value, dir: &Path, items: &[Item], duration: f64) -> Result<&'static str> {
     let wants_gpu = req["useGpu"] == true;
     if let Some(exe) = req["gpuExe"].as_str() {
         match run(req, exe, true, dir, items, duration) {

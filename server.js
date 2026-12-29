@@ -510,6 +510,20 @@ function whisperGpu(settings) {
   return {useVulkan,binary:available ? binary : null};
 }
 
+// Shows what speech.exe reports while Whisper runs.
+function whisperEvents(task,onProgress) {
+  return event => {
+    if (event.event === 'progress') onProgress?.(event.percent);
+    else if (event.event === 'gpu-failed') {
+      require('./support-log').log('whisper-gpu',new Error(event.message),task.percent,task.audioPart,task.audioTotal);
+      task.message = 'Vulkan indisponível. Tentando transcrever pela CPU…';
+    } else if (event.event === 'backend') {
+      diag.active(event.gpu ? (event.confirmed?'Whisper · GPU Vulkan confirmada':'Whisper · GPU sem confirmação')
+        : event.wanted ? 'Whisper · CPU após falha da GPU' : 'Whisper · CPU');
+    }
+  };
+}
+
 async function transcribeWithOptionalGpu(model,audio,output,options,onLine,task,settings,onBackend) {
   diag?.interrupt();
   const {useVulkan,binary} = whisperGpu(settings);
@@ -638,16 +652,7 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
     const gpu = whisperGpu(settings);
     try {
       return await require('./speech-cache.cjs').transcribe({audio,duration,batch:batchSize,model,options,splitWords,signature,
-        checkpoint:file,useGpu:gpu.useVulkan,gpuExe:gpu.binary,cpuExe:whisperPath()},run,task,event => {
-        if (event.event === 'progress') onProgress(event.percent);
-        else if (event.event === 'gpu-failed') {
-          require('./support-log').log('whisper-gpu',new Error(event.message),task.percent,task.audioPart,task.audioTotal);
-          task.message = 'Vulkan indisponível. Tentando transcrever pela CPU…';
-        } else if (event.event === 'backend') {
-          diag.active(event.gpu ? (event.confirmed?'Whisper · GPU Vulkan confirmada':'Whisper · GPU sem confirmação')
-            : event.wanted ? 'Whisper · CPU após falha da GPU' : 'Whisper · CPU');
-        }
-      });
+        checkpoint:file,useGpu:gpu.useVulkan,gpuExe:gpu.binary,cpuExe:whisperPath()},run,task,whisperEvents(task,onProgress));
     } catch (error) {
       signal.throwIfAborted();
       if (error.whisper) throw error;
@@ -2962,10 +2967,23 @@ function whisperXExecutable() {
   return python && fs.existsSync(python) ? python : null;
 }
 
+// Fallback of speech.exe --align.
+async function recognizeClipWords(model,clip,prefix,input,options,task) {
+  task.controller.signal.throwIfAborted();
+  // Keep the entire decoded phrase. Word-split JSON may drop zero-length tokens.
+  await transcribeWithOptionalGpu(model,input,prefix,options,null,task,videoEnhancementOptions());
+  const words = [];
+  for (const phrase of segmentArray(JSON.parse(fs.readFileSync(prefix+'.json','utf8')))) {
+    words.push(...phraseWords(phrase,clip.start,clip.end,words.at(-1)?.end));
+  }
+  return words;
+}
+
 async function alignCutBatch(record,clips,folder,task,recognize = false) {
   const signal = task.controller.signal;
   const aligned = new Map();
   const jobs=[];
+  const sources=[];
   const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',signal,
     message => { task.message = message; });
   for (const [index,clip] of clips.entries()) {
@@ -2976,14 +2994,26 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
     const files = {input:prefix+'.wav'};
     await run(tool('ffmpeg'),['-v','error','-y','-ss',String(Math.max(0,clip.start-media.start)),'-i',media.file,
       '-t',String(clip.end-clip.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',files.input],null,null,task);
-    // Keep the entire decoded phrase. Word-split JSON may drop zero-length tokens.
-    await transcribeWithOptionalGpu(model,files.input,prefix,['-l','pt','-t',String(processingThreads()),'-oj',...(diag ? ['-ojf','-dtw','large.v3','-nfa'] : [])],
-      null,task,videoEnhancementOptions());
-    const phrases = segmentArray(JSON.parse(fs.readFileSync(prefix+'.json','utf8')));
-    const words = [];
-    for (const phrase of phrases) words.push(...phraseWords(phrase,clip.start,clip.end,words.at(-1)?.end));
+    sources.push({clip,prefix,input:files.input});
+  }
+  const options = ['-l','pt','-t',String(processingThreads()),'-oj',...(diag ? ['-ojf','-dtw','large.v3','-nfa'] : [])];
+  let native;
+  if (diag && sources.length) {
+    diag.interrupt();
+    const gpu = whisperGpu(videoEnhancementOptions());
+    try {
+      native = await require('./speech-cache.cjs').align({dir:folder,model,options,useGpu:gpu.useVulkan,gpuExe:gpu.binary,cpuExe:whisperPath(),
+        clips:sources.map(({clip,prefix,input})=>({input,output:prefix,from:clip.start,to:clip.end}))},run,task,whisperEvents(task));
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error.whisper) throw error;
+      require('./support-log').log('alinhamento-rust',error);
+    }
+  }
+  for (const [index,{clip,prefix,input}] of sources.entries()) {
+    const words = native?.[index] ?? await recognizeClipWords(model,clip,prefix,input,options,task);
     aligned.set(clip.id,{from:clip.start,to:clip.end,cues:words,words,method:'large-v3'});
-    if (words.length) jobs.push({audio:files.input,output:prefix+'.stable.json',id:clip.id,
+    if (words.length) jobs.push({audio:input,output:prefix+'.stable.json',id:clip.id,
       words:words.map(w=>({...w,start:w.start-clip.start,end:w.end-clip.start}))});
   }
   const python=whisperXExecutable();

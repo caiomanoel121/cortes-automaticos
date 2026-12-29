@@ -54,13 +54,12 @@ function canOverlap(input,prefs,duration,gpu,free,pressure,direct){
    gpu && !pressure && free>14*1024**3;
 }
 // run() keeps task.child, so cancelling a job also ends Whisper, a child of speech.exe.
-async function transcribe(request,run,task,onEvent){
- const base=path.join(path.dirname(request.audio),'transcricao-rust');
+async function whisper(mode,base,request,run,task,onEvent){
  const input=base+'-pedido.json',result=base+'-resultado.json';
  let failed,done=false;
  try{
   fs.writeFileSync(input,JSON.stringify({...request,result}));
-  await run(program(),['--transcribe',input],line=>{
+  await run(program(),[mode,input],line=>{
    if(line[0]!=='{')return;
    const event=JSON.parse(line);
    if(event.event==='failed')failed=event.message;
@@ -69,10 +68,19 @@ async function transcribe(request,run,task,onEvent){
   },null,task);
   if(failed)throw Object.assign(Error(failed),{whisper:true});
   if(!done)throw Error('Transcrição nativa incompleta');
-  const value=JSON.parse(fs.readFileSync(result,'utf8'));
-  if(!Array.isArray(value.cues)||typeof value.backend!=='string')throw Error('Transcrição nativa inválida');
-  return value;
+  return JSON.parse(fs.readFileSync(result,'utf8'));
  }finally{for(const file of [input,result])fs.rmSync(file,{force:true})}
+}
+async function transcribe(request,run,task,onEvent){
+ const value=await whisper('--transcribe',path.join(path.dirname(request.audio),'transcricao-rust'),request,run,task,onEvent);
+ if(!Array.isArray(value.cues)||typeof value.backend!=='string')throw Error('Transcrição nativa inválida');
+ return value;
+}
+// Returns the timed words of each clip, in the order of request.clips.
+async function align(request,run,task,onEvent){
+ const {clips}=await whisper('--align',path.join(request.dir,'alinhamento-rust'),request,run,task,onEvent);
+ if(!Array.isArray(clips)||clips.length!==request.clips.length||clips.some(words=>!Array.isArray(words)))throw Error('Alinhamento nativo inválido');
+ return clips;
 }
 async function clean(segments,captions,energy,loops,signal){
  const same=captions===segments;
@@ -81,4 +89,4 @@ async function clean(segments,captions,energy,loops,signal){
  return {segments:value.segments,captionSegments:same?value.segments:value.captions,silence:value.silence,repeats:value.repeats};
 }
 const plan=(duration,signal)=>native({action:"plan",duration},signal);
-module.exports={clean,transcribe,keyOptions,plan,canOverlap,recognize,slice,transcriptions,stitch};
+module.exports={align,clean,transcribe,keyOptions,plan,canOverlap,recognize,slice,transcriptions,stitch};
