@@ -7,7 +7,7 @@ using System.Windows.Forms;
 class StartPilot {
  const string NewHash="CURRENT_HASH",OldHash="PREVIOUS_HASH";
  static string root=AppDomain.CurrentDomain.BaseDirectory;
- static string exe=Path.Combine(root,"Cortes Automaticos Testes 0.5.exe");
+ static string exe=Path.Combine(root,"Cortes Automaticos.exe");
  static string resources=Path.Combine(root,"resources");
  static string active=Path.Combine(resources,"app.asar");
  static bool Valid(string file,string hash){
@@ -41,7 +41,7 @@ class StartPilot {
  }
  [STAThread]static int Main(){
    try{
-     using(var gate=new Mutex(false,"Local\\CortesPilot050Startup")){
+     using(var gate=new Mutex(false,"Local\\CortesStableStartup")){
        if(!gate.WaitOne(0))return 0;
        foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))){
          if(String.Equals(p.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase)){
@@ -56,9 +56,9 @@ class StartPilot {
        }
        Restore("previous.asar",OldHash);
        Boot("anterior",true);
-       MessageBox.Show("A abertura falhou. A compilação de testes anterior foi restaurada. Seus projetos e configurações foram preservados.","Cortes Automáticos");
+       MessageBox.Show("A abertura falhou. A versão 0.4.21 foi restaurada. Seus projetos e configurações foram preservados.","Cortes Automáticos");
        return 0;
      }
-   }catch(Exception e){MessageBox.Show("Falha na recuperação local. Reinstale a edição de testes.\n"+e.Message,"Cortes Automáticos");return 1;}
+   }catch(Exception e){MessageBox.Show("Falha na recuperação local. Reinstale o aplicativo.\n"+e.Message,"Cortes Automáticos");return 1;}
  }
 }

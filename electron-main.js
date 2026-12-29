@@ -8,7 +8,7 @@ const {profileName} = require('./review-preferences');
 const {writeAtomicJson} = require('./project-store');
 const { createYoutubeBrowserSession } = require('./youtube-browser');
 
-app.setPath('userData',path.join(app.getPath('appData'),'Cortes-Testes-050'));
+app.setPath('userData',path.join(app.getPath('appData'),'cortes-automaticos'));
 app.setPath('sessionData',app.getPath('userData'));
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
@@ -266,13 +266,13 @@ async function setupAdvanced(options) {
 }
 
 function pilotRoot(){
-  return app.isPackaged ? path.join(path.dirname(path.dirname(process.execPath)),'Cortes Testes 050 - Dados') : app.getPath('userData');
+  return app.isPackaged ? path.join(path.dirname(path.dirname(process.execPath)),'Cortes Automáticos - Dados') : app.getPath('userData');
 }
 function defaultStorageSettings() {
   return {
-    ollamaInstallDir:path.join(pilotRoot(),'Ollama'),
-    aiModelsDir:path.join(pilotRoot(),'modelos'),
-    videosDir:path.join(app.getPath('videos'),'Cortes Testes 050'),
+    ...ollamaStorage.defaults(app.getPath('home'),process.env.LOCALAPPDATA || path.join(app.getPath('home'),'AppData','Local'),
+      app.isPackaged ? path.dirname(process.execPath) : null),
+    videosDir:path.join(app.getPath('videos'),'Cortes Automáticos'),
     trashOriginal: false,
     aiPerformance: { profile: 'light', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
     videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: false, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
@@ -375,7 +375,7 @@ ipcMain.handle('storage:save', async (event, value) => {
     if (!ollamaStorage.validFolder(candidate) || candidate.length > 500) throw new Error('Escolha uma pasta válida para cada local.');
     next[key] = path.resolve(candidate);
   }
-  require('./model-reuse').check(next);
+
   next.modelsFollowInstall = value.modelsFollowInstall === true;
   localServer.setStoragePaths(next,()=>writeAtomicJson(storageSettingsFile,next));
   storageSettings = next;
@@ -500,7 +500,7 @@ function createWindow(port) {
     minWidth: 780,
     minHeight: 640,
     backgroundColor: '#f5f7f5',
-    title: 'Cortes Automáticos · Testes 0.5.0',
+    title: 'Cortes Automáticos · 0.5.0',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -524,7 +524,7 @@ function createWindow(port) {
         const ok=await mainWindow.webContents.executeJavaScript("Boolean(window.pilotUI && window.cortesEditor && document.getElementById('create-form'))");
         if(!ok)throw Error('Interface indisponível');
         fs.writeFileSync(bootMark,'ok',{flag:'wx'});
-        if(process.env.CORTES_BOOT_STATE==='reparado')dialog.showMessageBox(mainWindow,{message:'A edição de testes foi reparada e abriu normalmente.'});
+        if(process.env.CORTES_BOOT_STATE==='reparado')dialog.showMessageBox(mainWindow,{message:'A instalação foi reparada e abriu normalmente.'});
       } catch {app.exit(31)}
     });
     mainWindow.webContents.once('did-fail-load',(_e,_code,_desc,_url,main)=>{if(main)app.exit(32);});
@@ -718,10 +718,8 @@ app.whenReady().then(async () => {
   try{support.folder()}catch{}
   app.on('render-process-gone',()=>support.log('renderer'));
   process.on('uncaughtExceptionMonitor',error=>support.log('main',error));
-  // Edição local isolada. Nenhum acesso ao canal de atualização público.
-  process.env.CORTES_PILOT='1';
-  require('./model-reuse').discover(app.getPath('appData'),app.getPath('home'),paths);
-  require('./model-reuse').check(paths);
+  delete process.env.CORTES_PILOT;
+  startAppUpdates();
   const bundledTools=await appToolsDirectory();
   if(!bundledTools)return;
   const toolsDirectory=await require('./maintenance').resolveTools(app,bundledTools);

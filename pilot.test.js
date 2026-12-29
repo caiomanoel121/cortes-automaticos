@@ -1,9 +1,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const pilot=require('./pilot');
-test('edição independente tem identidade única',()=>{
+test('edição estável mantém a identidade da 0.4.21',()=>{
  const p=require('./package.json');
- assert.equal(p.version,'0.5.0');assert.notEqual(p.build.appId,'br.cortesautomaticos.app');
- assert.match(p.build.productName,/Testes/);
+ assert.equal(p.version,'0.5.0');assert.equal(p.build.appId,'br.cortesautomaticos.app');
+ assert.equal(p.build.productName,'Cortes Automaticos');
+ assert.equal(p.name,'cortes-automaticos');
 });
 test('versões de capa isoladas e restauráveis',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cover-test-'));

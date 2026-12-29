@@ -1,5 +1,5 @@
 {
-  "name": "cortes-automaticos-testes",
+  "name": "cortes-automaticos",
   "version": "0.5.0",
   "private": true,
   "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
@@ -18,8 +18,8 @@
     "electron-builder": "latest"
   },
   "build": {
-    "appId": "br.cortesautomaticos.testes050",
-    "productName": "Cortes Automaticos Testes 0.5",
+    "appId": "br.cortesautomaticos.app",
+    "productName": "Cortes Automaticos",
     "directories": {
       "output": "release"
     },
@@ -135,7 +135,7 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "CortesAutomaticos-Testes-${version}.${ext}"
+      "artifactName": "CortesAutomaticos-Setup-${version}.${ext}"
     },
     "nsis": {
       "include": "build/installer.nsh",
