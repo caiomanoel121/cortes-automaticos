@@ -47,4 +47,19 @@ function installerOptions(dir,temp) {
     env:{TEMP:temp,TMP:temp}};
 }
 
-module.exports = {validFolder,defaults,reconcile,executable,installerOptions};
+function runtime(env,dir,exists=fs.existsSync) {
+  return executable(env.CORTES_BUNDLED_OLLAMA,exists) || executable(dir,exists) ||
+    (env.CORTES_REUSE_EXE && exists(env.CORTES_REUSE_EXE) ? env.CORTES_REUSE_EXE : undefined);
+}
+
+function privateEnvironment(modelsDir,host,env=process.env) {
+  const home=path.join(modelsDir,'.runtime');
+  const temp=path.join(home,'tmp');
+  const local=path.join(home,'AppData','Local');
+  const roaming=path.join(home,'AppData','Roaming');
+  for(const folder of [temp,local,roaming]) fs.mkdirSync(folder,{recursive:true});
+  return {...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:local,APPDATA:roaming,
+    TEMP:temp,TMP:temp,OLLAMA_TMPDIR:temp,OLLAMA_HOST:host,OLLAMA_MODELS:modelsDir,OLLAMA_NOPRUNE:'1'};
+}
+
+module.exports = {runtime,privateEnvironment,validFolder,defaults,reconcile,executable,installerOptions};

@@ -361,6 +361,7 @@
     media.playsInline = true;
     media.src = '/api/review/track?id='+encodeURIComponent(draftProject.id)+'&asset='+encodeURIComponent(t.asset);
     media.onloadedmetadata = media.onerror = () => sync();
+    media.onseeked = () => { if (draftVideo.paused && media.retrySeek) sync(); };
     el(box,'i');
     return {box,media};
   }
@@ -421,6 +422,7 @@
       if (!active || !media.readyState) continue;
       mix(entry,t);
       media.playbackRate = t.linked ? speed(c) : 1;
+      media.retrySeek = media.seeking;
       if (Math.abs(media.currentTime-pos) > (draftVideo.paused ? .012 : .065) && !media.seeking)
         media.currentTime = Math.max(0,pos);
       if (!draftVideo.paused && !draftVideo.seeking && draftVideo.readyState >= 3 && media.paused && !entry.pending) {
@@ -431,12 +433,13 @@
   }
   function refresh() {
     const c = clip();
-    if (!c) return sync();
+    if (!c) return release();
     if (project !== draftProject) {project = draftProject; global = false; selected = null;}
     project.globalTracks ??= [];
     c.tracks ??= [];
     open.setAttribute('aria-pressed',String(!panel.hidden));
     if (!panel.hidden) inspector();
+    if (c.previewAvailable === false) { prune(new Set()); timeline(); return; }
     const active = new Set();
     let z = 0;
     for (const scope of [false,true]) for (const t of scope ? project.globalTracks : c.tracks) {
@@ -461,9 +464,15 @@
         });
       };
     }
+    prune(active);
+    timeline();
+    fit();
+    sync();
+  }
+  function prune(active) {
     for (const [key,{media,box,source,gain}] of cache) if (!active.has(key)) {
       media.pause();
-      media.onloadedmetadata = media.onerror = null;
+      media.onloadedmetadata = media.onerror = media.onseeked = null;
       media.removeAttribute('src');
       media.load();
       source?.disconnect();
@@ -471,9 +480,13 @@
       box.remove();
       cache.delete(key);
     }
-    timeline();
-    fit();
-    sync();
+  }
+  function release() {
+    cancelAnimationFrame(frame);
+    prune(new Set());
+    if (context) context.close().catch(()=>{});
+    context = bus = null;
+    project = null;
   }
   for (const event of ['play','pause','seeking','seeked','timeupdate','volumechange','ratechange','waiting'])
     draftVideo.addEventListener(event,sync);
@@ -484,5 +497,5 @@
     e.stopImmediatePropagation();
     restore(e.shiftKey || e.key.toLowerCase() === 'y');
   },true);
-  window.trackStudio = {refresh,close};
+  window.trackStudio = {refresh,close,release};
 })();

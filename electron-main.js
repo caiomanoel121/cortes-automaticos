@@ -713,6 +713,11 @@ app.whenReady().then(async () => {
   activateEnvironment(advancedAiDir);
   activateTalkNet(advancedAiDir);
   process.env.CORTES_APP_DATA = dataRoot;
+  const support=require('./support-log');
+  ipcMain.handle('support:logs',()=>shell.openPath(support.folder()));
+  try{support.folder()}catch{}
+  app.on('render-process-gone',()=>support.log('renderer'));
+  process.on('uncaughtExceptionMonitor',error=>support.log('main',error));
   // Edição local isolada. Nenhum acesso ao canal de atualização público.
   process.env.CORTES_PILOT='1';
   require('./model-reuse').discover(app.getPath('appData'),app.getPath('home'),paths);

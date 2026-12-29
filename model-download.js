@@ -8,7 +8,7 @@ function failure(error) {
     return 'Sem permissão para gravar. Escolha uma pasta de modelos com acesso de escrita.';
   if (/manifest.*(not found|does not exist)|HTTP 404/i.test(msg))
     return 'Modelo indisponível. Confira a versão do Ollama ou selecione outro modelo.';
-  if (/terminated|fetch failed|unexpected (end|eof)|timeout|timed out|ECONN|EPIPE|ENET|ETIMEDOUT|socket|connection reset|HTTP (408|429|5\d\d)|interrompid|UND_ERR/i.test(msg+' '+error.cause?.code)) return null;
+  if (/terminated|digest mismatch|checksum mismatch|no such host|ENOTFOUND|EAI_AGAIN|fetch failed|unexpected (end|eof)|timeout|timed out|ECONN|EPIPE|ENET|ETIMEDOUT|socket|connection reset|HTTP (408|429|5\d\d)|interrompid|UND_ERR/i.test(msg+' '+error.cause?.code)) return null;
   return msg;
 }
 
@@ -20,7 +20,7 @@ async function readProgress(request,progress) {
     const response = await request(controller.signal);
     if (!response.ok || !response.body) {
       const detail = await response.json().catch(()=>null);
-      throw Error(detail?.error || 'Ollama HTTP '+response.status);
+      throw Error('Ollama HTTP '+response.status+(detail?.error ? ' '+detail.error : ''));
     }
     const decoder = new TextDecoder();
     let pending = '';
@@ -50,14 +50,14 @@ async function download({request,connect,installed,progress,wait=delay,closing=(
   for(let attempt=1;attempt<=4;attempt++) {
     if(closing()) throw Error('O aplicativo está fechando.');
     try {
-      if(!await connect()) throw Error('Instale o Ollama na pasta configurada antes de baixar o modelo.');
+      if(!await connect()) throw Error('O serviço de IA local está indisponível. Tente a configuração automática.');
       await readProgress(request,progress);
       return;
     } catch(error) {
       const message=failure(error);
       if(message) throw Error(message);
       if(closing()) throw error;
-      if(await installed().catch(()=>false)) return;
+      if(!/digest mismatch|checksum mismatch/i.test(error.message) && await installed().catch(()=>false)) return;
       if(attempt===4) throw Error('Download interrompido após 4 tentativas. Confira a conexão, o serviço Ollama e o espaço na pasta dos modelos. Tente novamente.');
       const seconds=2**attempt;
       progress('Conexão interrompida. Tentativa '+(attempt+1)+'/4 em '+seconds+' s…');

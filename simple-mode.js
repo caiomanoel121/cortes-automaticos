@@ -32,7 +32,7 @@
   const countLabel = document.querySelector('label[for="clip-count"]');
   if (countLabel) countLabel.textContent = 'Quantos cortes';
 
-  const state = {layout: 'split', corner: 'tl', captionStyle: 'clean', hook: false, cover: false, audioFirst: true, openEditor: true};
+  const state = {layout: 'split', corner: 'tl', captionStyle: 'clean', hook: false, cover: false, audioFirst: false, openEditor: true};
   const group = (label, key, items) => {
     const box = make('div', {className: 'choice-group pick-'+key});
     const buttons = items.map(([value, text]) => {

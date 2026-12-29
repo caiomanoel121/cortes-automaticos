@@ -6,7 +6,7 @@ function remember(k,v){document.cookie='pilot_'+k+'='+v+'; max-age=31536000; pat
 const saved=k=>document.cookie.split('; ').find(c=>c.startsWith('pilot_'+k+'='))?.split('=')[1];
 const bar=create('div','');
 bar.id='pilot-bar';
-bar.innerHTML='<strong>ESTÚDIO <small>0.5.0 · RC5</small></strong><div role="group" aria-label="Interface"><button id="basic050">Simples</button><button id="pro050">Profissional</button></div><button id="bell050" aria-label="Notificações"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/></svg><b id="unread050"></b><b id="pending050"></b></button>';
+bar.innerHTML='<strong>ESTÚDIO <small>0.5.0 · RC6</small></strong><div role="group" aria-label="Interface"><button id="basic050">Simples</button><button id="pro050">Profissional</button></div><button id="bell050" aria-label="Notificações"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/></svg><b id="unread050"></b><b id="pending050"></b></button>';
 el('workspace').prepend(bar);
 function mode(pro){
  document.body.classList.toggle('pro050',pro);
@@ -23,7 +23,7 @@ mode(saved('mode')==='pro');
 const settings=create('details','');settings.className='quality-options pilot-extra';
 settings.append(create('summary','Análise e assistência de IA'));
 const toggles={};
-for(const [k,label] of Object.entries({moments:'Momentos de destaque e replays',hooks:'Ganchos adaptativos',visual:'Análise de áudio e movimento',retention:'Estimativa de interesse'})){
+for(const [k,label] of Object.entries({moments:'Destaques da transcrição',hooks:'Ganchos adaptativos',audio:'Picos de áudio',retention:'Estimativa de interesse'})){
  const field=create('label',label),input=document.createElement('input');
  input.type='checkbox';input.checked=saved(k)!=='0';input.onchange=()=>remember(k,+input.checked);
  toggles[k]=input;field.prepend(input);settings.append(field);
@@ -47,6 +47,10 @@ const msg=create('small','');msg.setAttribute('role','alert');el('duration-limit
 for(const id of ['clip-min','clip-max'])el(id).addEventListener('input',()=>msg.textContent=validPilotBounds()?'':'Use de 1 a 1800 s. O máximo deve ser igual ou maior que o mínimo.');
 const panel=document.createElement('dialog');panel.id='pilot-notices';
 panel.innerHTML='<header><h2>Notificações</h2><button class="secondary">Fechar</button></header><p>Azul · não lidas &nbsp; / &nbsp; Vermelho · pendentes</p><button class="secondary" id="mark050">Marcar todas como lidas</button><section></section>';
+const logs=create('button','Abrir pasta de logs');
+logs.className='secondary';
+logs.onclick=async()=>{try{if(await window.cortesSecure.openLogs())throw Error()}catch{logs.textContent='Não foi possível abrir os logs'}};
+panel.querySelector('section').before(logs);
 document.body.append(panel);panel.querySelector('button').onclick=()=>panel.close();
 let items=[],writing=Promise.resolve();
 const historyApi=body=>api('/api/projects/pilot-history',body);

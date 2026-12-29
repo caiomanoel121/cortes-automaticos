@@ -27,6 +27,12 @@ function runTool(toolsDirectory,exe,args,onLine,envOverrides = null,videoJob = n
       if (recentErrors.length > 4) recentErrors.shift();
     };
     let progressError;
+    const whisper=/^whisper(?:-cli)?(?:\.exe)?$/i.test(path.basename(exe));
+    const idle=whisper && setTimeout(()=>{
+      progressError=new Error('Tempo limite do Whisper sem resposta. Tente novamente com menos trechos e envie o log em Notificações.');
+      stopVideoProcess(child);
+    },args.includes('--no-gpu')?600000:240000);
+    child.once('close',()=>clearTimeout(idle));
     const report = line => {
       if (signal?.aborted || progressError || !onLine) return;
       try { onLine(line); }
@@ -39,6 +45,7 @@ function runTool(toolsDirectory,exe,args,onLine,envOverrides = null,videoJob = n
       let pending = '';
       stream.setEncoding('utf8');
       stream.on('data', chunk => {
+        if(idle && !progressError)idle.refresh();
         pending += chunk;
         const lines = pending.split(/\r?\n/); pending = lines.pop() || '';
         for (const line of lines) { if (isErr) recordError(line); report(line); }

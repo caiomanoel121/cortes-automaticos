@@ -210,6 +210,7 @@ async function refreshStoredProjects(page = storedProjectsPage) {
             draftRemaining = [];
             previewCues = [];
             draftVideo.pause();
+            window.trackStudio?.release();
             draftVideo.removeAttribute('src');
             draftVideo.load();
             $('#draft-review').classList.add('hidden');
@@ -357,22 +358,26 @@ function queueEditorSave(){
 }
 async function flushEditorSave(){
   clearTimeout(editorTimer);
-  if(editorSaving)await editorSaving;
-  const project=pendingEditor;
-  if(!project)return;
-  pendingEditor=null;
-  if(project!==draftProject || jobPollActive)return;
-  try{
-    await flushCaptionDrafts();
-    if(project!==draftProject || jobPollActive)return;
-    const payload={id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,clips:editedClips(project),whisperX:draftWhisperX.checked};
-    editorSaving=api('/api/projects/save',payload);
-    await editorSaving;
-    $('#draft-save').title='Último salvamento automático às '+new Date().toLocaleTimeString();
-  }catch(error){
-    if(project===draftProject)pendingEditor=project;
-    throw error;
-  }finally{editorSaving=null;}
+  if(editorSaving)return editorSaving;
+  if(!pendingEditor)return;
+  editorSaving=(async()=>{
+    while(pendingEditor){
+      const project=pendingEditor;
+      pendingEditor=null;
+      if(project!==draftProject || jobPollActive)continue;
+      try{
+        await flushCaptionDrafts();
+        if(project!==draftProject || jobPollActive)continue;
+        const payload={id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,clips:editedClips(project),whisperX:draftWhisperX.checked};
+        await api('/api/projects/save',payload);
+        if(project===draftProject)$('#draft-save').title='Último salvamento automático às '+new Date().toLocaleTimeString();
+      }catch(error){
+        if(project===draftProject)pendingEditor=project;
+        throw error;
+      }
+    }
+  })().finally(()=>{editorSaving=null;});
+  return editorSaving;
 }
 draftReview.addEventListener('change',queueEditorSave);
 draftReview.addEventListener('pointerup',event=>{
@@ -512,6 +517,7 @@ function loadDraftClip() {
   const src = '/api/review/original?id='+encodeURIComponent(draftProject.id)+
     (hasFullVideo ? '' : '&clip='+encodeURIComponent(clip.id));
   if (clip.previewAvailable === false) {
+    window.trackStudio?.release();
     draftVideo.removeAttribute('src');
     draftVideo.load();
   } else if (draftVideo.getAttribute('src') !== src) draftVideo.src = src;
@@ -956,6 +962,7 @@ function extendDraftClip(field, seconds) {
 $('#draft-extend-start').onclick = () => extendDraftClip('start',-5);
 $('#draft-extend-end').onclick = () => extendDraftClip('end',5);
 $('#draft-play').onclick = () => {
+  if (!draftProject || draftProject.clips[draftIndex]?.previewAvailable === false) return toast('Vídeo de origem indisponível para este corte.');
   const whole = draftPreviewMode.value === 'full';
   if (!whole && !readDraftBounds()) return;
   const clip = draftProject.clips[draftIndex];
@@ -1103,6 +1110,7 @@ async function submitDraft(action,variant) {
     refreshFeedbackTotals();
     if (['export','compare','add-cut'].includes(action)) {
       draftVideo.pause();
+      window.trackStudio?.release();
       draftVideo.removeAttribute('src');
       draftVideo.load();
       startProjectPolling();
@@ -1115,6 +1123,7 @@ async function submitDraft(action,variant) {
   } catch(error) { $('#draft-message').textContent = error.message; }
   finally {
     draftSubmitting = false;
+    if(pendingEditor===draftProject)queueEditorSave();
     buttons.forEach(button => { button.disabled = false; });
     draftAddCount.disabled = $('#draft-add-cut').disabled = !draftProject?.canGenerateMore;
     draftCaptionFields.disabled = $('#clip-caption-options').disabled = false;

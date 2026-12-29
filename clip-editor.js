@@ -271,6 +271,7 @@
       thumbnails.clear();
       overlayImages.clear();
     }
+    if (item.previewAvailable === false) return paint(target,null,current,item);
     const key = item.id + ':' + item.start;
     paint(target,null,current,item);
     const drawFrame = () => {
@@ -279,7 +280,7 @@
         const frame = new Image();
         const ready = new Promise(resolve => {
           frame.onload = () => resolve(frame);
-          frame.onerror = () => { thumbnails.delete(key); resolve(null); };
+          frame.onerror = () => { if (thumbnails.get(key) === ready) thumbnails.delete(key); resolve(null); };
         });
         thumbnails.set(key,ready);
         frame.src = '/api/review/thumbnail?id=' + encodeURIComponent(current.id) + '&clip=' + encodeURIComponent(item.id);

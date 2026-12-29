@@ -120,6 +120,7 @@ async function quarantine(root,model){
     const rel=path.relative(physical(root),physical(file));
     if(!stat.isFile()||path.isAbsolute(rel)||rel.startsWith('..'))throw Error('Arquivo redirecionado. Selecione outra pasta.');
   }
+  if(!files.some(file=>fs.existsSync(file)))return report;
   const dir=path.join(root,'recuperacao-'+crypto.randomUUID());
   await fs.promises.mkdir(dir);
   for(const file of files){

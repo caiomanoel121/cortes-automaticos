@@ -3,7 +3,7 @@ const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).diges
 module.exports=async({appOutDir})=>{
  const folder=path.join(appOutDir,'resources');
  const current=path.join(folder,'app.asar'),old=path.join('build','rescue','previous.asar');
- if(hash(old)!=='9CEDE0DA7117EBE9BB6E1DE5F6FE3DE000BB6A1D56DBFD2E1822EB0FCA37D0C1')throw Error('Base anterior inválida');
+ if(hash(old)!=='62C93BAB4BF353986203907C7E121A5ABD0811569CE53A6044871B31EED39C1C')throw Error('Base anterior inválida');
  fs.copyFileSync(old,path.join(folder,'previous.asar'));
  fs.copyFileSync(current,path.join(folder,'repair.asar'));
  const code=fs.readFileSync('build/StartPilot.cs','utf8').replace('CURRENT_HASH',hash(current)).replace('PREVIOUS_HASH',hash(old));

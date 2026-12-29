@@ -54,7 +54,7 @@ square.onchange=()=>{
  clip.square=square.checked;
  refresh();renderDraftCuts();queueEditorSave();window.trackStudio?.refresh();
 };
-let playing=false,owner=null;
+let playing=false,owner=null,beginPending,sequence=0;
 const maps=new WeakMap();
 let pending=Promise.resolve(),timer;
 const key=c=>c.start+'-'+c.end;
@@ -98,6 +98,9 @@ function refresh(){
  active();
 }
 function stop(){
+ sequence++;
+ if(beginPending)draftVideo.removeEventListener('loadedmetadata',beginPending);
+ beginPending=null;
  playing=false;
  preview.lastChild.textContent='Assistir montagem';
  preview.classList.remove('active5');
@@ -109,13 +112,18 @@ function play(index){
  draftIndex=index;
  loadDraftClip();
  renderDraftCuts();
+ if(draftProject.clips[index].previewAvailable===false || draftVideo.error){
+  stop();toast('Vídeo de origem indisponível no corte '+(index+1)+'.');return;
+ }
+ const token=++sequence;
  const begin=()=>{
-  if(!playing || draftIndex!==index)return;
+  beginPending=null;
+  if(token!==sequence || !playing || draftIndex!==index)return;
   startDraftPlayback(draftProject.clips[index]);
-  draftVideo.play().catch(error=>{stop();toast(error.message)});
+  draftVideo.play().catch(error=>{if(token===sequence){stop();toast(error.message)}});
  };
  if(draftVideo.readyState)begin();
- else draftVideo.addEventListener('loadedmetadata',begin,{once:true});
+ else draftVideo.addEventListener('loadedmetadata',beginPending=begin,{once:true});
 }
 function advance(){
  if(!playing)return false;
@@ -132,7 +140,9 @@ preview.onclick=async()=>{
  const original=draftProject;
  if(original.skipPauses){
   preview.disabled=true;preview.lastChild.textContent='Analisando pausas…';
-  try{await prepare()}finally{preview.disabled=false;stop()}
+  const token=sequence;
+  try{await prepare()}finally{preview.disabled=false;preview.lastChild.textContent='Assistir montagem'}
+  if(sequence!==token)return;
   if(draftProject!==original||draftSubmitting)return;
  }
  playing=true;
@@ -143,7 +153,7 @@ preview.onclick=async()=>{
 draftVideo.addEventListener('ended',()=>{if(playing)advance()});
 draftVideo.addEventListener('error',stop);
 draftPreviewMode.addEventListener('change',stop);
-window.addEventListener('cortes:page-change',e=>{if(e.detail.page!=='review'&&playing){stop();draftVideo.pause()}});
+window.addEventListener('cortes:page-change',e=>{if(e.detail.page!=='review'){stop();draftVideo.pause()}});
 window.studio5={refresh,stop,advance,ranges,schedule};
 active();
 })();
