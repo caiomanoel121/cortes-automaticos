@@ -50,6 +50,6 @@ Se o **Cortes Automáticos** te economiza tempo, você pode apoiar o desenvolvim
 ## Componentes externos
 
 - [Electron](https://github.com/electron/electron), [electron-builder e electron-updater](https://github.com/electron-userland/electron-builder).
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/) via [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds), [Node.js](https://nodejs.org/) e [whisper.cpp](https://github.com/ggml-org/whisper.cpp). O app baixa as ferramentas e o [modelo de transcrição](https://huggingface.co/ggerganov/whisper.cpp) na primeira configuração.
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/) via [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds), [Node.js](https://nodejs.org/), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) e [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet). O app baixa as ferramentas e o [modelo de transcrição](https://huggingface.co/ggerganov/whisper.cpp) na primeira configuração.
 - [Ollama](https://ollama.com/), [TalkNet](https://github.com/TaoRuijie/TalkNet-ASD) e [ClipsAI](https://github.com/ClipsAI/clipsai), usados conforme os recursos habilitados.
 

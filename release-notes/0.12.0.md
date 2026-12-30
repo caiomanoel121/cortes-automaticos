@@ -3,6 +3,7 @@
 ## Melhorar áudio e imagem
 
 - **Melhorar áudio**: um botão liga redução de ruído, voz mais clara e volume igualado.
+- **Limpeza de voz mais forte**: "Reduzir ruído" usa um modelo local que separa a voz do ruído e da música de fundo. Funciona sem internet e sem placa de vídeo. "Melhorar áudio" usa o mesmo modelo de forma mais leve, para não apagar o som do jogo.
 - **Melhorar imagem**: um botão ajusta luz, contraste, cor e nitidez. Seus ajustes manuais continuam como estavam.
 - **Ver antes / Ver depois** no "Ver resultado", no mesmo ponto do vídeo.
 - **Equalizador** com opções prontas: voz nítida, voz encorpada, mais grave, mais agudo e som de telefone.

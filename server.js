@@ -32,6 +32,7 @@ const composition = require('./editor-layout');
 const editorEffects = require('./clip-effects');
 const clipTime = require('./clip-time');
 const clipSource = require('./clip-source');
+const voiceClean = require('./voice-clean');
 const transitions = require('./transitions');
 const motion = require('./motion');
 const renderEffects = require('./clip-render-effects');
@@ -1696,6 +1697,26 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const render = (before,after,cwd) => encodeClip(
     (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,encoder,device:preferences.device,threads,signal,onEncoder,limitCpu:true});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
+  // O modelo guarda o som inteiro na memória; em vídeo muito longo fica o filtro do FFmpeg.
+  const program = path.join(TOOLS,'deep-filter.exe');
+  const cleaner = voiceClean.wanted(fx) && seconds <= (lowMemory() ? 600 : 1800) && fs.existsSync(program) ? program : null;
+  const staged = path.join(folder,base+'_voz.mp4');
+  const finishVoice = async length => {
+    try {
+      let cleaned;
+      try { cleaned = await voiceClean.clean({program:cleaner,ffmpeg,video:staged,folder,base,limit:voiceClean.limit(fx),runVideo,signal}); }
+      catch (error) {
+        if (signal?.aborted) throw error;
+        console.warn('Limpeza de voz pelo modelo falhou; usando o filtro do FFmpeg.',error.message);
+      }
+      const rest = renderEffects.audioGraph(fx,seconds,keep,c.start,cleaned ? 'cleaned' : 'after');
+      await runVideo(ffmpeg,['-v','error','-y','-i',staged,...(cleaned ? ['-i',cleaned] : []),'-map','0:v','-map',cleaned ? '1:a' : '0:a','-c:v','copy',
+        '-af','atrim=end='+length.toFixed(6)+(rest ? ','+rest : ''),'-c:a','aac','-b:a','160k','-movflags','+faststart',mp4]);
+    } finally {
+      voiceClean.discard(folder,base);
+      try { fs.rmSync(staged,{force:true}); } catch {}
+    }
+  };
   const renderGraph = async (before,parts,picture,audio,maxDuration,textured) => {
     // As imagens vêm depois de todas as leituras do vídeo de origem.
     const first = before.filter(arg => arg === '-i').length;
@@ -1703,7 +1724,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers,textured});
     const subtitles = captionFilter ? captionFilter+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
-    const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds,keep,c.start) : '';
+    const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds,keep,c.start,cleaner ? 'before' : undefined) : '';
     if (audioFilters) {
       parts.push(audio+audioFilters+'[aout]');
       audio = '[aout]';
@@ -1718,7 +1739,8 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
     await render([...before,...inputs,'-t',maxDuration.toFixed(6),
       ...((fast || layout || hasEffects || preferences.profile==='custom' || lowMemory()) ? ['-filter_complex_threads',String(fast ? threads : Math.min(2,threads))] : []),
       ...filters,'-map','[vout]','-map',audio],
-      ['-c:a','aac','-b:a','160k','-movflags','+faststart',mp4],path.dirname(srt));
+      cleaner ? ['-c:a','pcm_s16le',staged] : ['-c:a','aac','-b:a','160k','-movflags','+faststart',mp4],path.dirname(srt));
+    if (cleaner) await finishVoice(maxDuration);
   };
   const silentFor = input.silentSource ? clipEnd-clipStart : undefined;
   const plan = c.pieces?.length ? await clipSource.prepare({file:clipVideo,clipStart,keep,folder,base,ffmpeg,runVideo,threads,silentFor}) : null;

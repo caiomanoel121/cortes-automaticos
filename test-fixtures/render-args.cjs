@@ -7,20 +7,20 @@ function pick(name){
   const end=source.slice(at+1).search(/\n(?=(?:async )?function |const |let |if |\/\/)/);
   return source.slice(at,at+1+end)+'\n';
 }
-async function commands(clip,keep,{input={},media,reframe}={}){
+async function commands(clip,keep,{input={},media,reframe,fail,missing}={}){
   const calls=[],written={};
   const c={title:'Corte',...clip};
   const context={console,path,Math,Object,Array,Number,String,Boolean,JSON,globalThis:{},process:{platform:'win32',env:{}},
-    fs:{writeFileSync:(f,v)=>{written[path.basename(f)]=v},existsSync:()=>true,copyFileSync(){},readFileSync:f=>written[path.basename(f)],rmSync(){}},
+    fs:{writeFileSync:(f,v)=>{written[path.basename(f)]=v},existsSync:f=>!missing?.test(f),copyFileSync(){},readFileSync:f=>written[path.basename(f)],rmSync(){}},
     composition:require(root+'/editor-layout'),editorEffects:require(root+'/clip-effects'),renderEffects:require(root+'/clip-render-effects'),
     transitions:require(root+'/transitions'),clipTime:require(root+'/clip-time'),clipSource:fs.existsSync(root+'/clip-source.js')?require(root+'/clip-source'):null,
-    learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
+    voiceClean:fs.existsSync(root+'/voice-clean.js')?require(root+'/voice-clean'):null,learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
     tool:n=>n,TOOLS:'tools',EDITOR_ASSETS:'assets',processingPreferences:()=>({profile:'balanced',device:'auto'}),diag:null,lowMemory:()=>false,processingThreads:()=>4,
     speakerReframePython:()=>reframe?'python':null,createVideoEncoder:()=>{throw Error('largura')},wrapTitle:s=>s,WeakMap,
     encodeVideo:async(run,before,after)=>run([...before,'<codec>',...after],()=>{})};
   vm.createContext(context);
   vm.runInContext(['timecode','formatSrt','subtitleCues','writeSrt','subtitleFilter','localBounds','scaleSrt','stageClipLayers','editorAsset','exportFilter','concatSourceFilter','renderClip'].map(pick).join('')+';this.renderClip=renderClip',context);
-  await context.renderClip({runVideo:async(exe,args)=>{calls.push([exe,...args])},signal:new AbortController().signal,
+  await context.renderClip({runVideo:async(exe,args)=>{calls.push([exe,...args]);if(fail?.test(exe))throw Error('falhou')},signal:new AbortController().signal,
     media:media||{file:'fonte.mp4',start:0,end:600,full:true},folder:'pasta',base:'base',mp4:'pasta/base.mp4',srt:'pasta/base.srt',c,keep,
     captionSegments:[{start:c.start,end:c.end,text:'Uma fala de teste'}],projectId:'p',
     input:{horizontal:false,burnSubtitles:true,...input,enhancements:{framing:'center',...input.enhancements}}});

@@ -10,6 +10,10 @@ whisper.cpp e ggml (whisper-cli, parakeet-cli e bibliotecas ggml, whisper, llama
   Copyright (c) The ggml authors. Licença MIT, abaixo.
   https://github.com/ggml-org/whisper.cpp
 
+DeepFilterNet 0.5.6 (deep-filter.exe e o modelo embutido)
+  Copyright (c) 2021 Hendrik Schröter. Licença MIT, abaixo (o projeto também aceita Apache 2.0).
+  https://github.com/Rikorose/DeepFilterNet
+
 SDL2 (SDL2.dll)
   Copyright (C) Sam Lantinga. Licença zlib.
   https://github.com/libsdl-org/SDL/blob/SDL2/LICENSE.txt

@@ -175,10 +175,12 @@ const equalizer = {
   bright:'treble=g=6:f=5000',
   phone:'highpass=f=350,lowpass=f=3200,equalizer=f=1500:t=q:w=1:g=4'
 };
-function audioGraph(fx,seconds,ranges,clipStart) {
+// stage: 'before' só acerta a velocidade; 'after' faz o resto; 'cleaned' é o resto com a voz já limpa pelo modelo.
+function audioGraph(fx,seconds,ranges,clipStart,stage) {
   const filters = [];
-  if (fx.speed !== 1) filters.push(tempo(fx.speed));
-  if (fx.denoise || fx.enhanceAudio) filters.push('aresample=48000,afftdn=nf=-30,apad=pad_len=1200,atrim=start_sample=1200,asetpts=PTS-STARTPTS');
+  if (fx.speed !== 1 && (!stage || stage === 'before')) filters.push(tempo(fx.speed));
+  if (stage === 'before') return filters.join(',');
+  if (stage !== 'cleaned' && (fx.denoise || fx.enhanceAudio)) filters.push('aresample=48000,afftdn=nf=-30,apad=pad_len=1200,atrim=start_sample=1200,asetpts=PTS-STARTPTS');
   if (fx.voice || fx.enhanceAudio) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
   if (equalizer[fx.eq]) filters.push(equalizer[fx.eq],'alimiter=limit=0.95:level=0:latency=1');
   if (fx.normalizeAudio || fx.enhanceAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');

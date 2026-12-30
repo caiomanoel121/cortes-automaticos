@@ -100,6 +100,15 @@ try {
         New-Item -ItemType Directory -Path $whisper -Force | Out-Null
         Get-ChildItem -LiteralPath $cli.Directory.FullName -File | Copy-Item -Destination $whisper -Force
     }
+    if (-not (Test-Path -LiteralPath (Join-Path $tools 'deep-filter.exe'))) {
+        Write-Output 'Preparando a limpeza de voz…'
+        $file = Join-Path $staging 'deep-filter.exe'
+        # Sem este programa o app continua funcionando com a redução de ruído do FFmpeg.
+        try {
+            Save-CheckedFile 'https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-pc-windows-msvc.exe' $file '75e11fa16445f560cb6b021521ddb89e89270d13b83089705d98776f58fd7915'
+            Move-Item -LiteralPath $file -Destination (Join-Path $tools 'deep-filter.exe')
+        } catch { Write-Warning "Limpeza de voz indisponível. $($_.Exception.Message)" }
+    }
     Write-Output 'Componentes prontos.'
 } finally {
     $resolved = Get-Item -LiteralPath $staging
