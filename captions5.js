@@ -68,7 +68,7 @@
     const c=current(), item=rows(c)[index];
     if(!item || c.exported)return;
     draftVideo.pause();
-    draftEnd=null;
+    resetDraftRange();
     if(focus&&!c.customCaptions&&!draftCaptionPanel.open) pendingFocus={c,index};
     selected=index;
     seekDraftTime(Math.max(c.start,Math.min(c.end,item.start)));

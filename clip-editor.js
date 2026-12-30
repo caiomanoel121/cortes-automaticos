@@ -602,7 +602,7 @@
   function seekAt(time) {
     if (!clip || !draftVideo.readyState) return;
     draftVideo.pause();
-    draftEnd = null;
+    resetDraftRange();
     seekDraftTime(time);
     updateTimeline();
   }
@@ -614,11 +614,11 @@
     const span = end-start;
     const bounds = trimDrag?.bounds || clip;
     const at = draftTime();
-    const length = clip.end-clip.start;
-    const elapsed = Math.max(0,Math.min(length,at-clip.start));
+    const speed = clip.effects?.speed || 1;
+    const length = draftLength(clip)*speed;
+    const elapsed = Math.max(0,Math.min(length,draftOutput(clip,at)));
     previewSeek.max = String(length);
     previewSeek.value = String(elapsed);
-    const speed = clip.effects?.speed || 1;
     previewElapsed.textContent = fmt(elapsed/speed) + ' / ' + fmt(length/speed);
     previewSeek.setAttribute('aria-valuetext',previewElapsed.textContent);
     const position = Math.max(start,Math.min(end,at));
@@ -745,7 +745,7 @@
     if (draftVideo.playbackRate !== speed) draftVideo.playbackRate = speed;
     if (previewAudioKey !== key || fx?.audioIn || fx?.audioOut) {
       previewAudioKey = key;
-      const duration = (clip.end-clip.start)/speed, elapsed = (time-clip.start)/speed;
+      const duration = draftLength(clip), elapsed = draftOutput(clip,time)/speed;
       const from = effects.fadeLength(fx?.audioIn || 0,duration), to = effects.fadeLength(fx?.audioOut || 0,duration);
       const gain = effects.audioGain(Math.min(from ? elapsed/from : 1,to ? (duration-elapsed)/to : 1),fx?.audioCurve);
       const volume = fx?.mute ? 0 : Math.min(1,(fx?.volume ?? 100)/100)*gain;
@@ -1243,14 +1243,15 @@
   $('#clip-toggle-play').onclick = () => {
     if (!clip || !readDraftBounds()) return;
     if (!draftVideo.paused) { draftVideo.pause(); return; }
-    if (draftTime() >= clip.end-.025 || draftTime() < clip.start) seekDraftTime(clip.start);
+    if (draftOutput(clip) >= draftLength(clip)*(clip.effects?.speed || 1)-.025) resetDraftRange();
     draftVideo.play().catch(error => { $('#draft-message').textContent = error.message; });
   };
   $('#clip-toggle-audio').onclick = () => { draftVideo.muted = !draftVideo.muted; };
   track.oninput = () => seekAt(Number(track.value));
   previewSeek.oninput = () => {
     if (!clip || !draftVideo.readyState) return;
-    seekDraftTime(Math.min(clip.end,clip.start+Number(previewSeek.value)));
+    draftVideo.pause();
+    seekDraftOutput(Number(previewSeek.value));
     updateTimeline();
   };
   zoom.onchange = updateTimeline;

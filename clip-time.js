@@ -61,6 +61,18 @@
     return result;
   }
 
+  // Os mesmos trechos no tempo da fonte, para tocar.
+  const played = (clip,kept = null) => spans(clip,kept).map(r => ({...r,start:round(clip.start+r.start),end:round(clip.start+r.end)}));
+  // Trecho tocado que contém o instante; numa parte apagada, o próximo na fonte; depois do fim, o primeiro.
+  function locate(clip,time,kept = null) {
+    const list = played(clip,kept);
+    let index = list.findIndex(r => time >= r.start-EPS && time < r.end-.025);
+    if (index >= 0) return {index,time,range:list[index]};
+    index = list.reduce((best,r,i) => r.start > time && (best < 0 || r.start < list[best].start) ? i : best,-1);
+    index = Math.max(0,index);
+    return {index,time:list[index]?.start ?? clip.start,range:list[index]};
+  }
+
   const keep = (clip,kept = null) => spans(clip,kept).map(({start,end,outputStart}) => ({start,end,outputStart}));
   const duration = (clip,kept = null) => round(total(spans(clip,kept)));
 
@@ -120,5 +132,5 @@
     return withPieces(clip,list);
   }
 
-  return {pieces,openingRanges,normalize,withPieces,keep,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  return {pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });

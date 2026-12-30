@@ -57,7 +57,7 @@ square.onchange=()=>{
 let playing=false,owner=null,beginPending,sequence=0;
 const maps=new WeakMap();
 let pending=Promise.resolve(),timer;
-const key=c=>c.start+'-'+c.end;
+const key=c=>c.start+'-'+c.end+(c.pieces?'+':'');
 function ranges(c){
  const map=maps.get(c);
  return draftProject?.skipPauses && !draftOpening(c) && map?.key===key(c)?map.keep:null;
@@ -70,7 +70,7 @@ function prepare(){
    if(project!==draftProject||!project.skipPauses||draftSubmitting)return;
    if(ranges(clip)||draftOpening(clip)||clip.previewAvailable===false)continue;
    const stamp=key(clip);
-   const {keep}=await api('/api/projects/preview-ranges',{id:project.id,clipId:clip.id,start:clip.start,end:clip.end});
+   const {keep}=await api('/api/projects/preview-ranges',{id:project.id,clipId:clip.id,start:clip.start,end:clip.end,pieces:!!clip.pieces});
    if(key(clip)===stamp)maps.set(clip,{key:stamp,keep});
   }
   if(project===draftProject)window.trackStudio?.refresh();
@@ -82,7 +82,7 @@ function schedule(){
  if(draftProject?.skipPauses)timer=setTimeout(prepare,450);
 }
 get('skip5').onchange=()=>{
- stop();draftVideo.pause();draftEnd=null;draftRemaining=[];
+ stop();draftVideo.pause();resetDraftRange();
  draftProject.skipPauses=get('skip5').checked;
  queueEditorSave();schedule();window.trackStudio?.refresh();
 };

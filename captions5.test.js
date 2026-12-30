@@ -65,7 +65,7 @@ test('editor enquadra 1:1, abre pelo texto e volta edições pelo desfazer únic
     window:{trackStudio:{close(){closed=true;}}},draftProject:{clips:[clip]},draftIndex:0,
     draftCaptionPanel:{},draftCaptionBurn:{},draftSubmitting:false,draftEnd:null,
     draftVideo:{pause(){paused=true;}},draftMediaBounds:()=>clip,draftTime:()=>12,
-    previewCues:[],seekDraftTime(){},queueEditorSave(group){store.commit('Legenda',{group});},refreshDraftCaptions(){},
+    previewCues:[],seekDraftTime(){},resetDraftRange(){},queueEditorSave(group){store.commit('Legenda',{group});},refreshDraftCaptions(){},
     ResizeObserver:class{observe(){}},Option:class{},performance};
   require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'captions5.js'),'utf8'),ctx);
   ctx.window.captionStudio.refresh();

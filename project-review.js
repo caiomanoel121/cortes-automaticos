@@ -5,32 +5,45 @@ let draftProject;
 let draftIndex = 0;
 let draftSubmitting = false;
 let draftEnd = null;
-let draftRemaining = [];
-const originalHookBounds = new WeakMap();
+let draftPiece = null;
 
-function draftOpening(clip) {
-  const hook = clip.teaser;
-  const original = originalHookBounds.get(clip);
-  if (clip.manualBounds || clip.faceTrack || !hook ||
-      (original && (clip.start !== original.start || clip.end !== original.end))) return null;
-  return clip.start < hook.start && hook.start < hook.end && hook.end < clip.end ? hook : null;
-}
+const draftOpening = clip => cortesTime.openingRanges(clip) ? clip.teaser : null;
+const draftKept = clip => window.studio5?.ranges(clip) ?? null;
+const draftPieces = clip => cortesTime.played(clip,draftKept(clip));
+// Duração final, já com trechos, pausas e velocidade.
+const draftLength = clip => cortesTime.duration(clip,draftKept(clip))/(clip.effects?.speed || 1);
 
-function startDraftPlayback(clip) {
-  const pauses=window.studio5?.ranges(clip);
-  if(pauses?.length){
-    const mapped=pauses.map(r=>({start:clip.start+r.start,end:clip.start+r.end}));
-    draftRemaining=mapped.slice(1);
-    playDraftRange(mapped[0]);return;
-  }
-  const hook = draftOpening(clip);
-  draftRemaining = hook ? [{start:clip.start,end:hook.start},{start:hook.end,end:clip.end}] : [];
-  playDraftRange(hook || clip);
-}
+function resetDraftRange() { draftEnd = null; draftPiece = null; }
 
-function playDraftRange(range) {
+function startDraftPlayback(clip) { playDraftPiece(clip,0); }
+
+function playDraftPiece(clip,index,time) {
+  const range = draftPieces(clip)[index];
+  if (!range) return;
+  draftPiece = index;
   draftEnd = range.end;
-  seekDraftTime(range.start,true);
+  seekDraftTime(time ?? range.start,true);
+}
+
+// Posição no vídeo final, antes da velocidade. Um trecho repetido tem mais de uma.
+function draftOutput(clip = draftProject?.clips[draftIndex],time = draftTime()) {
+  if (!clip) return 0;
+  const range = draftEnd !== null && draftPiece !== null ? draftPieces(clip)[draftPiece] : null;
+  if (range && time >= range.start-.05 && time <= range.end+.05) return range.outputStart+Math.max(0,Math.min(range.end,time)-range.start);
+  const kept = draftKept(clip), found = cortesTime.toOutput(clip,time,kept)[0];
+  if (found !== undefined) return found;
+  if (time >= clip.end) return cortesTime.duration(clip,kept);
+  return cortesTime.locate(clip,time,kept).range?.outputStart ?? 0;
+}
+
+function seekDraftOutput(output) {
+  const clip = draftProject?.clips[draftIndex];
+  if (!clip) return;
+  const list = draftPieces(clip);
+  let index = list.findIndex(r => output < r.outputStart+r.end-r.start-1e-6);
+  if (index < 0) index = list.length-1;
+  const range = list[index];
+  playDraftPiece(clip,index,Math.min(range.end,range.start+Math.max(0,output-range.outputStart)));
 }
 let draftMediaStart = 0;
 let draftFrame = null;
@@ -59,9 +72,15 @@ function draftMediaBounds(clip = draftProject?.clips[draftIndex]) {
 function draftTime() { return draftMediaStart + draftVideo.currentTime; }
 
 function seekDraftTime(time,playingRange = false) {
-  if (!playingRange && draftRemaining.length) {
-    draftRemaining = [];
-    if (draftEnd !== null) draftEnd = draftProject.clips[draftIndex].end;
+  if (!playingRange && draftPiece !== null) {
+    resetDraftRange();
+    const clip = draftProject.clips[draftIndex];
+    if (!draftVideo.paused && draftPreviewMode.value === 'clip') {
+      const found = cortesTime.locate(clip,time,draftKept(clip));
+      draftPiece = found.index;
+      draftEnd = found.range.end;
+      time = found.time;
+    }
   }
   if (!draftVideo.readyState) return;
   const {start,end} = draftMediaBounds();
@@ -207,8 +226,7 @@ async function refreshStoredProjects(page = storedProjectsPage) {
           }
           if (closed) {
             draftProject = null;
-            draftEnd = null;
-            draftRemaining = [];
+            resetDraftRange();
             previewCues = [];
             draftVideo.pause();
             window.trackStudio?.release();
@@ -275,9 +293,6 @@ function showDraftReview(project) {
   draftProject = project;
   cortesStore.open(project);
   syncHistory();
-  for (const clip of project.clips) {
-    if (clip.teaser && !originalHookBounds.has(clip)) originalHookBounds.set(clip,{start:clip.start,end:clip.end});
-  }
   window.pilotUI?.review(project);
   draftWhisperX.checked = Boolean(project.whisperX);
   draftWhisperX.disabled = !project.whisperAlignment;
@@ -423,7 +438,7 @@ function drawAssembly(){
   if(line.hidden)return;
   const buttons=clips.map((clip,i)=>{
     const button=document.createElement('button');
-    const duration=(clip.end-clip.start)/(clip.effects?.speed||1);
+    const duration=draftLength(clip);
     button.type='button';
     button.style.flexGrow=String(duration);
     button.setAttribute('aria-pressed',String(i===draftIndex));
@@ -523,8 +538,7 @@ function renderDraftCuts() {
 
 function loadDraftClip() {
   const clip = draftProject.clips[draftIndex];
-  draftEnd = null;
-  draftRemaining = [];
+  resetDraftRange();
   draftVideo.pause();
   $('#draft-preview-title').textContent = clip.title || 'Corte ' + (draftIndex+1);
   const rename = $('#quick-clip-name');
@@ -572,7 +586,7 @@ function loadDraftClip() {
 
 function draftCardDetail(clip) {
   const format = window.cortesComposition.clipFormat(clip,draftProject.horizontal);
-  return formatBound((clip.end-clip.start)/(clip.effects?.speed || 1)) + ' · ' + (clip.square?'1:1':format === 'horizontal' ? '16:9' : '9:16');
+  return formatBound(draftLength(clip)) + ' · ' + (clip.square?'1:1':format === 'horizontal' ? '16:9' : '9:16');
 }
 
 let displayedOpening;
@@ -594,7 +608,7 @@ function updateDraftOpening(clip) {
 function renderDraftDuration(clip) {
   syncTrim(clip);
   updateDraftOpening(clip);
-  const duration = formatBound((clip.end-clip.start)/(clip.effects?.speed || 1));
+  const duration = formatBound(draftLength(clip));
   $('#draft-duration').textContent = 'Duração do corte · ' + duration;
   const time = $('#draft-cuts [data-clip-time="' + draftIndex + '"]');
   if (time) time.textContent = draftCardDetail(clip);
@@ -649,8 +663,7 @@ function readDraftBounds(exact) {
   Object.assign(clip,{start,end},changed ? {manualBounds:true} : {});
   if (changed) {
     draftVideo.pause();
-    draftEnd = null;
-    draftRemaining = [];
+    resetDraftRange();
     renderDraftDuration(clip);
     drawAssembly();
     window.trackStudio?.refresh();
@@ -693,10 +706,7 @@ function updateDraftCaptionPreview() {
   const clip = draftProject?.clips[draftIndex];
   if (clip && displayedOpening !== draftOpening(clip)) {
     updateDraftOpening(clip);
-    if (!displayedOpening && draftRemaining.length && !window.studio5?.ranges(clip)) {
-      draftRemaining = [];
-      draftEnd = clip.end;
-    }
+    if (draftPiece !== null) resetDraftRange();
   }
   const active = previewCues.filter(cue => cue.start <= at && at < cue.end)
     .map(cue => ({...cue,text:clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original}))
@@ -759,7 +769,7 @@ async function refreshDraftCaptions() {
       seek.textContent = formatBound(cue.start-clip.start);
       seek.title = 'Ouvir esta frase';
       seek.onclick = () => {
-        draftRemaining = [];
+        resetDraftRange();
         draftEnd = cue.end;
         seekDraftTime(cue.start);
         updateDraftCaptionPreview();
@@ -947,8 +957,7 @@ for (const field of ['start','end']) {
   slider.oninput = () => {
     input.value = slider.value;
     draftVideo.pause();
-    draftEnd = null;
-    draftRemaining = [];
+    resetDraftRange();
     seekDraftTime(Number(slider.value));
   };
   slider.onchange = () => { if (readDraftBounds()) refreshDraftSpeech(); };
@@ -976,8 +985,7 @@ $('#draft-play').onclick = () => {
   if (!whole && !readDraftBounds()) return;
   const clip = draftProject.clips[draftIndex];
   if (whole) {
-    draftEnd = null;
-    draftRemaining = [];
+    resetDraftRange();
     seekDraftTime(draftMediaStart);
   } else startDraftPlayback(clip);
   scheduleDraftFrame();
@@ -986,14 +994,19 @@ $('#draft-play').onclick = () => {
 function pauseDraftAtEnd() {
   if (draftVideo.paused || draftEnd === null || draftTime() < draftEnd) return;
   if (draftVideo.seeking) return;
-  if (draftRemaining.length) {
-    playDraftRange(draftRemaining.shift());
-    return;
+  if (draftPiece !== null) {
+    const clip = draftProject.clips[draftIndex], list = draftPieces(clip), next = list[draftPiece+1];
+    if (next && Math.abs(next.start-list[draftPiece].end) < .002) {
+      // Emenda sem corte: continua tocando, sem buscar de novo.
+      draftPiece++;
+      draftEnd = next.end;
+      return;
+    }
+    if (next) { playDraftPiece(clip,draftPiece+1); return; }
   }
   if(window.studio5?.advance())return;
   const end = draftEnd;
-  draftEnd = null;
-  draftRemaining = [];
+  resetDraftRange();
   draftVideo.pause();
   seekDraftTime(end);
 }
@@ -1013,19 +1026,21 @@ function scheduleDraftFrame() {
 function limitDraftToClip() {
   const clip = draftProject?.clips[draftIndex];
   if (!clip || draftPreviewMode.value !== 'clip' || draftEnd !== null) return;
-  if (!draftVideo.paused && (draftTime() <= clip.start+.05 || draftTime() >= clip.end-.025)) {
-    startDraftPlayback(clip);
+  const at = draftTime();
+  if (draftVideo.paused) {
+    if (at < clip.start || at >= clip.end-.025) seekDraftTime(clip.start);
     return;
   }
-  if (draftTime() < clip.start || draftTime() >= clip.end-0.025) seekDraftTime(clip.start);
-  if (!draftVideo.paused) draftEnd = clip.end;
+  if (at <= clip.start+.05 || at >= clip.end-.025) { startDraftPlayback(clip); return; }
+  const found = cortesTime.locate(clip,at,draftKept(clip));
+  if (found.time === at) { draftPiece = found.index; draftEnd = found.range.end; }
+  else playDraftPiece(clip,found.index);
 }
 
 draftPreviewMode.onchange = () => {
   const fullText = draftProject?.hasFullVideo === false ? 'Assistir trecho com contexto' : 'Assistir vídeo completo';
   $('#draft-play').textContent = draftPreviewMode.value === 'full' ? fullText : 'Assistir trecho';
-  draftEnd = null;
-  draftRemaining = [];
+  resetDraftRange();
   updateDraftOpening(draftProject.clips[draftIndex]);
   limitDraftToClip();
   scheduleDraftFrame();
@@ -1034,7 +1049,7 @@ draftPreviewMode.onchange = () => {
 };
 draftVideo.onloadedmetadata = () => {
   const clip = draftProject?.clips[draftIndex];
-  if (clip && draftRemaining.length === 2) seekDraftTime(clip.teaser.start,true);
+  if (clip && draftPiece !== null) playDraftPiece(clip,draftPiece);
   else if (clip && draftEnd === null) seekDraftTime(draftPreviewMode.value === 'clip' ? clip.start : draftMediaStart);
 };
 draftVideo.onplay = () => {

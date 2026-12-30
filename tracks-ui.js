@@ -5,7 +5,7 @@
   const stage = $('#clip-stage'), player = $('#clip-player');
   const clip = () => draftProject?.clips[draftIndex];
   const speed = c => c.effects?.speed || 1;
-  const length = c => (window.studio5?.ranges(c)?.reduce((sum,r)=>sum+r.end-r.start,0) ?? (c.end-c.start))/speed(c);
+  const length = draftLength;
   const clamp = (n,min,max) => Math.min(max, Math.max(min,n));
   const round = n => Math.round(n * 1000) / 1000;
   const pct = n => n * 100 + '%';
@@ -28,17 +28,7 @@
     }
     return {source, local:toOutput(source), offset, total};
   }
-  function toOutput(source) {
-    const c = clip(), hook = draftOpening(c);
-    const ranges=window.studio5?.ranges(c);
-    if(ranges)return ranges.reduce((sec,r)=>sec+clamp(source-r.start,0,r.end-r.start),0)/speed(c);
-    if (hook) {
-      const a = hook.start - c.start, b = hook.end - c.start;
-      if (source >= a && source < b) source -= a;
-      else if (source < a && source >= 0) source += b-a;
-    }
-    return source / speed(c);
-  }
+  const toOutput = source => draftOutput(clip(),clip().start+source)/speed(clip());
   function cursor(t, time = timing()) {
     return global ? time.offset + time.local : t?.linked ? time.source : time.local;
   }
