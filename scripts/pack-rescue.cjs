@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').toUpperCase();
 module.exports=async({appOutDir})=>{
  const folder=path.join(appOutDir,'resources');
+ require('./tools-manifest.cjs').writeManifest(folder);
  const current=path.join(folder,'app.asar'),old=path.join('build','rescue','previous.asar');
  if(hash(old)!=='097DC3CBDA8288FD062092849802446D5A45E31243865F77BF0E0B2FB1F0F288')throw Error('Base anterior inválida');
  fs.copyFileSync(old,path.join(folder,'previous.asar'));

@@ -76,13 +76,14 @@
       if (saving) return saving;
       if (!pending) return Promise.resolve();
       saving = (async () => {
-        while (pending) {
+        let refused = false;
+        while (pending && !refused) {
           const current = pending;
           pending = null;
           // No meio de um arraste, grava o que valia antes dele.
           let view = current;
           if (dragging && current === project) { view = structuredClone(current); apply(view,base); }
-          try { await save(payload(view),current); }
+          try { refused = await save(payload(view),current) === false; }
           catch (error) {
             // Um projeto que já foi fechado não volta para a fila do que está aberto.
             if (current === project && !pending) pending = current;
@@ -90,11 +91,13 @@
             emit('error',error);
             throw error;
           }
+          // A processing job blocks saving. The edit waits instead of counting as saved.
+          if (refused && current === project && !pending) pending = current;
         }
-        setSave('saved');
+        setSave(pending ? 'saving' : 'saved');
       })().finally(() => {
         saving = null;
-        if (saveState === 'error' && pending) schedule(retry);
+        if (pending) schedule(retry);
       });
       return saving;
     }

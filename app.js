@@ -350,6 +350,7 @@ function renderJob(job) {
       if (job.youtubeLoginRequired) {
         window.cortesLayout.showPage('create');
         window.cortesCreate.showError(job.message, 'youtube');
+        window.pilotUI?.notice(job.message);
       } else {
         errorBox.textContent = job.message;
         errorBox.classList.remove('hidden');

@@ -31,3 +31,5 @@ cookies*.txt
 /.ai/real-whisper*.json
 /.ai/*.pid
 /face-assets/
+
+baixador/

@@ -70,7 +70,13 @@ function validLimit(value) {
   return value === null || (Number.isInteger(value) && value >= 1 && value <= 10240);
 }
 
-const manifest = require('./tool-manifest');
+const {readFileSync} = require('node:fs');
+// The package lists its own tools. The fixed list only serves a run from the source folder.
+function readManifest(resources) {
+  try { return JSON.parse(readFileSync(path.join(resources,'tools-manifest.json'),'utf8')); }
+  catch { return require('./tool-manifest'); }
+}
+const manifest = readManifest(process.resourcesPath || '');
 const { createHash } = require('node:crypto');
 const { createReadStream } = require('node:fs');
 
@@ -194,5 +200,5 @@ function register({ ipcMain, app, mainWindow, toolsDirectory, paths, dataRoot, d
     return next;
   });
 }
-module.exports = { register, cacheUsage, resolveTools, installTools, auditTools };
+module.exports = { readManifest, register, cacheUsage, resolveTools, installTools, auditTools };
 

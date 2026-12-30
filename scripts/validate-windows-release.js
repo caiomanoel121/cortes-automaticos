@@ -28,6 +28,9 @@ for (const file of ['tools/clipsai_transcribe.py','cortes-engine.exe','tools/dee
   assert.ok(fs.existsSync(path.join(resources,file)),'Ausente no instalador: '+file);
 }
 
+assert.deepEqual(JSON.parse(fs.readFileSync(path.join(resources,'tools-manifest.json'),'utf8')),
+  require('./tools-manifest.cjs').toolsManifest(path.join(resources,'tools')),'A lista de componentes não corresponde ao pacote.');
+
 const hash = createHash('sha512');
 fs.createReadStream(setup).on('error',error => {throw error;})
   .on('data',buffer => hash.update(buffer))

@@ -450,6 +450,13 @@ function tool(name) {
   const local = path.join(TOOLS, name + ext);
   return fs.existsSync(local) ? local : name;
 }
+const ytdlp = require('./downloader-update').create({folder:path.join(DATA,'baixador'),bundled:() => tool('yt-dlp')});
+// Downloads get one more try with the current yt-dlp when a site stops accepting the old one.
+function runDownloader(exe,args,onLine,env,task,cwd) {
+  if (exe !== tool('yt-dlp')) return run(exe,args,onLine,env,task,cwd);
+  return ytdlp.attempt(program => run(program,args,onLine,env,task,cwd),{signal:task?.controller?.signal,
+    onUpdate:() => { if (task) task.message = 'O site mudou. Atualizando o baixador de vídeos…'; }});
+}
 function whisperPath() {
   const candidates = [
     path.join(TOOLS, 'whisper', 'whisper-cli.exe'),
@@ -1916,7 +1923,7 @@ async function executeJob(input, videoJob, youtubeSession) {
   const firefoxProfile = youtubeSession?.firefoxProfile;
   const kickSource = input.url?.startsWith(KICK_ORIGIN);
   const signal = videoJob.controller.signal;
-  const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,videoJob,cwd);
+  const runVideo = (exe,args,onLine,env,cwd) => runDownloader(exe,args,onLine,env,videoJob,cwd);
   // Each simultaneous child needs its own handle for cancellation.
   const runBatchVideo = async (exe,args,onLine,env,cwd) => {
     const task = {controller:videoJob.controller};
@@ -1999,7 +2006,8 @@ async function executeJob(input, videoJob, youtubeSession) {
         if (!downloadedAudio) throw new Error('O download do áudio terminou, mas não encontrei o arquivo.');
         const audioWav = path.join(originals, `${key}_audio.wav`);
         update('audio', 'Convertendo áudio para análise de picos…', 52);
-        await runVideo(tool('ffmpeg'), ['-y', '-i', downloadedAudio, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audioWav]);
+        await runVideo(tool('ffmpeg'), ['-y', '-i', downloadedAudio, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audioWav])
+          .catch(error => { throw checks.friendlyAudioError(error); });
         fs.rmSync(downloadedAudio, {force:true});
         record.meta = meta = {title, duration:meta.duration, heatmap:meta.heatmap};
         record.audioFile = audioWav;
@@ -2039,7 +2047,8 @@ async function executeJob(input, videoJob, youtubeSession) {
         : path.join(folder, 'audio.wav');
       if (!audioFirstMode || !fs.existsSync(audio)) {
         update('audio', 'Preparando áudio para transcrição…', 55);
-        await runVideo(tool('ffmpeg'), ['-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio]);
+        await runVideo(tool('ffmpeg'), ['-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio])
+          .catch(error => { throw checks.friendlyAudioError(error); });
       }
       const selectedModel = enhancements.transcriptionModel;
       const modelId = captionModels.has(selectedModel) ? selectedModel : 'large-v3';
@@ -2625,7 +2634,7 @@ async function prepareAdditionalMedia(project,clips) {
     signal.throwIfAborted();
     if (session?.cookies) cookieFile = path.join(temp,YOUTUBE_COOKIE_TEMP);
     const sourceOptions = downloadSourceOptions(record.input,session,cookieFile);
-    const runVideo = (exe,args,onLine) => run(exe,args,onLine,null,project);
+    const runVideo = (exe,args,onLine) => runDownloader(exe,args,onLine,null,project);
     await downloadSelectiveClipSections({
       proposals:missing,url:record.input.url,destDir:temp,key:record.id+'_'+path.basename(temp),sourceOptions,downloader:tool('yt-dlp'),
       downloadArgs:downloadOptions(processingPreferences().profile,record.input.downloadResolution),
@@ -4415,7 +4424,7 @@ async function generateProject(body,respond,item) {
     let modelPlan;
     if(diag&&settings.provider==='ollama'){
       try{modelPlan=await require('./model-engine.cjs').plan(body.quality?.mode,server)}
-      catch(error){return respond(400,{error:error.message})}
+      catch(error){return respond(400,{error:error.message,code:'ai'})}
       if(modelPlan.limited && !modelPlan.manual)return respond(409,{error:modelPlan.reason,code:'memory'});
     }
     const ollama = settings.provider === 'ollama' ? await getOllamaStatus(modelPlan?.model) : null;

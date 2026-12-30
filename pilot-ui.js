@@ -91,7 +91,9 @@ el('unclear050').onclick=()=>{items=before;before=null;save()};
 draw();
 const loaded=historyApi({}).then(data=>{items=data.items||[];draw()}).catch(()=>draw());
 let restricted=false;
-window.pilotUI={async pressure(low){
+window.pilotUI={async notice(text){
+ text=text.trim().slice(0,300);await loaded;add('error/'+text,text,true);save();
+},async pressure(low){
  if(low===restricted||typeof low!=='boolean')return;
  restricted=low;await loaded;
  add('memory-'+Date.now(),low?'Memória baixa. As próximas etapas usarão menos recursos.':'Memória recuperada. Perfil de processamento restaurado.',false);save();
@@ -105,8 +107,9 @@ window.pilotUI={async pressure(low){
  });
  save();
 }};
-for(const [error,label] of [[el('error'),el('error')],[el('create-error'),el('create-error').querySelector('span')]])new MutationObserver(async()=>{
- if(error.hidden||error.classList.contains('hidden')||!label.textContent.trim())return;
- const text=label.textContent.trim().slice(0,300);await loaded;add('error/'+text,text,true);save();
+const error=el('error');
+new MutationObserver(()=>{
+ if(error.hidden||error.classList.contains('hidden')||!error.textContent.trim())return;
+ window.pilotUI.notice(error.textContent);
 }).observe(error,{attributes:true,childList:true,subtree:true});
 })();

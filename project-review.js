@@ -347,9 +347,9 @@ function renderDraftComparison() {
 
 const cortesStore = window.cortesStore = window.cortesStoreFactory.createStore({
   async save(payload) {
-    if (jobPollActive) return;
+    if (jobPollActive) return false;
     await flushCaptionDrafts();
-    if (jobPollActive) return;
+    if (jobPollActive) return false;
     await api('/api/projects/save',{...payload,whisperX:draftWhisperX.checked});
   },
   structural:(action,fields) => api('/api/projects/'+action,{...window.cortesStoreFactory.payload(draftProject),

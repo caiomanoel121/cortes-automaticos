@@ -4,9 +4,9 @@ const {writeAtomicJson} = require('./project-store');
 
 // Com código, só a pessoa resolve (espaço, memória ou IA). Sem código, é só esperar a vez.
 function refusal(status,{error,code}) {
-  const pause = status === 409 && Boolean(code);
+  const pause = Boolean(code), wait = status === 409 || pause;
   const message = String(error || 'Falha ao iniciar.').slice(0,220);
-  return {state:status === 409 ? 'waiting' : 'error',error:status === 409 && !pause ? undefined : message,pause};
+  return {state:wait ? 'waiting' : 'error',error:wait && !pause ? undefined : message,pause};
 }
 
 function projectQueue(file,readProject) {

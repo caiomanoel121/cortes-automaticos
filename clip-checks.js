@@ -89,4 +89,8 @@ function modelSpaceError(freeBytes,bytes) {
   const gb=value=>(value/1e9).toFixed(1).replace('.',',')+' GB';
   return 'A IA deste modo ocupa '+gb(bytes)+' e só há '+gb(freeBytes)+' livres na pasta dos modelos.';
 }
-module.exports={spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
+// FFmpeg says this in English when the video has no sound to extract.
+function friendlyAudioError(error) {
+  return /does not contain any stream/i.test(error?.message) ? new Error('Este vídeo não tem som. O app precisa das falas para encontrar os cortes.',{cause:error}) : error;
+}
+module.exports={friendlyAudioError,spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
