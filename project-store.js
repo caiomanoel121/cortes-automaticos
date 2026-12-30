@@ -133,8 +133,8 @@ function splitSelection(clip,at,nextId,pieceId) {
     const name = String(clip.title || 'Corte').slice(0,78), bare = {...clip,tracks:undefined}, id = randomUUID();
     const {pieces} = Time.split(bare,pieceId,time,id), middle = pieces.findIndex(p => p.id === id);
     return [pieces.slice(0,middle),pieces.slice(middle)].map((list,i) => {
-      const part = {...bare,...Time.withPieces(bare,list),title:name+' · Parte '+(i+1),...(i ? {id:nextId} : {})};
-      if (list.length > 1) part.pieces = list; else delete part.pieces;
+      const {transition,...first} = list[0];
+      const part = {...Time.withPieces(bare,[first,...list.slice(1)]),title:name+' · Parte '+(i+1),...(i ? {id:nextId} : {})};
       if (i) delete part.transition;
       return {...part,tracks:clip.tracks,[i ? 'suggestedStart' : 'suggestedEnd']:i ? part.start : part.end};
     });

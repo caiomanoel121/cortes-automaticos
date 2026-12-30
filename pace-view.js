@@ -12,7 +12,7 @@
   const put = change => cortesScreen.run(ctx => {
     const piece = T.pieces(ctx.clip).find(p => p.id === target()?.id);
     if (!piece) return '';
-    A.apply(ctx.clip,T.setPace(ctx.clip,piece.id,{...T.pace(piece),...change}));
+    A.apply(ctx.clip,T.setPace(ctx.clip,piece.id,{...T.pace(piece),...change},ctx.media.end));
     return 'Ritmo do trecho';
   });
   function draw() {

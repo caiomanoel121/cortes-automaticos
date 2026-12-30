@@ -283,6 +283,7 @@
                 <button id="delete-cut" type="button">Apagar corte</button>
               </div>
               <section class="editor-monitor" aria-label="Prévia do corte">
+                <div id="voice-bar" class="voice-bar" hidden><strong id="voice-status" role="status"></strong><button id="voice-stop" type="button" class="primary">Parar e usar</button><button id="voice-cancel" type="button" class="secondary">Cancelar</button></div>
                 <header class="editor-panel-heading">
                   <label class="editor-name"><span class="editor-visually-hidden">Nome do corte</span><input id="clip-publish-title" maxlength="90" placeholder="Nome do corte"></label>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
@@ -419,7 +420,7 @@
                       <div class="editor-row"><button type="button" id="caption-place-reset">Voltar ao padrão</button><button type="button" id="caption-place-all">Usar em todos os cortes</button></div>
                       <small id="caption-place-status" role="status"></small></fieldset></div>
                     <div data-tool="caption-burn"><label class="editor-check"><input type="checkbox" id="draft-caption-burn"> Gravar legenda no MP4</label></div>
-                    <div data-tool="caption-look" id="captions5-look"></div>
+                    <div data-tool="caption-look"><div id="captions5-look"></div><div id="caption-templates"></div></div>
                     <div data-tool="caption-words"><details id="draft-caption-panel" class="review-subtitles">
                       <summary>Corrigir todas as palavras</summary>
                       <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
@@ -452,6 +453,7 @@
                     <fieldset data-tool="overlay-text" data-lock="fx"><label id="clip-overlay-text-row">Texto<input data-overlay="text" maxlength="120"></label>
                       <button id="clip-overlay-suggested-title" type="button" class="secondary" hidden>Usar o nome do corte</button></fieldset>
                     <fieldset data-tool="overlay-style" data-lock="fx"><label>Estilo<select data-overlay="style"><option value="plain">Texto simples</option><option value="hook">Gancho de abertura</option><option value="lower">Nome na tela</option><option value="card">Chamada em destaque</option><option value="context">Faixa de contexto</option></select></label></fieldset>
+                    <fieldset data-tool="overlay-templates" data-lock="fx"><div id="text-templates"></div></fieldset>
                     <fieldset data-tool="overlay-color" data-lock="fx"><label id="clip-overlay-color-row">Cor <input data-overlay="color" type="color"></label></fieldset>
                     <fieldset data-tool="overlay-size" data-lock="fx"><label>Tamanho (%)<input data-overlay="size" type="number" min="1" max="100" step=".5"></label></fieldset>
                     <fieldset data-tool="overlay-file" data-lock="fx"><label id="clip-overlay-file-row" class="editor-image-input">Trocar imagem<input type="file" id="clip-overlay-file" accept="image/*"></label></fieldset>
@@ -507,6 +509,8 @@
                 </div>
                 <div id="media-menu" class="editor-menu" popover>
                   <button id="add-track" type="button">Vídeo, música ou narração</button>
+                  <button id="record-voice" type="button" data-clip-only>Gravar narração</button>
+                  <button id="detach-audio" type="button" data-clip-only>Separar o som do vídeo</button>
                   <label class="editor-image-input" data-clip-only>Imagem<input type="file" id="clip-add-image" accept="image/*"></label>
                   <button id="clip-add-box" type="button" data-clip-only>Forma</button>
                 </div>
@@ -841,5 +845,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/duck.js"></script><script src="/caption-words.js"></script><script src="/tracks-ui.js"></script><script src="/voice-view.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/templates-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

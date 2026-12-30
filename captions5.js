@@ -25,10 +25,20 @@
       <label>Contorno<input type="range" min="0" max="6" data-key="outline"></label>
       <label>Posição vertical<input type="range" min="5" max="95" data-key="y"></label>
       <label class="editor-check"><input type="checkbox" data-key="background"> Fundo preto</label>
+      <div class="c5-row"><label class="editor-check"><input type="checkbox" data-spoken> Cor na palavra falada</label>
+      <label>Cor da palavra<input type="color" data-spoken-color></label></div>
+      <label>Entrada<select data-enter><option value="">Nenhuma</option><option value="fade">Aparecer</option><option value="pop">Crescer</option></select></label>
       <button type="button" class="secondary" data-all>Aplicar estilo a todas do corte</button>
     </div>
     <small>Tempos relativos ao corte. O SRT salva texto e tempos, sem estilo.</small>`;
   const find = selector => root.querySelector(selector) ?? look.querySelector(selector);
+  const spoken=find('[data-spoken]'), spokenColor=find('[data-spoken-color]'), enter=find('[data-enter]');
+  const looks=[...Object.keys(defaults),'highlight','effect'];
+  const withLook=(item,data)=>{
+    const next={...item};
+    for(const key of looks) if(data[key]===undefined) delete next[key]; else next[key]=data[key];
+    return next;
+  };
   const inputs = [...look.querySelectorAll('[data-key]')];
   const styleRow = document.querySelector('#caption-style-row');
   const list=find('[data-list]'), text=find('textarea'), info=find('[data-info]');
@@ -118,9 +128,14 @@
       inputs.forEach(input=>{
         input[input.type==='checkbox'?'checked':'value']=item[input.dataset.key];
       });
+      spoken.checked=Boolean(item.highlight);
+      spokenColor.value=item.highlight||'#ff559f';
+      spokenColor.disabled=!item.highlight;
+      enter.value=item.effect||'';
     }
     paint();
   }
+  const speedOf=c=>c.effects?.speed||1;
   function paint() {
     const c=current();
     if(c&&c===owner&&(bounds!==c.start+':'+c.end||(!c.customCaptions&&oldCues!==previewCues))){
@@ -138,7 +153,12 @@
     const active=[];
     if(items&&preview.checked){
       items.forEach((item,index)=>{
-        if(at>=item.start&&at<item.end&&item.text.trim())active.push({item,index});
+        if(at>=item.start&&at<item.end&&item.text.trim()){
+          // Palavra do momento e entrada fazem parte do desenho.
+          const word=item.highlight?window.cortesWords.timedWords(item,previewWords).findIndex(w=>at>=w.start&&at<w.end):-1;
+          const enter=item.effect?Math.min(1,(at-item.start)/speedOf(c)/(item.effect==='pop'?.14:.18)):1;
+          active.push({item,index,word,enter:Math.round(enter*20)/20});
+        }
       });
     }
     if(!active.length){
@@ -159,10 +179,21 @@
     overlay.replaceChildren();
     Object.assign(overlay.style,{width:w+'px',height:h+'px',left:left+'px',top:top+'px'});
     const unit=Math.min(w,h)/100;
-    active.forEach(({item,index})=>{
+    active.forEach(({item,index,word,enter})=>{
 
       const span=document.createElement('span');
-      span.textContent=item.text;
+      if(word<0) span.textContent=item.text;
+      else {
+        let order=0;
+        for(const part of item.text.split(/(\s+)/)) {
+          if(!part.trim()||order++!==word) { span.append(part); continue; }
+          const lit=document.createElement('b');
+          lit.textContent=part;
+          lit.style.color=item.highlight;
+          span.append(lit);
+        }
+      }
+      if(enter<1) Object.assign(span.style,item.effect==='pop'?{transform:'translate(-50%,-50%) scale('+(.7+.3*enter)+')'}:{opacity:enter});
       span.dataset.index=index;
       const at=window.cortesComposition.captionPlace({x:(item.x??50)/100,y:item.y/100}), room=w*at.width;
       const size=Math.min(item.size*unit,Math.sqrt(.65*room*h/Array.from(item.text).length));
@@ -209,8 +240,12 @@
   };
   find('[data-all]').onclick=()=>{
     const items=rows(current());
-    const style=Object.fromEntries(Object.keys(defaults).map(k=>[k,items[selected][k]]));
-    save(items.map(item=>({...item,...style})));
+    save(items.map(item=>withLook(item,items[selected])));
+  };
+  spoken.onchange=spokenColor.onchange=enter.onchange=()=>{
+    const items=rows(current()),item=items[selected];
+    items[selected]=withLook(item,{...item,highlight:spoken.checked?spokenColor.value:undefined,effect:enter.value||undefined});
+    save(items);
   };
   from.onchange=to.onchange=()=>{
     const c=current(), items=rows(c);
@@ -237,7 +272,15 @@
   const observer=new ResizeObserver(paint);
   [canvas,player,native].forEach(node=>observer.observe(node));
   document.querySelector('#square5')?.addEventListener('change',()=>requestAnimationFrame(paint));
-  window.captionStudio={refresh,paint,add,pick(index){if(index!==selected){selected=index;refresh();}}};
+  function useLook(data) {
+    const items=rows(current());
+    if(items.length&&!current().exported) save(items.map(item=>withLook(item,data)));
+  }
+  const currentLook=()=>{
+    const item=rows(current())[selected];
+    return item&&Object.fromEntries([...looks,'x'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
+  };
+  window.captionStudio={look:currentLook,useLook,refresh,paint,add,pick(index){if(index!==selected){selected=index;refresh();}}};
 })();
 
 

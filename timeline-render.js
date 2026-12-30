@@ -71,8 +71,10 @@ async function assemble({clips,output,downloadStage,runVideo,tool,signal,record}
   if(!(Number(info.format.duration)>0) || !['video','audio'].every(k=>info.streams.some(s=>s.codec_type===k)))throw Error('Montagem incompleta');
   signal.throwIfAborted();
   if(record?.globalTracks?.length){
-    const duration=Number(info.format.duration);
-    await require('./tracks5').render({file:target,tracks:record.globalTracks,duration,speed:1,keep:[{start:0,end:duration,outputStart:0}],horizontal:clips[0].format==='horizontal',square:!!clips[0].square,signal,tool,runVideo,resolve:a=>require('./studio-model').resolve(record,a)});
+    const duration=Number(info.format.duration),speech=[];
+    if(record.globalTracks.some(t=>t.duck))for(let i=0,at=0;i<list.length;at+=await length(list[i++]))
+      speech.push(...require('./studio-model').speechOf(list[i].replace(/\.mp4$/i,'.srt')).map(([a,b])=>[at+a,at+b]));
+    await require('./tracks5').render({file:target,tracks:record.globalTracks,duration,speed:1,keep:[{start:0,end:duration,outputStart:0}],horizontal:clips[0].format==='horizontal',square:!!clips[0].square,signal,tool,runVideo,speech,resolve:a=>require('./studio-model').resolve(record,a)});
     signal.throwIfAborted();
   }
   fs.renameSync(target,path.join(output,name));

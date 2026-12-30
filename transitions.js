@@ -13,11 +13,14 @@
   // A exportação já tem as partes, sem o nome do trecho: ele sai da ordem.
   function fromKeep(clip,keep) {
     const all = time.pieces(clip);
-    let index = 0, last = null;
+    let index = 0, last = null, before = null;
     return fromSpans(clip,keep.map(range => {
       const start = clip.start+range.start, end = clip.start+range.end;
       const fits = p => start >= p.start-.002 && end <= p.end+.002;
-      if (last !== null && start < last-.002) index++;
+      // Passos de uma curva ao contrário andam para trás dentro do mesmo trecho.
+      const step = range.reverse && before !== null && Math.abs(end-before) < .002;
+      if (last !== null && start < last-.002 && !step && index < all.length-1) index++;
+      before = range.reverse ? start : null;
       while (index < all.length-1 && !fits(all[index])) index++;
       last = end;
       return {pieceId:all[index].id,start,end,outputStart:range.outputStart,...(range.length === undefined ? {} : {length:range.length,reverse:range.reverse,freeze:range.freeze})};

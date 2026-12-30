@@ -30,6 +30,20 @@
     return {source, local:toOutput(source), offset, total};
   }
   const toOutput = source => draftOutput(clip(),clip().start+source)/speed(clip());
+  // Trechos com fala no tempo do corte pronto: frases do vídeo e narrações da mesma lista.
+  let talkKey, talk = [];
+  function talking(scope,time) {
+    const c = clip(), items = scope ? draftProject.globalTracks || [] : c.tracks || [], kept = draftKept(c);
+    const key = JSON.stringify([scope,c.id,c.start,time.offset,speed(c),kept,c.pieces,previewCues.length,previewCues[0]?.start,items.filter(t => t.voice)]);
+    if (key !== talkKey) {
+      talkKey = key;
+      const shift = scope ? time.offset : 0;
+      talk = window.cortesDuck.merge([
+        ...window.cortesDuck.speech(previewCues,window.cortesTime.spans(c,kept),c.start,speed(c)).map(([a,b]) => [a+shift,b+shift]),
+        ...items.filter(t => t.voice && !t.muted).map(t => t.linked ? [toOutput(t.start),toOutput(t.end)] : [t.start,t.end])]);
+    }
+    return talk;
+  }
   function cursor(t, time = timing()) {
     return global ? time.offset + time.local : t?.linked ? time.source : time.local;
   }
@@ -129,6 +143,12 @@
     field(times,'Fim (s)','end',t.start+.01,864000);
     field(times,'Pular (s)','offset',0,864000);
     if (t.hasAudio !== false) field(mix,'Volume (%)','volume',0,200,100);
+    if (t.hasAudio !== false) {
+      const speech = row();
+      if (!t.voice) button(speech,'Abaixar na fala',() => edit(() => { if (t.duck) delete t.duck; else t.duck = .75; }),locked,Boolean(t.duck));
+      button(speech,'É uma voz',() => edit(() => { if (t.voice) delete t.voice; else { t.voice = true; delete t.duck; } }),locked,Boolean(t.voice));
+      if (t.duck) field(speech,'Abaixar (%)','duck',5,100,100);
+    }
     if (video) field(row(),'Opacidade (%)','opacity',0,100,100);
     if (!global) {
       button(more,t.linked ? 'Soltar da fala' : 'Prender à fala e à velocidade',() => edit(() => {
@@ -293,7 +313,9 @@
       }
       if (!live || draftVideo.paused || draftVideo.seeking || draftVideo.readyState < 3) media.pause();
       if (!live || !media.readyState) continue;
-      mix(entry,t,motion.valueAt(t,'volume',pos));
+      // Presa à fala, fica muda no quadro parado e ao contrário, como no arquivo final.
+      const still = !scope && t.linked && c.pieces && ['freeze','reverse'].some(key => window.cortesTime.locate(c,draftTime(),draftKept(c)).range?.[key]);
+      mix(entry,t,still ? 0 : motion.valueAt(t,'volume',pos)*(t.duck && !t.voice ? window.cortesDuck.level(talking(scope,time),t.duck,scope ? time.offset+time.local : time.local) : 1));
       media.playbackRate = t.linked ? draftVideo.playbackRate || speed(c) : 1;
       media.retrySeek = media.seeking;
       if (Math.abs(media.currentTime-pos) > (draftVideo.paused ? .012 : .065) && !media.seeking)
@@ -365,7 +387,26 @@
   }
   for (const event of ['play','pause','seeking','seeked','timeupdate','volumechange','ratechange','waiting'])
     draftVideo.addEventListener(event,sync);
-  window.trackStudio = {refresh,close,release,wave:waveform,
+  function put(track,start,duration) {
+    global = false;
+    edit(() => {
+      selected = crypto.randomUUID();
+      list().push({x:0,y:0,w:1,h:1,opacity:1,volume:1,offset:0,hidden:false,locked:false,muted:false,...track,id:selected,start:round(start),end:round(start+duration)});
+    });
+    show(false,selected);
+  }
+  // O som do vídeo vira uma faixa presa à fala; o vídeo fica mudo.
+  function detach({asset,offset}) {
+    const c = clip(), fx = c.effects, loud = (fx?.volume ?? 100)/100;
+    global = false;
+    edit(() => {
+      c.effects = window.cortesEffects.normalize({...fx,volume:0},c);
+      if (c.effects.keys?.volume) delete c.effects.keys.volume;
+    });
+    put({asset,offset:round(offset),name:'Som do vídeo',kind:'audio',hasAudio:true,linked:true,volume:Math.min(2,loud || 1)},0,c.end-c.start);
+    window.cortesEditor?.reloadFields();
+  }
+  window.trackStudio = {put,detach,outputTime:() => timing().local,refresh,close,release,wave:waveform,
     add:scope => choose(undefined,scope),
     pick(scope,id) { global = scope; selected = id; active = true; refresh(); }};
 })();

@@ -959,7 +959,24 @@
 
   new ResizeObserver(draw).observe(stage);
 
-  window.cortesEditor = {load,updateMode,updateTimeline,thumbnail,repaint:draw,reloadFields() { if (clip) { previewAudioKey = null; loadEffectFields(); draw(); } },updateBoxes,
+  // Só o visual do texto escolhido, para os modelos.
+  const lookKeys = ['style','color','size','x','y','opacity','rotate','anim'];
+  function useTextLook(data) {
+    const layer = clip?.effects?.overlays?.[selectedOverlay];
+    if (!canEditEffects() || layer?.kind !== 'text') return;
+    window.cortesStore.edit('Modelo',() => {
+      const next = {...layer};
+      delete next.keys;
+      for (const key of lookKeys) if (data[key] === undefined) delete next[key]; else next[key] = data[key];
+      clip.effects.overlays[selectedOverlay] = next;
+    });
+    editedEffects(true);
+    window.cortesScreen?.refresh();
+  }
+  window.cortesEditor = {textLook() {
+      const layer = clip?.effects?.overlays?.[selectedOverlay];
+      return layer && Object.fromEntries(lookKeys.filter(key => layer[key] !== undefined).map(key => [key,layer[key]]));
+    },useTextLook,load,updateMode,updateTimeline,thumbnail,repaint:draw,reloadFields() { if (clip) { previewAudioKey = null; loadEffectFields(); draw(); } },updateBoxes,
     pickOverlay(index) { if (clip) { selectedOverlay = index; loadOverlayFields(); draw(); } },
     resetGallery:() => thumbnailObserver.disconnect(),
     updateCount(current) {

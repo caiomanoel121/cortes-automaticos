@@ -74,7 +74,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','duck.js','caption-words.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -1472,12 +1472,9 @@ function learnDraftCaptions(record,clip,edits,keep) {
 
 function exportDraftCaptions(record,clip,keep) {
   const cues = draftCaptionCues(record,clip);
-  const output = keep.flatMap(range => cues.flatMap(cue => {
-    const start = Math.max(cue.start-clip.start,range.start);
-    const end = Math.min(cue.end-clip.start,range.end);
-    const fragment = (start > cue.start-clip.start || end < cue.end-clip.start) && end-start < .2;
-    return end > start && !(record.captionTiming === 2 && fragment)
-      ? [{...clipTime.across(range,start,end),text:cue.text}] : [];
+  const output = cues.flatMap(cue => clipTime.appear(keep,cue.start-clip.start,cue.end-clip.start).flatMap(part => {
+    const fragment = (part.from > cue.start-clip.start || part.to < cue.end-clip.start) && part.to-part.from < .2;
+    return record.captionTiming === 2 && fragment ? [] : [{start:part.start,end:part.end,text:cue.text}];
   }));
   return formatSrt(output.sort((a,b) => a.start-b.start));
 }
@@ -3512,6 +3509,12 @@ async function handleProjects(req,res,action,params) {
     }
     if (previous?.phase !== 'review' || previous.record.id !== body.id) return json(res,409,{error:'Abra a revisão deste projeto.'});
     const record = previous.record;
+    if(action==='clip-audio'){
+      const clip=record.proposals?.find(c=>c.id===body.clipId),media=clip&&(fullVideo(record)||segmentVideo(record,clip));
+      if(!media)throw Error('O vídeo original deste corte não está disponível.');
+      const sound=await studio5.register(previous,record.id,media.file,run,tool,()=>job,next=>projects.save(next),'audio');
+      return json(res,200,{...sound,offset:Math.max(0,clip.start-(media.start||0))});
+    }
     if(action==='track-peaks'){
       const file=studio5.resolve(record,body.asset);
       const {from,duration}=body;
@@ -3604,7 +3607,7 @@ async function handleProjects(req,res,action,params) {
       }
       if (!teachesCaptions) {
         // Palavras com tempo, quando a transcrição tem: do alinhamento do corte ou da própria legenda.
-        const spoken = clip.captionAlternative?.words || (record.captionSegments || []).filter(w => !/\s/.test(w.text?.trim() || ' '));
+        const spoken = studio5.spoken(record,clip);
         return json(res,200,{cues:draftCaptionCues(record,bounds),words:spoken.filter(w => w.end > bounds.start && w.start < bounds.end).map(({start,end,text}) => ({start,end,text}))});
       }
       const edits = prepareDraftCaptionEdits(record,body.captionEdits,clip);
@@ -4724,6 +4727,14 @@ const server = http.createServer(async (req,res) => {
     catch { return json(res,500,{error:'Não foi possível ler o histórico de desempenho.'}); }
   }
   if (url.pathname === '/api/queue') return handleQueue(req,res);
+  if (url.pathname === '/api/editor/templates') {
+    const templates = require('./templates'), file = path.join(DATA,'modelos-editor.json');
+    if (req.method === 'GET') return json(res,200,{items:templates.list(file)});
+    try {
+      const body = await parseBody(req);
+      return json(res,200,{items:body.remove ? templates.remove(file,body.remove) : templates.save(file,body)});
+    } catch (error) { return json(res,400,{error:error.message}); }
+  }
   if (url.pathname.startsWith('/api/projects/')) return handleProjects(req,res,url.pathname.slice('/api/projects/'.length),url.searchParams);
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const available = ['yt-dlp','ffmpeg'].map(n => ({ name:n, ok: fs.existsSync(path.join(TOOLS, n + '.exe')) })).every(x => x.ok)
@@ -4948,6 +4959,7 @@ server.forgetYoutubeSession = () => {
 };
 server.probeWhisperVulkan = probeWhisperVulkan;
 server.localVideoExtensions = LOCAL_VIDEO_EXTENSIONS;
+server.saveNarration=(id,bytes)=>studio5.narrate(job,id,bytes,path.join(EDITOR_ASSETS,String(job?.record.id)),run,tool,()=>job,record=>projects.save(record));
 server.chooseTrack=(id,file)=>studio5.register(job,id,file,run,tool,()=>job,record=>projects.save(record));
 server.selectLocalVideo = file => {
   if (!path.isAbsolute(file) || !LOCAL_VIDEO_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase()) || !fs.lstatSync(file, {throwIfNoEntry:false})?.isFile()) {

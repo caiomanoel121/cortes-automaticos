@@ -4,19 +4,21 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const clipTime = require('./clip-time');
 const {captionPlace} = require('./editor-layout');
+const {timedWords} = require('./caption-words');
 
 function normalize(items) {
   if (items == null) return undefined;
   if (!Array.isArray(items) || items.length>10000) throw Error('Lista de legendas inválida.');
   return items.map((item,i)=>{
-    const {text,start,end,font='Arial',size=6,color='#ffffff',outline=2,background=false,x,y=80}=item||{};
+    const {text,start,end,font='Arial',size=6,color='#ffffff',outline=2,background=false,x,y=80,highlight,effect}=item||{};
     const between=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
     if (typeof text!=='string'||text.length>4096||text.includes('\0')||
         !Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||
         !['Arial','Verdana','Georgia','Impact'].includes(font)||!between(size,2,12)||
         typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)||!between(outline,0,6)||
-        typeof background!=='boolean'||!between(y,5,95)||(x!==undefined&&!between(x,20,80))) throw Error('Revise a legenda '+(i+1)+'.');
-    return {text,start,end,font,size,color,outline,background,...(x===undefined?{}:{x}),y};
+        typeof background!=='boolean'||!between(y,5,95)||(x!==undefined&&!between(x,20,80))||
+        (highlight!==undefined&&!/^#[0-9a-f]{6}$/i.test(highlight))||(effect!==undefined&&!['fade','pop'].includes(effect))) throw Error('Revise a legenda '+(i+1)+'.');
+    return {text,start,end,font,size,color,outline,background,...(x===undefined?{}:{x}),y,...(highlight===undefined?{}:{highlight}),...(effect===undefined?{}:{effect})};
   });
 }
 
@@ -30,40 +32,53 @@ function stamp(seconds,ass=false) {
     (ass?'.':',')+String(units%scale).padStart(ass?2:3,'0');
 }
 
+const assColor=hex=>'&H00'+hex.slice(5)+hex.slice(3,5)+hex.slice(1,3);
+// Entrada da frase e cor da palavra falada, em milissegundos desde o começo da frase.
+const enter={fade:'\\fad(180,0)',pop:'\\fscx70\\fscy70\\t(0,140,\\fscx100\\fscy100)'};
+function paintWord(word,cue,n) {
+  const time=cue.words?.[n];
+  if (!cue.highlight||!time) return word;
+  const at=Math.round(time.start*1000),off=Math.max(at+1,Math.round(time.end*1000)),plain=hex=>assColor(hex).replace('&H00','&H')+'&',base=plain(cue.color),lit=plain(cue.highlight);
+  return '{\\1c'+(at<=0?lit:base+'\\t('+at+','+(at+1)+',\\1c'+lit+')')+'\\t('+off+','+(off+1)+',\\1c'+base+')}'+word+'{\\1c'+base+'}';
+}
+
 function script(cues,w,h) {
   const styles=[],events=[];
   for (const [i,c] of cues.entries()) {
     const unit=Math.min(w,h)/100,at=captionPlace({x:(c.x??50)/100,y:c.y/100}),room=w*at.width;
     const size=Math.min(c.size*unit,Math.sqrt(.65*room*h/Array.from(c.text).length));
     const edge=c.outline*unit/10;
-    const color='&H00'+c.color.slice(5)+c.color.slice(3,5)+c.color.slice(1,3);
+    const color=assColor(c.color);
     styles.push(['Style: s'+i,c.font,size*1.12,color,color,'&H00000000','&H00000000',
       -1,0,0,0,100,100,0,0,c.background?3:1,c.background?Math.max(edge,size*.13):edge,
       0,5,Math.round((w-room*.9)/2),Math.round((w-room*.9)/2),0,1].join(','));
     const limit=Math.max(1,Math.floor(.89*room/size));
+    let order=0;
     const text=c.text.replace(/[{}\\]/g,ch=>({'{':'｛','}':'｝','\\':'＼'})[ch])
-      .replace(/\S+/gu,word=>Array.from(word).map((ch,n)=>n&&n%limit===0?'\\N'+ch:ch).join(''))
+      .replace(/\S+/gu,word=>Array.from(word).map((ch,n)=>n&&n%limit===0?'\\N'+ch:ch).join('')).replace(/\S+/gu,word=>paintWord(word,c,order++))
       .replace(/\n/g,'\\N');
     const lines=c.text.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length*size*.65/(room*.89))),0);
     const inset=Math.min(h/2,lines*size*.65);
     const top=Math.round(Math.max(inset,Math.min(h-inset,h*c.y/100)));
-    events.push('Dialogue: 0,'+stamp(c.start,true)+','+stamp(c.end,true)+',s'+i+',,0,0,0,,{\\pos('+Math.round(w*at.x)+','+top+')}'+text);
+    events.push('Dialogue: 0,'+stamp(c.start,true)+','+stamp(c.end,true)+',s'+i+',,0,0,0,,{\\pos('+Math.round(w*at.x)+','+top+')'+(enter[c.effect]||'')+'}'+text);
   }
   return ['[Script Info]','ScriptType: v4.00+','PlayResX: '+w,'PlayResY: '+h,'ScaledBorderAndShadow: yes',
     '[V4+ Styles]','Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
     ...styles,'[Events]','Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',...events,''].join('\n');
 }
 
-async function render({file,customCaptions,clip,keep,speed=1,tool,runVideo,burn,srt}) {
+async function render({file,customCaptions,clip,keep,speed=1,tool,runVideo,burn,srt,words=[]}) {
   const items=normalize(customCaptions);
   const cues=[];
-  for (const range of keep) {
-    for (const cue of items) {
-      const start=Math.max(range.start,cue.start-clip.start);
-      const end=Math.min(range.end,cue.end-clip.start);
+  for (const cue of items) {
+    for (const part of clipTime.appear(keep,cue.start-clip.start,cue.end-clip.start)) {
       const text=cue.text.trim().replace(/\r\n?/g,'\n').replace(/\n\s*\n/g,'\n');
-      if(end>start&&text) cues.push({...cue,text,start:clipTime.across(range,start,end).start/speed,
-        end:clipTime.across(range,start,end).end/speed});
+      if(!text) continue;
+      const from=part.start/speed;
+      cues.push({...cue,text,start:from,end:part.end/speed,...(cue.highlight?{words:timedWords({...cue,text},words).map(word=>{
+        const at=clipTime.appear(keep,word.start-clip.start,word.end-clip.start).find(w=>w.start>=part.start-.002&&w.end<=part.end+.002);
+        return at&&{start:at.start/speed-from,end:at.end/speed-from};
+      })}:{})});
     }
   }
   cues.sort((a,b)=>a.start-b.start);

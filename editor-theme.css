@@ -169,6 +169,8 @@
 .tr-warning { color:var(--ui-action); }
 /* Sem camada própria, para a mistura alcançar o vídeo de baixo. */
 #clip-player { isolation:isolate; }
+.voice-bar { position:absolute; z-index:30; top:72px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; padding:10px 14px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-panel); font-size:14px; }
+.voice-bar[hidden] { display:none; }
 .tr-layer { position:absolute; overflow:hidden; pointer-events:none; }
 .tr-box { position:absolute; touch-action:none; }
 #app-shell .tr-box video { display:block; width:100%; height:100%; border-radius:0; background:transparent; object-fit:contain; pointer-events:none; }

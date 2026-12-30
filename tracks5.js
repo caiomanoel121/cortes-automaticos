@@ -7,6 +7,7 @@ const look = require('./look');
 const clipTime = require('./clip-time');
 const clipSource = require('./clip-source');
 const {moveFilters} = require('./clip-render-effects');
+const duck = require('./duck');
 
 function normalize(tracks = []) {
   if (!Array.isArray(tracks)) throw new Error('Lista de faixas inválida.');
@@ -25,7 +26,7 @@ function normalize(tracks = []) {
       ...(typeof t.hasAudio==='boolean'?{hasAudio:t.hasAudio}:{}),offset:number('offset',0),x:number('x',0,0,1),y:number('y',0,0,1),
       w:number('w',1,.0001,1),h:number('h',1,.0001,1),
       volume:number('volume',1,0,2),opacity:number('opacity',1,0,1),
-      muted:!!t.muted,hidden:!!t.hidden,locked:!!t.locked,linked:!!t.linked,...motion.normalize(t,'track'),...(t.kind==='video' ? look.normalize(t) : {})};
+      muted:!!t.muted,hidden:!!t.hidden,locked:!!t.locked,linked:!!t.linked,...(t.voice===true?{voice:true}:{}),...(t.duck===undefined?{}:{duck:number('duck',0,0,1)}),...motion.normalize(t,'track'),...(t.kind==='video' ? look.normalize(t) : {})};
   });
 }
 
@@ -40,12 +41,12 @@ function segments(track,duration,keep,speed){
     const start = to>from && r.length!==undefined ? clipTime.across(r,from,to).start/rate : ((r.outputStart ?? cursor)+from-r.start)/rate;
     const length = Math.min((to-from)/rate/pace,duration-start);
     cursor += clipTime.lengthOf(r);
-    if(length>0) result.push({start,length,rate:rate*pace,offset:track.offset+from-track.start});
+    if(length>0) result.push({start,length,rate:rate*pace,offset:track.offset+from-track.start,...(r.freeze?{freeze:true}:r.reverse?{reverse:true}:{})});
   }
   return result;
 }
 
-async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,keep,speed=1,square,signal}){
+async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,keep,speed=1,square,signal,speech=[]}){
   signal?.throwIfAborted();
   const items = normalize(tracks);
   if (!items.length && !square) return;
@@ -62,6 +63,8 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
   const args = ['-nostdin','-v','error','-filter_complex_threads','2','-i',file];
   const graph = [], audio = ['[0:a]'], sources = new Map();
   let picture = '[0:v]', count = 0;
+  // Fala do vídeo e narrações: é quando as outras faixas abaixam.
+  const talking = duck.merge([...speech,...items.filter(t=>t.voice && !t.muted).flatMap(t=>segments(t,duration,keep,speed).map(p=>[p.start,p.start+p.length]))]);
   if (square){
     graph.push('[0:v]scale=1080:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad=1080:1080:(ow-iw)/2:(oh-ih)/2[base]');
     picture = '[base]';
@@ -86,17 +89,25 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
     }
     if (t.kind==='video' && !t.hidden && !measured) await measure();
     if (!source.streams.has(t.kind)) throw new Error('Mídia incompatível em '+t.name);
-    for (const {start,length,rate,offset} of segments(t,duration,keep,speed)){
+    const list = segments(t,duration,keep,speed), backward = list.reduce((sum,p)=>sum+(p.reverse ? p.length*p.rate : 0),0);
+    for (const {start,length,rate,offset,freeze,reverse} of list){
       const id = ++count;
       const trim = 'trim=start='+offset.toFixed(6)+':duration='+(length*rate).toFixed(6);
       // Relógio dos pontos: o tempo da própria mídia.
       const moving = motion.isMoving(t,'track'), nodes = moving && motion.nodes(t,'track',t.end-t.start,t.offset);
-      const media = offset.toFixed(6)+'+(t-'+start.toFixed(6)+')*'+rate;
+      const media = freeze ? offset.toFixed(6)+'+0*t' : reverse ? (offset+length*rate).toFixed(6)+'-(t-'+start.toFixed(6)+')*'+rate : offset.toFixed(6)+'+(t-'+start.toFixed(6)+')*'+rate;
+      // Ao contrário, o trecho todo fica na memória: um vídeo grande demais é reduzido antes.
+      const place = (w,h) => {
+        if (freeze) return `trim=start=${offset.toFixed(6)},trim=end_frame=1,setpts=0,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration=${length.toFixed(6)},setpts=PTS+${start.toFixed(6)}/TB,`;
+        if (!reverse) return `${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`;
+        const small = Math.min(1,Math.sqrt(5e8/(w*h*4*30*backward)));
+        return `${trim},setpts=PTS-STARTPTS,fps=30,scale=${Math.max(2,Math.floor(w*small/2)*2)}:${Math.max(2,Math.floor(h*small/2)*2)}:force_original_aspect_ratio=decrease:force_divisible_by=2,reverse,setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`;
+      };
       if (moving && t.kind==='video' && !t.hidden){
         const most = motion.peak(nodes.scale,t.offset,t.end-t.start);
         const w = Math.max(2,Math.round(width*t.w*most/2)*2), h = Math.max(2,Math.round(height*t.h*most/2)*2);
         const at = (node,size,own) => { const s = motion.bind(node,media), i = s.indexOf(';')+1; return s.slice(0,i)+size+'*'+s.slice(i)+'-'+own+'/2'; };
-        graph.push(`[${source.index}:v]${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`+
+        graph.push(`[${source.index}:v]`+place(w,h)+
           `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,format=rgba[s${id}]`);
         const shown = t.mask ? look.maskVideo(graph,`[s${id}]`,t.mask,id) : `[s${id}]`;
         graph.push(shown+(t.mask ? 'format=rgba,' : '')+moveFilters(nodes,media,most).join(',')+`[v${id}]`);
@@ -106,7 +117,7 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
       } else if (t.kind==='video' && !t.hidden && t.opacity){
         const w = Math.max(2,Math.round(width*t.w/2)*2), h = Math.max(2,Math.round(height*t.h/2)*2);
         const x = Math.round(width*t.x), y = Math.round(height*t.y);
-        graph.push(`[${source.index}:v]${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`+
+        graph.push(`[${source.index}:v]`+place(w,h)+
           `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,`+
           `format=yuva420p${t.mask ? `[s${id}]` : `,colorchannelmixer=aa=${t.opacity}[v${id}]`}`);
         if (t.mask) graph.push(look.maskVideo(graph,`[s${id}]`,t.mask,id)+`colorchannelmixer=aa=${t.opacity}[v${id}]`);
@@ -115,10 +126,10 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
         picture = '[out'+id+']';
       }
       const loud = nodes && nodes.volume, level = loud && loud.fixed ? loud.f() : t.volume;
-      if (!t.muted && (level || loud && !loud.fixed) && source.streams.has('audio')){
+      if (!t.muted && !freeze && !reverse && (level || loud && !loud.fixed) && source.streams.has('audio')){
         const tempo = rate===1 ? '' : clipSource.tempo(rate)+',';
         graph.push(`[${source.index}:a]a${trim},asetpts=PTS-STARTPTS,${tempo}atrim=duration=${length.toFixed(6)},`+
-          `volume=${loud && !loud.fixed ? "'"+motion.bind(loud,offset.toFixed(6)+'+t*'+rate)+"':eval=frame" : level},aresample=48000,adelay=${Math.round(start*48000)}S:all=1[a${id}]`);
+          `volume=${loud && !loud.fixed ? "'"+motion.bind(loud,offset.toFixed(6)+'+t*'+rate)+"':eval=frame" : level},aresample=48000,adelay=${Math.round(start*48000)}S:all=1${t.duck && !t.voice && talking.length ? ','+duck.filter(talking,t.duck) : ''}[a${id}]`);
         audio.push('[a'+id+']');
       }
     }

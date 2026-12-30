@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('cortesSecure', {
   maintenance:(action,options)=>ipcRenderer.invoke('app:maintenance',action,options),
   openClipUpload: (platform, projectId, name) => ipcRenderer.invoke('clips:open-upload', platform, projectId, name),
   sessionToken: () => ipcRenderer.invoke('app:session-token'),
+  saveNarration: (id,bytes) => ipcRenderer.invoke('studio:narration',id,bytes),
   chooseTrack: id => ipcRenderer.invoke('studio:track',id),
   chooseLocalVideo: () => ipcRenderer.invoke('video:choose-file'),
   chooseQueueVideos: () => ipcRenderer.invoke('video:choose-queue-files'),

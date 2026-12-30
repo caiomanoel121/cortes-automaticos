@@ -316,6 +316,10 @@ ipcMain.handle('video:choose-queue-files',async event => {
     properties:['openFile','multiSelections'],filters:[{name:'Vídeos',extensions:localServer.localVideoExtensions}]});
   return result.canceled ? [] : result.filePaths;
 });
+ipcMain.handle('studio:narration',(event,id,bytes)=>{
+  if(!localServer||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame||!(bytes instanceof Uint8Array))return null;
+  return localServer.saveNarration(id,bytes);
+});
 ipcMain.handle('studio:track',async(event,id)=>{
   if(!localServer||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame)return null;
   const choice=await dialog.showOpenDialog(mainWindow,{title:'Adicionar vídeo ou áudio',properties:['openFile'],filters:[{name:'Mídia',extensions:require('./studio-model').extensions}]});
@@ -517,6 +521,11 @@ function createWindow(port) {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+  // Só o microfone, e só para a tela do app: a câmera nunca é liberada.
+  mainWindow.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{
+    if(permission!=='media')return callback(true);
+    callback(contents===mainWindow?.webContents && details.isMainFrame && details.mediaTypes?.length===1 && details.mediaTypes[0]==='audio');
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);

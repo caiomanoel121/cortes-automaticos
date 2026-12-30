@@ -51,6 +51,7 @@ const draft={id:'previa',title:'Live de sábado',duration:600,horizontal:false,h
       effects:{overlays:[{kind:'text',text:'Olha isso',style:'hook',start:41,end:44,x:50,y:20,toX:50,toY:20,size:7,color:'#ffffff',opacity:100,animate:false}]},
       tracks:[track('t1','Música animada','audio',0,20,false)],markers:[{id:'m1',time:60,label:''}]}),
     cut(2,'A melhor jogada da noite',120,150,{format:'horizontal'}),cut(3,'Resposta para quem está começando',300,341,{exported:true})]};
+const saved=[];
 const cues=(from,to)=>Array.from({length:Math.floor((to-from)/3)},(_,i)=>({id:i,start:from+i*3,end:from+i*3+2.6,original:['Olha o que aconteceu aqui','eu não esperava por isso','e foi assim que terminou'][i%3]}));
 const body=req=>new Promise(done=>{let s='';req.on('data',c=>s+=c).on('end',()=>{try{done(JSON.parse(s))}catch{done({})}})});
 http.createServer(async(req,res)=>{
@@ -76,6 +77,8 @@ http.createServer(async(req,res)=>{
         reply={draft:{...draft,currentClipId:b.clipId}};
       }catch(error){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:error.message}));}
     }
+    if(url.pathname==='/api/editor/templates'){const b=req.method==='POST'?await body(req):{};if(b.remove)saved.splice(saved.findIndex(i=>i.id===b.remove),1);else if(b.name)saved.push({...b,id:'m'+Date.now()});reply={items:saved};}
+    if(url.pathname==='/api/projects/clip-audio')reply={asset:'11111111-1111-4111-8111-111111111111',offset:40};
     if(url.pathname==='/api/projects/captions'){const {from,to}=await body(req);const list=cues(from,to);reply={cues:list,words:list.flatMap(c=>c.original.split(' ').map((text,i,all)=>({text,start:c.start+i*2.6/all.length,end:c.start+(i+.8)*2.6/all.length})))};}
     if(/waveform$|track-peaks$/.test(url.pathname))reply={peaks:Array.from({length:200},(_,i)=>Math.abs(Math.sin(i/7))*.8+.1)};
     if(generate)reply={error:'Prévia da interface.',...(code?{code}:{})};

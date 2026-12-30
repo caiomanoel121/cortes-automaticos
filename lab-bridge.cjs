@@ -18,7 +18,7 @@ function installBridge() {
     'keyStatus','groqCaptionsKeyStatus','clipsAiTokenStatus','deepgramCaptionsKey'
   ]) api[method] = (...args) => window.labCall(method,args);
   for (const method of [
-    'maintenance','openClipUpload','openYoutubeInBrowser','importYoutubeSession',
+    'maintenance','saveNarration','openClipUpload','openYoutubeInBrowser','importYoutubeSession',
     'installUpdate','saveApiKey','clearApiKey','saveGroqCaptionsKey',
     'clearGroqCaptionsKey','saveClipsAiToken','clearClipsAiToken','choosePython','setupClipsAi'
   ]) api[method] = async () => { throw Error('Recurso indisponível no laboratório Tauri.'); };

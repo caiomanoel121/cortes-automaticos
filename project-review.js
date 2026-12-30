@@ -48,7 +48,7 @@ function seekDraftOutput(output) {
 let draftMediaStart = 0;
 let draftFrame = null;
 let draftCaptionRequest = 0;
-let previewCues = [];
+let previewCues = [], previewWords = [];
 const draftCaptionPanel = $('#draft-caption-panel');
 const draftCaptionFields = $('#draft-caption-fields');
 const draftCaptionBurn = $('#draft-caption-burn');
@@ -673,13 +673,14 @@ async function refreshDraftCaptions() {
   }
   status.textContent = 'Carregando legendas…';
   try {
-    const {cues} = await api('/api/projects/captions',{id:project.id,clipId:clip.id,from:clip.start,to:clip.end});
+    const {cues,words = []} = await api('/api/projects/captions',{id:project.id,clipId:clip.id,from:clip.start,to:clip.end});
     if (request !== draftCaptionRequest || draftProject !== project) return;
     if (cues.length) clip.captionEdits ??= [];
     const edits = new Map(clip.captionEdits || []);
     status.textContent = cues.length ? '' : 'Nenhuma fala reconhecida neste trecho.';
     draftCaptionBurn.disabled = !cues.length;
     previewCues = cues;
+    previewWords = words;
     window.cortesScreen?.draw();
     updateDraftCaptionLearning();
     updateDraftCaptionPreview();
