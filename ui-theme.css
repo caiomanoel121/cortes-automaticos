@@ -4,7 +4,7 @@
   --ui-bg:#130d20; --ui-panel:#201531; --ui-field:#2a1c3d; --ui-line:#493556; --ui-control:#6d5480;
   --ui-text:#fff7ff; --ui-muted:#bfb0cf; --ui-action:#fa609f; --ui-on-action:#21122e; --ui-focus:#95e4e5;
 }
-body#app-shell, #app-shell #workspace.workspace-main { background:var(--ui-bg); }
+body#app-shell, body#app-shell.simple-mode, #app-shell #workspace.workspace-main { background:var(--ui-bg); }
 #app-shell.simple-mode .workspace-view[data-page-panel=create] { background:none; }
 
 /* Barra */

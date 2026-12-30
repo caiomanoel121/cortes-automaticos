@@ -111,7 +111,7 @@ let storedProjectsRequest = 0;
 $('#stored-project-newer').onclick = () => refreshStoredProjects(storedProjectsPage - 1);
 $('#stored-project-older').onclick = () => refreshStoredProjects(storedProjectsPage + 1);
 window.addEventListener('cortes:page-change',event => {
-  if (event.detail.page === 'projects') refreshStoredProjects();
+  if (event.detail.page === 'review') refreshStoredProjects();
 });
 
 async function refreshStoredProjects(page = storedProjectsPage) {

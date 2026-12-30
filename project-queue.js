@@ -2,6 +2,13 @@ const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
 const {writeAtomicJson} = require('./project-store');
 
+// Com código, só a pessoa resolve (espaço, memória ou IA). Sem código, é só esperar a vez.
+function refusal(status,{error,code}) {
+  const pause = status === 409 && Boolean(code);
+  const message = String(error || 'Falha ao iniciar.').slice(0,220);
+  return {state:status === 409 ? 'waiting' : 'error',error:status === 409 && !pause ? undefined : message,pause};
+}
+
 function projectQueue(file,readProject) {
   let items = [];
   try { items = JSON.parse(fs.readFileSync(file,'utf8')); }
@@ -20,7 +27,7 @@ function projectQueue(file,readProject) {
     set running(value) {running=value;},
     get active() {return items.find(item => item.state === 'running');},
     get next() {return items.find(item => item.state === 'waiting');},
-    snapshot() {return {running,items:items.map(({id,title,state,projectId,error}) => ({id,title,state,projectId,error}))};},
+    snapshot() {return {running,items:items.map(({id,title,state,projectId,error,notice}) => ({id,title,state,projectId,error,notice}))};},
     add(entries) {
       const next = items.concat(entries.map(entry => ({...entry,id:randomUUID(),state:'waiting'})));
       if (next.length > 100) throw new Error('Remova itens concluídos antes de ultrapassar 100 vídeos na fila.');
@@ -35,4 +42,4 @@ function projectQueue(file,readProject) {
   };
 }
 
-module.exports = {projectQueue};
+module.exports = {projectQueue,refusal};

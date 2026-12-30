@@ -12,7 +12,7 @@ const { pipeline } = require('node:stream/promises');
 const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, clipWords, groupCaptionWords } = require('./subtitle-tools');
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
-const {projectQueue} = require('./project-queue');
+const {projectQueue,refusal} = require('./project-queue');
 const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {toAss:highlightCaptions} = require('./subtitle-highlight');
 
@@ -2336,7 +2336,7 @@ async function checkRankingModel(ai,signal) {
   const ollama = await getOllamaStatus(model);
   signal.throwIfAborted();
   if (!ollama.available || !ollama.selectedInstalled) {
-    throw new Error('Em Configurações → Avançado, selecione ' + model + ' e clique em “Preparar IA local”. Depois, retome o projeto.');
+    throw new Error('Este projeto usa a IA ' + model + ', que não está instalada. Escolha esse modelo em Configurações → Avançado → Modelo e pastas da IA, baixe em Inteligência e retome o projeto.');
   }
   if(diag && !require('./model-engine.cjs').isManual() && !require('./model-engine.cjs').installed(require('./qwen-catalog.json').find(item=>item.id===model)))throw Error('Pesos diferentes do catálogo validado. Confira a instalação do modelo.');
   return model === ai.model ? ai : {...ai,model};
@@ -3529,7 +3529,7 @@ async function handleProjects(req,res,action,params) {
     }
     if (!capacities.includes(action)) return json(res,404,{error:'Opção de projeto desconhecida.'});
     if (action === 'feedback' && videoEnhancementOptions().learnFromCuts !== true) {
-      return json(res,409,{error:'Ative “Aprender com meus cortes” nos aprimoramentos.'});
+      return json(res,409,{error:'Ative “Aprender com meus cortes” em Configurações → Inteligência.'});
     }
     const proposals = prepareSelections(record.proposals,body.clips,record.sourceDuration);
     const exported = new Set(record.completed.map(clip => clip.proposalId));
@@ -4106,11 +4106,13 @@ function scheduleQueue() {
       const projectId = randomUUID();
       let accepted = false;
       try {
-        queue.set(next.id,{state:'running',projectId});
+        queue.set(next.id,{state:'running',projectId,error:undefined,notice:undefined});
         await generateProject(next.request,(status,body) => {
           accepted = status === 202;
-          if (!accepted) queue.set(next.id,{state:status === 409 ? 'waiting' : 'error',
-            projectId:undefined,error:status === 409 ? undefined : String(body.error || 'Falha ao iniciar.').slice(0,220)});
+          if (accepted) { if (body.notice) queue.set(next.id,{notice:body.notice}); return; }
+          const {pause,...fields} = refusal(status,body);
+          queue.set(next.id,{...fields,projectId:undefined});
+          if (pause) queue.running = false;
         },{...next,projectId});
       } catch(error) {
         if (!accepted) queue.set(next.id,{state:'error',error:'Não foi possível iniciar este vídeo.'});
@@ -4224,7 +4226,7 @@ async function generateProject(body,respond,item) {
     const videoSpace = checks.spaceError(await freeBytes(VIDEO_ARCHIVE));
     if (videoSpace) return respond(409,{error:videoSpace,code:'space'});
     const appSpace = checks.spaceError(await freeBytes(WORK),true);
-    if (appSpace) return respond(409,{error:appSpace});
+    if (appSpace) return respond(409,{error:appSpace,code:'app-space'});
     const requestedDuration = Number(body.duration);
     let contextRange = CONTEXT_DURATIONS[body.durationMode] && Object.hasOwn(CONTEXT_DURATIONS,body.durationMode) ? CONTEXT_DURATIONS[body.durationMode] : null;
     if(!contextRange){
@@ -4251,7 +4253,7 @@ async function generateProject(body,respond,item) {
     if(diag&&settings.provider==='ollama'){
       try{modelPlan=await require('./model-engine.cjs').plan(body.quality?.mode,server)}
       catch(error){return respond(400,{error:error.message})}
-      if(modelPlan.limited && !modelPlan.manual)return respond(409,{error:modelPlan.reason});
+      if(modelPlan.limited && !modelPlan.manual)return respond(409,{error:modelPlan.reason,code:'memory'});
     }
     const ollama = settings.provider === 'ollama' ? await getOllamaStatus(modelPlan?.model) : null;
     const ai = settings.provider === 'api'
@@ -4266,13 +4268,13 @@ async function generateProject(body,respond,item) {
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
     if(process.env.CORTES_PILOT && settings.provider==='ollama' && ollama.selectedInstalled){
       const inspected=await require('./model-reuse').inspectModel(process.env.OLLAMA_MODELS,ai.model,{full:false});
-      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações → Avançado → Diagnóstico, use Verificar e reparar modelo.',code:'ai'});
+      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações → Avançado → Diagnóstico, use Verificar e reparar modelo.',code:'ai-check'});
     }
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
     if (needsSetup && !activeOllamaSetup) {
       const item = require('./qwen-catalog.json').find(model => model.id === ai.model);
-      const modelSpace = item && process.env.OLLAMA_MODELS && checks.modelSpaceError(await freeBytes(process.env.OLLAMA_MODELS),item.bytes);
-      if (modelSpace) return respond(409,{error:modelSpace,code:'ai'});
+      const modelSpace = item && process.env.OLLAMA_MODELS && checks.modelSpaceError(await freeBytes(process.env.OLLAMA_MODELS),item.bytes-require('./model-engine.cjs').downloadedBytes(item,process.env.OLLAMA_MODELS));
+      if (modelSpace) return respond(409,{error:modelSpace,code:'ai-space'});
     }
     if (needsSetup && ollamaPull.phase==='pulling' && !activeOllamaSetup)
       return respond(409,{error:'O modelo ainda está sendo baixado. Aguarde a conclusão para gerar cortes.'});

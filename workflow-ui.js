@@ -19,7 +19,7 @@
     $('#queue-list').replaceChildren(...data.items.map(item => {
       const row = document.createElement('li');
       const title = document.createElement('span');
-      title.textContent = item.title + ' · ' + (states[item.state] || item.state) + (item.error ? ' · ' + item.error : '');
+      title.textContent = item.title + ' · ' + (states[item.state] || item.state) + (item.error ? ' · ' + item.error : '') + (item.notice ? ' · ' + item.notice : '');
       row.append(title);
       if (item.projectId && ['ready','paused','interrupted','error'].includes(item.state)) {
         row.append(makeButton(item.state === 'paused' ? 'Continuar processamento' : 'Abrir projeto',async () => {
@@ -65,7 +65,8 @@
     if (queueLoading || !sources.length) return false;
     queueLoading = true;
     try {
-      await flushSettings();
+      // Durante um processamento o app recusa salvar; a fila segue com o que já está salvo.
+      await flushSettings().catch(() => {});
       const selected = await window.cortesSecure.getVideoEnhancements();
       const state = await window.cortesSecure.clipsAiTokenStatus();
       const options = {

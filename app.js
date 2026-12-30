@@ -301,6 +301,7 @@ async function updateApiStatus() {
 async function setAIProviderUI() {
   const apiMode = providerSelect.value === 'api';
   $('#local-ai-settings').classList.toggle('hidden', apiMode);
+  $('#model-options').classList.toggle('hidden', apiMode);
   $('#api-ai-settings').classList.toggle('hidden', !apiMode);
   if (aiPoller) { clearInterval(aiPoller); aiPoller = null; }
   if (apiMode) await updateApiStatus();
@@ -321,8 +322,13 @@ async function loadAISettings() {
     toast(`Não consegui carregar a configuração de IA: ${error.message}`);
   }
 }
+function leaveEditor() {
+  document.body.classList.remove('pro050');
+  $('#draft-review').dataset.mode = 'quick';
+}
 function renderJob(job) {
   if (!job) return;
+  if (job.phase !== 'review') leaveEditor();
   renderDiagnostics(job.diagnostics,true);
   $('#draft-review').classList.add('hidden');
   if (job.phase === 'review' && job.draft) {
@@ -389,6 +395,7 @@ function setProjectStatusVisible(visible) {
   window.cortesLayout.setReviewAvailable(visible);
 }
 function showIdle() {
+  leaveEditor();
   setProjectStatusVisible(false);
   stopPolling();
   reviewResult = null;
@@ -407,6 +414,7 @@ function showIdle() {
 }
 let pollGeneration = 0, pollFailures = 0;
 function stopPolling() {
+  window.dispatchEvent(new Event('cortes:job-ended'));
   pollGeneration++;
   pollFailures=0;
   if (poller) { clearTimeout(poller); poller = null; }
@@ -1125,7 +1133,8 @@ $('#create-form').addEventListener('submit', async event => {
     await flushEditorSave();
     await flushCaptionDrafts();
     const direct=autoExport.checked;
-    await api('/api/generate', { ...source,...projectOptions(), standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
+    const started = await api('/api/generate', { ...source,...projectOptions(), standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
+    if (started.notice) toast(started.notice);
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
     stopPolling();
@@ -1709,7 +1718,7 @@ async function installVideoTools(engine) {
   } catch (error) {
     if (!installed) panel.hidden = true;
     status.textContent = (installed ? 'Pacotes instalados. Falha ao salvar opções. ' : 'Falha na instalação. ') + error.message;
-    toast('Veja os detalhes no painel de aprimoramentos.');
+    toast('Veja os detalhes em Configurações → Avançado.');
   } finally {
     button.textContent = talkNet ? 'Instalar TalkNet' : 'Instalar ou atualizar Stable-ts e ClipsAI';
     buttons.forEach(element => element.disabled = false);
@@ -1761,6 +1770,8 @@ saveOnChange('#pilot-device,#pilot-workers,#pilot-mem,#pilot-encoder,#pilot-prio
 retrySettings.addEventListener('click', leaveSettings);
 window.addEventListener('cortes:page-change', leaveSettings);
 window.addEventListener('pagehide', leaveSettings);
+// O app recusa mudanças durante um processamento; o que ficou pendente é salvo no fim.
+window.addEventListener('cortes:job-ended', leaveSettings);
 function renderTrashOriginalPreference() {
   for (const option of trashOriginalOptions) {
     option.checked = trashOriginalSaved;

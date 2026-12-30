@@ -700,7 +700,7 @@
     pickingFace = false;
     if(current.faceDetector==='YuNet')followSpeaker.textContent='Seguir quem fala';
     followStatus.textContent = item.faceTrack ? 'Acompanhamento ativo neste corte.' :
-      current.faceDetector==='YuNet'?'Use “Seguir quem fala” para combinar áudio e movimento dos lábios ou marque um rosto na prévia.':current.faceTracking ? '' : 'Disponível com o TalkNet em Configurações → Vídeo e legendas.';
+      current.faceDetector==='YuNet'?'Use “Seguir quem fala” para combinar áudio e movimento dos lábios ou marque um rosto na prévia.':current.faceTracking ? '' : 'Disponível com o TalkNet em Configurações → Avançado.';
     sourceMode = false;
     drag = null;
     if (item.layout) item.layout = model.normalize(item.layout);

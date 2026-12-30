@@ -52,10 +52,16 @@ function choosePair(hw,list,cpuOnly){
  const budget=(vram>1?vram*.92:0)+(hw.ramGB||0)*.6;
  const first=(...ids)=>{
   const found=ids.map(id=>list.find(c=>c.id===id)).filter(Boolean);
-  return found.find(c=>memoryNeed(c)<=budget)||found.at(-1)||list[0];
+  return found.find(c=>memoryNeed(c)<=budget)||found.at(-1);
  };
- return {normal:first(base,'qwen3.5:4b'),
-  maximum:first('qwen4:35b-a3b-q4_K_M','qwen3.5:35b-a3b','qwen3.5:9b-q8_0',base,'qwen3.5:4b')};
+ return list.some(c=>c.id===base||c.id==='qwen3.5:4b')?{normal:first(base,'qwen3.5:4b'),
+  maximum:first('qwen4:35b-a3b-q4_K_M','qwen3.5:35b-a3b','qwen3.5:9b-q8_0',base,'qwen3.5:4b')}:null;
+}
+// Ollama reserves the whole file while downloading, so a partial already took its space.
+function downloadedBytes(item,root){
+ const blob=path.join(root,'blobs',item.digest.replace(':','-'));
+ for(const file of [blob,blob+'-partial']){try{return Math.min(item.bytes,fs.statSync(file).size)}catch{}}
+ return 0;
 }
 // 0.7.0 starts everyone on the automatic pair once. A later manual choice stays.
 const automatic=state=>state.pair===1?state:{...state,manual:false,pair:1};
@@ -73,6 +79,7 @@ async function plan(mode,server){
  });
  const current=server.labModel();
  const pair=choosePair(hw,list,prefs.gpuMode==='cpu');
+ if(!pair)throw Error('O Ollama deste PC é antigo para as IAs do app. Atualize o Ollama e tente de novo.');
  const wanted=mode==='maximum'?pair.maximum:pair.normal;
  const choice=state.manual?current:wanted.id;
  const gpu=prefs.gpuMode==='cpu'?null:hw.gpus.slice().sort((a,b)=>availableVRAM(b)-availableVRAM(a))[0];
@@ -101,4 +108,4 @@ async function plan(mode,server){
  return result;
 }
 const isManual=()=>read().manual===true;
-module.exports={isManual,choosePair,automatic,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};
+module.exports={isManual,downloadedBytes,choosePair,automatic,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};

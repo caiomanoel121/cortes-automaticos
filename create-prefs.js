@@ -40,7 +40,9 @@
   const help = {
     youtube: {label: 'Entrar no YouTube', target: 'youtube-session'},
     space: {label: 'Escolher outra pasta', target: 'videos-dir'},
-    ai: {label: 'Configurar a IA', target: 'ai-provider'}
+    ai: {label: 'Configurar a IA', target: 'ai-provider'},
+    'ai-space': {label: 'Escolher outra pasta', target: 'ai-models-dir'},
+    'ai-check': {label: 'Verificar a IA', target: 'settings-diagnostics'}
   };
   const errorHelp = code => Object.hasOwn(help, code) ? help[code] : null;
   return {DEFAULTS, parse, serialize, isLong, summary, errorHelp};

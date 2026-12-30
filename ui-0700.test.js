@@ -198,3 +198,50 @@ test('o app tem logo e ícone próprios',()=>{
   const shape=read('logo.svg').match(/<rect[\s\S]*(?=<\/svg>)/)[0];
   assert.ok(html.includes(shape),'a barra usa o mesmo desenho');
 });
+
+const vm=require('node:vm');
+const fn=(file,name)=>{const s=read(file).replace(/\r\n/g,'\n'),a=s.search(new RegExp('^(async )?function '+name+'\\(','m'));assert.notEqual(a,-1,name);return s.slice(a,s.indexOf('\n}\n',a)+3)};
+test('exportar ou voltar ao início fecha o editor e devolve a lista de projetos',()=>{
+  const run=job=>{
+    const classes=new Set(['pro050']),review={dataset:{mode:'edit'},classList:{add(){}}};
+    vm.runInNewContext(fn('app.js','leaveEditor')+fn('app.js','renderJob')+'renderJob(job)',{job,renderDiagnostics(){},showDraftReview(){},showResults(){},refreshStoredProjects(){},
+      $:()=>review,document:{body:{classList:{remove:c=>classes.delete(c)}}}});
+    return [classes.has('pro050'),review.dataset.mode];
+  };
+  assert.deepEqual(run({phase:'done',result:{}}),[false,'quick']);
+  assert.deepEqual(run({phase:'review',draft:{}}),[true,'edit'],'revisão aberta continua no editor');
+  assert.match(fn('app.js','showIdle'),/leaveEditor\(\)/);
+});
+test('o que já foi baixado da IA conta no espaço livre',()=>{
+  const {downloadedBytes}=require('./model-engine.cjs'),dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ia-'));
+  try{
+    fs.mkdirSync(path.join(dir,'blobs'));const hex='a'.repeat(64),item={digest:'sha256:'+hex,bytes:1000};
+    assert.equal(downloadedBytes(item,dir),0);
+    fs.writeFileSync(path.join(dir,'blobs','sha256-'+hex+'-partial'),Buffer.alloc(600));assert.equal(downloadedBytes(item,dir),600);
+    fs.writeFileSync(path.join(dir,'blobs','sha256-'+hex),Buffer.alloc(1000));assert.equal(downloadedBytes(item,dir),1000);
+  }finally{fs.rmSync(dir,{recursive:true})}
+});
+test('a fila mostra o motivo e pausa quando só a pessoa pode resolver',()=>{
+  const {refusal}=require('./project-queue');
+  assert.deepEqual(refusal(409,{error:'Já existe um processamento.'}),{state:'waiting',error:undefined,pause:false});
+  assert.deepEqual(refusal(409,{error:'Sem espaço.',code:'space'}),{state:'waiting',error:'Sem espaço.',pause:true});
+  assert.deepEqual(refusal(400,{error:'Link ruim.'}),{state:'error',error:'Link ruim.',pause:false});
+  const server=read('server.js');
+  for(const text of ['appSpace','modelPlan.reason','modelSpace'])assert.match(server,new RegExp('respond\\(409,\\{error:'+text.replace('.','\\.')+',code:'),text);
+});
+test('aviso de IA mais leve chega à pessoa, e recusa ao salvar não trava a fila',()=>{
+  assert.match(read('app.js'),/started\.notice\)\s*toast\(started\.notice\)/);
+  assert.match(read('workflow-ui.js'),/flushSettings\(\)\.catch/);
+  assert.match(fn('app.js','stopPolling'),/cortes:job-ended/);
+  assert.match(read('app.js'),/addEventListener\('cortes:job-ended', leaveSettings\)/);
+});
+test('Ollama antigo pede atualização em vez de escolher uma IA que não cabe',()=>{
+  const {choosePair}=require('./model-engine.cjs'),pc={ramGB:16,gpus:[]};
+  assert.equal(choosePair(pc,[]),null);
+  assert.equal(choosePair(pc,catalog.filter(c=>c.id==='qwen3.5:122b-a10b')),null);
+});
+test('cada erro de IA leva ao lugar que resolve',()=>{
+  assert.equal(p.errorHelp('ai-space').target,'ai-models-dir');assert.equal(p.errorHelp('ai-check').target,'settings-diagnostics');
+  assert.doesNotMatch(read('clip-editor.js')+read('app.js')+read('server.js'),/Vídeo e legendas|aprimoramentos|Preparar IA local”/);
+  assert.match(read('project-review.js'),/detail\.page === 'review'\) refreshStoredProjects/);
+});
