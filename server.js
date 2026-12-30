@@ -1756,9 +1756,7 @@ function clipTranscript(segments, clip, long) {
       .map(segment => segment.text).join(' ').slice(0,4000);
 }
 
-async function finishPause(project) {
-  const models = new Set(project.ollamaModels);
-  if (project.ollamaModel) models.add(project.ollamaModel);
+async function unloadModels(models) {
   await Promise.all([...models].map(async model => {
     try {
       const response = await fetch(OLLAMA_URL + '/api/generate',{
@@ -1769,6 +1767,21 @@ async function finishPause(project) {
       await response.body?.cancel();
     } catch {}
   }));
+}
+
+// Whisper aligns captions slower while the local AI still fills the graphics card.
+async function releasePrivateModels() {
+  if (!privateOllama || privateOllama.exitCode !== null) return;
+  try {
+    const response = await fetch(OLLAMA_URL + '/api/ps',{signal:AbortSignal.timeout(2000)});
+    await unloadModels((await response.json()).models.map(item => item.model));
+  } catch {}
+}
+
+async function finishPause(project) {
+  const models = new Set(project.ollamaModels);
+  if (project.ollamaModel) models.add(project.ollamaModel);
+  await unloadModels(models);
   project.ollamaModel = null;
   project.ollamaModels?.clear();
   Object.assign(project,{phase:'paused',message:'Processamento pausado. Continue quando quiser.'});
@@ -2172,6 +2185,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         const proposal = record.proposals.find(item => item.id === clip.id);
         return !proposal.captionEdits?.length && !proposal.captionTimes?.length && !proposal.captionAlternative;
       });
+      if (diag && pending.length) await releasePrivateModels();
       for (let i = 0; i < pending.length; i += 3) {
         const group = pending.slice(i,i+3);
         const began = performance.now();

@@ -26,11 +26,11 @@ Ryzen 7 5700X, 32 GB, RX 5700 XT 8 GB. Um corte vertical de 20 s, com legenda. E
 
 Uma rodada por linha, salvo indicação. A 0.5.0 rodou com as configurações do usuário, incluindo Stable-ts. As notas da IA não são comparáveis entre modelos, e nenhuma pessoa avaliou os cortes.
 
-O tempo da Alpha 12 varia. Em outras duas rodadas do mesmo trecho, a revisão levou 40,6 e 99,1 s, e a exportação 72 e 25,7 s. O carregamento do modelo variou de 6 a 28 s e o alinhamento de 11 a 66 s, sem falha de GPU registrada. A memória de vídeo chega a 7,6 de 8 GB quando a exportação começa com o Qwen ainda carregado. Essa é a causa provável do alinhamento lento, ainda não comprovada.
+O tempo da Alpha 12 varia. Em outras duas rodadas do mesmo trecho, a revisão levou 40,6 e 99,1 s, e a exportação 72 e 25,7 s. O carregamento do modelo variou de 6 a 28 s e o alinhamento de 11 a 66 s, sem falha de GPU registrada. A memória de vídeo chega a 7,6 de 8 GB quando a exportação começa com o Qwen ainda carregado. A investigação está em "Depois da Alpha 12".
 
 Em um segundo trecho de 60 s, que antes parava com o erro 2, a análise terminou. A medição automática deu 3 palavras (máx. 19), por dois pontos em que a transcrição de referência ouviu palavras inexistentes. Sem eles, 0,67 (máx. 2, 12 pontos).
 
-Em duas rodadas, o Whisper usado só na conferência fechou sem mensagem. A falha não se repetiu em quatro tentativas, e a causa não foi encontrada.
+Em duas rodadas, a conferência das legendas foi interrompida pelo limite de tempo do comando de teste (código 143). Não era falha do Whisper.
 
 ## Verificação
 
@@ -38,6 +38,17 @@ Em duas rodadas, o Whisper usado só na conferência fechou sem mensagem. A falh
 
 Instalador `Cortes-Lab-Setup-0.6.0-alpha.12.exe`, 205440840 bytes.
 SHA-256 `79DC98E5030B818D1D8B553F980082E0CC497959F449BA04DA962C12FFA91CB6`
+
+## Depois da Alpha 12: exportação lenta
+
+Estas mudanças estão no código, mas não no instalador da Alpha 12.
+
+1. Fora do cache do Windows, o Whisper levou 26 a 70 s para carregar o modelo, que o disco entrega em cerca de 3 s. Agora `speech.exe` lê o modelo em blocos grandes e repete a leitura até o carregamento terminar. Alinhamento isolado de 20 s, partindo de fora do cache: de 80,1 s para 9,7 s, com o mesmo resultado.
+2. O Qwen continuava na placa durante a exportação. Com o modelo do Whisper em cache, o alinhamento isolado levou 10,5 a 13,9 s com o Qwen e 6,9 a 7,6 s sem ele (3 rodadas cada). Agora a exportação solta os modelos do Ollama privado antes de alinhar.
+
+Fluxo completo no trecho de 60 s, em pares alternados: alinhamento de 18,3 contra 21,8 s e de 10,4 contra 14,4 s na Alpha 12. A legenda foi igual. A exportação de 72 s não se repetiu no fluxo completo, então a ligação com a causa 1 é provável, mas não direta. A variação entre 10 e 18 s ainda não tem explicação.
+
+O cache do Windows caiu de 15,5 GB para 0,5 GB durante os testes, e em outra vez quando a memória livre chegou perto de 2,7 GB. O programa responsável não foi identificado. O carregamento do Qwen (6 a 31 s) não mudou.
 
 ## Falta
 

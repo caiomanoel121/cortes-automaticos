@@ -56,3 +56,21 @@ test('leitura direta do modelo exige RAM e respeita CPU e ajuste manual',()=>{
   assert.equal(directRead({gpuMode:'auto'},15.8*GB),true);
   for(const [pref,total] of [[{},7.9*GB],[{gpuMode:'cpu'},32*GB],[{gpuMode:'manual'},32*GB]]) assert.equal(directRead(pref,total),false);
 });
+
+test('a exportação solta só os modelos do Ollama privado',async()=>{
+  const source=require('node:fs').readFileSync(require.resolve('./server'),'utf8');
+  const calls=[];
+  const load=(privateOllama,fail)=>require('node:vm').runInNewContext(source.slice(source.indexOf('async function unloadModels('),
+    source.indexOf('async function finishPause('))+'\nreleasePrivateModels',{privateOllama,OLLAMA_URL:'local',AbortSignal,
+    fetch:async(url,request)=>{
+      if(fail)throw Error('sem resposta');
+      calls.push(request.body ? JSON.parse(request.body) : url);
+      return {json:async()=>({models:[{model:'qwen3.5:9b'}]})};
+    }});
+  await load(undefined)();
+  await load({exitCode:0})();
+  assert.equal(calls.length,0);
+  await load({exitCode:null},true)();
+  await load({exitCode:null})();
+  assert.deepEqual(calls,['local/api/ps',{model:'qwen3.5:9b',keep_alive:0,stream:false}]);
+});

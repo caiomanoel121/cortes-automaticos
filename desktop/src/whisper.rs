@@ -335,6 +335,20 @@ fn on_vulkan(line: &str) -> bool {
         })
 }
 
+/// Outside the Windows file cache, Whisper took over a minute to load a model that the
+/// disk delivers in three seconds. Reading it in large blocks fills that cache first.
+fn read_ahead(model: &Path) -> io::Result<u64> {
+    let mut file = fs::File::open(model)?;
+    let mut block = vec![0; 8 * 1024 * 1024];
+    let mut total = 0;
+    loop {
+        match file.read(&mut block)? {
+            0 => return Ok(total),
+            n => total += n as u64,
+        }
+    }
+}
+
 fn run(
     req: &Value,
     exe: &str,
@@ -343,6 +357,17 @@ fn run(
     items: &[Item],
     duration: f64,
 ) -> Result<bool> {
+    let model = PathBuf::from(field(req, "model")?);
+    let (sender, loaded) = channel::<()>();
+    let mut loading = Some(sender);
+    std::thread::spawn(move || {
+        // Windows may empty the cache halfway through, so repeat until the model is loaded.
+        // Whisper reports a missing or unreadable model itself.
+        while read_ahead(&model).is_ok()
+            && loaded.recv_timeout(Duration::from_secs(1)) == Err(RecvTimeoutError::Timeout)
+        {
+        }
+    });
     let child = Command::new(exe)
         .args(arguments(req, gpu, dir, items)?)
         .current_dir(dir)
@@ -372,6 +397,9 @@ fn run(
             }
         };
         seen |= on_vulkan(&line);
+        if line.contains("model size") {
+            loading.take();
+        }
         if line
             .to_ascii_lowercase()
             .contains("output_json: saving output to")
@@ -401,6 +429,16 @@ fn run(
     let text: Vec<String> = recent.into();
     let text: String = text.join(" ").chars().take(575).collect();
     Err(Failed(format!("{text} Código de saída: {code}.").trim().into()).into())
+}
+
+#[test]
+fn reads_the_whole_model_ahead() {
+    let file = std::env::temp_dir().join(format!("cortes-modelo-{}", std::process::id()));
+    fs::write(&file, vec![7; 9 * 1024 * 1024]).unwrap();
+    let read = read_ahead(&file);
+    fs::remove_file(&file).unwrap();
+    assert_eq!(read.unwrap(), 9 * 1024 * 1024);
+    assert!(read_ahead(&file).is_err());
 }
 
 #[test]
