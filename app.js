@@ -1111,7 +1111,8 @@ $('#create-form').addEventListener('submit', async event => {
   const duration = Number(durationSelect.value) || 45;
   try {
     await videoPreferencesReady;
-    const selected = await saveVideoEnhancements();
+    await flushSettings();
+    await saveVideoEnhancements();
     const standardCaptions = false;
     releaseSourcePreview();
     draftVideo.pause();
@@ -1594,7 +1595,6 @@ async function loadVideoEnhancements() {
   } catch (error) { toast(`Não consegui carregar as opções de vídeo: ${error.message}`); }
 }
 async function saveVideoEnhancements(){videoEnhancements=await window.cortesSecure.saveVideoEnhancements({learnFromCuts:$('#learn-from-cuts').checked,semanticMemory:$('#semantic-memory').checked,useTrainedRanker:$('#use-trained-ranker').checked,memoryProfile:$('#memory-profile').value,diverse:$('#diverse-clips').checked,whisperVulkan:$('#whisper-vulkan').checked,vulkanDir:$('#whisper-vulkan-dir').value,sceneSnap:false,trimPauses:$('#trim-pauses').checked,wordCaptions:$('#word-captions').checked,recognitionCleanup:$('#recognition-cleanup').checked,preciseCaptions:$('#precise-captions').checked,preciseScope:$('#precise-scope').value,downloadResolution:Number($('#download-resolution').value),transcriptionModel:$('#transcription-model').value,framing:$('#framing').value,speakerReframe:false,speakerEngine:$('#speaker-engine').value,pythonPath:$('#python-path').value,advancedAiDir:$('#advanced-ai-dir').value,autoPython:$('#auto-python').checked});setDraftLearning(videoEnhancements.learnFromCuts === true);updateWhisperVulkanStatus();return videoEnhancements;}
-$('#save-video-enhancements').addEventListener('click',async()=>{const b=$('#save-video-enhancements');b.disabled=true;try{await saveVideoEnhancements();toast('Aprimoramentos salvos.');}catch(error){toast(error.message||'Não consegui salvar as opções.');}finally{b.disabled=false;}});
 function updateWhisperVulkanStatus() {
   const active = videoEnhancements.whisperVulkan === true;
 
@@ -1621,17 +1621,17 @@ $('#enable-whisper-vulkan').onclick = async () => {
 $('#pick-whisper-vulkan').onclick = async () => {
   try {
     const folder = await window.cortesSecure.chooseStorageFolder($('#whisper-vulkan-dir').value);
-    if (folder) $('#whisper-vulkan-dir').value = folder;
+    if (folder) { $('#whisper-vulkan-dir').value = folder; videoSave.schedule(); }
   } catch(error) { toast(error.message); }
 };
-$('#pick-python').addEventListener('click',async()=>{try{const selected=await window.cortesSecure.choosePython();if(selected)$('#python-path').value=selected;}catch(error){toast(error.message);}});
+$('#pick-python').addEventListener('click',async()=>{try{const selected=await window.cortesSecure.choosePython();if(selected){$('#python-path').value=selected;videoSave.schedule();}}catch(error){toast(error.message);}});
 $('#save-clipsai-token').addEventListener('click',async()=>{try{await window.cortesSecure.saveClipsAiToken($('#clipsai-token').value);$('#clipsai-token').value='';const state=await window.cortesSecure.clipsAiTokenStatus();$('#clipsai-status').textContent=state.installed?'ClipsAI instalado; token salvo criptografado.':'Token salvo criptografado. Dependências ainda não instaladas.';toast('Token Hugging Face salvo com criptografia do Windows.');}catch(error){toast(error.message);}});
 $('#clear-clipsai-token').addEventListener('click',async()=>{try{await window.cortesSecure.clearClipsAiToken();$('#clipsai-status').textContent='Token removido deste computador.';toast('Token removido.');}catch(error){toast(error.message);}});
 $('#auto-python').addEventListener('change', () => $('#manual-python').classList.toggle('hidden', $('#auto-python').checked));
 $('#pick-advanced-ai-dir').addEventListener('click', async () => {
   try {
     const selected = await window.cortesSecure.chooseStorageFolder($('#advanced-ai-dir').value);
-    if (selected) $('#advanced-ai-dir').value = selected;
+    if (selected) { $('#advanced-ai-dir').value = selected; videoSave.schedule(); }
   } catch (error) { toast(`Não consegui selecionar a pasta: ${error.message}`); }
 });
 async function installVideoTools(engine) {
@@ -1734,14 +1734,29 @@ async function loadAiPerformance() {
     updateGpuLayerVisibility();
   } catch (error) { toast(`Não consegui carregar os limites da IA: ${error.message}`); }
 }
-$('#save-ai-performance').addEventListener('click', async () => {
-  const button = $('#save-ai-performance'); button.disabled = true;
-  try {
-    aiPerformance = await window.cortesSecure.saveAiPerformance({device:Number($('#pilot-device').value),concurrency:Number($('#pilot-workers').value),memoryLimitPercent:Number($('#pilot-mem').value),encoder:$('#pilot-encoder').value,priority:$('#pilot-priority').value, profile:$('#performance-profile').value, cpuThreads:Number($('#cpu-threads').value), gpuMode:$('#gpu-mode').value, gpuLayers:Number($('#gpu-layers').value), contextTokens:Number($('#context-tokens').value),adaptiveContext:$('#adaptive-context').checked,twoPassRanking:$('#two-pass-ranking').checked });
-    toast('Processamento salvo. A preferência será usada na próxima operação.');
-  } catch (error) { toast(error.message || 'Não consegui salvar os limites.'); }
-  finally { button.disabled = false; }
-});
+async function saveAiPerformance() {
+  aiPerformance = await window.cortesSecure.saveAiPerformance({device:Number($('#pilot-device').value),concurrency:Number($('#pilot-workers').value),memoryLimitPercent:Number($('#pilot-mem').value),encoder:$('#pilot-encoder').value,priority:$('#pilot-priority').value, profile:$('#performance-profile').value, cpuThreads:Number($('#cpu-threads').value), gpuMode:$('#gpu-mode').value, gpuLayers:Number($('#gpu-layers').value), contextTokens:Number($('#context-tokens').value),adaptiveContext:$('#adaptive-context').checked,twoPassRanking:$('#two-pass-ranking').checked });
+}
+const settingsSaved = $('#settings-saved'), retrySettings = $('#settings-retry');
+function showSettingsState(state, error) {
+  settingsSaved.textContent = {saving:'Salvando…',saved:'Salvo',error:'Não foi possível salvar. ' + (error?.message || '')}[state];
+  retrySettings.hidden = state !== 'error';
+}
+const videoSave = window.cortesAutoSave.createAutoSave({save:saveVideoEnhancements,onState:showSettingsState});
+const performanceSave = window.cortesAutoSave.createAutoSave({save:saveAiPerformance,onState:showSettingsState});
+async function flushSettings() { await videoSave.flush(); await performanceSave.flush(); }
+const leaveSettings = () => flushSettings().catch(() => {});
+function saveOnChange(selector, queue) {
+  for (const field of document.querySelectorAll(selector)) field.addEventListener('change', event => {
+    // Carregar os valores salvos também dispara change; só a pessoa grava.
+    if (event.isTrusted && field.reportValidity()) queue.schedule();
+  });
+}
+saveOnChange('#learn-from-cuts,#semantic-memory,#use-trained-ranker,#memory-profile,#diverse-clips,#whisper-vulkan,#trim-pauses,#word-captions,#recognition-cleanup,#precise-captions,#precise-scope,#download-resolution,#transcription-model,#framing,#speaker-engine,#auto-python',videoSave);
+saveOnChange('#pilot-device,#pilot-workers,#pilot-mem,#pilot-encoder,#pilot-priority,#performance-profile,#cpu-threads,#gpu-mode,#gpu-layers,#context-tokens,#adaptive-context,#two-pass-ranking',performanceSave);
+retrySettings.addEventListener('click', leaveSettings);
+window.addEventListener('cortes:page-change', leaveSettings);
+window.addEventListener('pagehide', leaveSettings);
 function renderTrashOriginalPreference() {
   for (const option of trashOriginalOptions) {
     option.checked = trashOriginalSaved;
@@ -1774,7 +1789,6 @@ async function loadStorageSettings() {
     trashOriginalReady = true;
     renderTrashOriginalPreference();
   } catch (error) {
-    $('#save-storage').disabled = true;
     toast(`Não consegui carregar as pastas: ${error.message}`);
   }
 }
@@ -1790,29 +1804,26 @@ document.querySelectorAll('[data-pick-folder]').forEach(button => {
       if (input.id === 'ollama-install-dir' && models.dataset.linked === 'true') {
         models.value = selected.replace(/[\\/]+$/, '') + '\\modelos';
       }
+      await saveStorage();
     } catch (error) { toast(`Não consegui abrir o seletor de pastas: ${error.message}`); }
   });
 });
-$('#save-storage').addEventListener('click', async () => {
-  const button = $('#save-storage');
-  button.disabled = true;
+async function saveStorage() {
+  const status = $('#storage-status');
   try {
-    const settings = {
+    const saved = await window.cortesSecure.saveStorageSettings({
       ollamaInstallDir: $('#ollama-install-dir').value,
       aiModelsDir: $('#ai-models-dir').value,
       modelsFollowInstall: $('#ai-models-dir').dataset.linked === 'true',
       videosDir: $('#videos-dir').value
-    };
-    const saved = await window.cortesSecure.saveStorageSettings(settings);
-    await checkOllama();
-    if (!saved.modelsRegistered) {
-      toast('Pasta aplicada no app. O Windows não atualizou a preferência para outros programas.');
-    } else {
-      toast('Modelos do Ollama em '+saved.aiModelsDir);
-    }
-  } catch (error) { toast(error.message || 'Não consegui salvar as pastas.'); }
-  finally { button.disabled = false; }
-});
+    });
+    status.textContent = saved.ollamaRestartRequired ? 'Salvo. Reinicie o app para usar a nova pasta de modelos.' : 'Salvo.';
+    checkOllama();
+  } catch (error) {
+    await loadStorageSettings();
+    status.textContent = 'A pasta não mudou. ' + (error.message || '');
+  }
+}
 
 checkTools();
 loadAISettings();

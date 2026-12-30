@@ -65,6 +65,7 @@
     if (queueLoading || !sources.length) return false;
     queueLoading = true;
     try {
+      await flushSettings();
       const selected = await window.cortesSecure.getVideoEnhancements();
       const state = await window.cortesSecure.clipsAiTokenStatus();
       const options = {

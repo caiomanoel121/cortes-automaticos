@@ -58,3 +58,35 @@ test('erro da tela Criar aparece junto do link',()=>{
   const app=read('app.js'),submit=app.slice(app.indexOf("$('#create-form').addEventListener"));
   assert.doesNotMatch(submit.slice(0,submit.indexOf('\n});')),/errorBox/);
 });
+
+test('mudanças seguidas viram uma gravação e nunca duas ao mesmo tempo',async()=>{
+  const {createAutoSave}=require('./auto-save');
+  let active=0,max=0,runs=0,release;
+  const a=createAutoSave({delay:0,onState(){},save:async()=>{runs++;max=Math.max(max,++active);await new Promise(r=>release=r);active--}});
+  a.schedule();a.schedule();const first=a.flush();await Promise.resolve();
+  a.schedule();const second=a.flush();release();await new Promise(r=>setImmediate(r));release();
+  await Promise.all([first,second]);
+  assert.deepEqual([runs,max],[2,1]);
+});
+test('falha avisa, e a próxima gravação tenta de novo',async()=>{
+  const {createAutoSave}=require('./auto-save');
+  const states=[];let fail=true;
+  const a=createAutoSave({onState:s=>states.push(s),save:async()=>{if(fail)throw Error('x')}});
+  a.schedule();await assert.rejects(a.flush(),/x/);fail=false;await a.flush();
+  assert.deepEqual(states,['saving','error','saving','saved']);
+});
+test('sem mudança pendente, flush não grava; com atraso, grava sozinho',async()=>{
+  const {createAutoSave}=require('./auto-save');
+  let runs=0;const a=createAutoSave({delay:1,onState(){},save:async()=>{runs++}});
+  await a.flush();assert.equal(runs,0);
+  a.schedule();await new Promise(r=>setTimeout(r,20));assert.equal(runs,1);
+});
+test('configurações não dependem de botões de salvar',()=>{
+  const app=read('app.js');
+  for(const id of ['save-video-enhancements','save-ai-performance','save-storage','settings-shared-actions'])
+    assert.ok(!html.includes(id)&&!app.includes("'#"+id+"'")&&!read('workspace-layout.js').includes(id),id);
+  once(['save-api','save-clipsai-token','settings-saved']);shipped(['auto-save.js']);
+  assert.ok(!read('maintenance-ui.js').includes('id="maintenance-save"'));
+  const submit=app.slice(app.indexOf("$('#create-form').addEventListener"),app.indexOf("api('/api/generate'"));
+  assert.match(submit,/flushSettings\(\)/);assert.match(read('workflow-ui.js'),/await flushSettings\(\)/);
+});

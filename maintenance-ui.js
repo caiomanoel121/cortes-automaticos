@@ -15,9 +15,8 @@
       <div class="storage-row">
         <label for="thumbnail-limit">Limite total das miniaturas de revisão (MiB)</label>
         <input id="thumbnail-limit" type="number" min="1" max="10240" step="1" placeholder="Sem limite total">
-        <small>Ao salvar e ao iniciar o app, as miniaturas mais antigas serão removidas até atingir o limite. Deixe em branco para desativar. As miniaturas são recriadas durante a revisão. Vídeos, cortes e modelos são preservados.</small>
+        <small>Ao mudar o limite e ao iniciar o app, as miniaturas mais antigas serão removidas até atingir o limite. Deixe em branco para desativar. As miniaturas são recriadas durante a revisão. Vídeos, cortes e modelos são preservados.</small>
       </div>
-      <button type="button" class="ai-action" id="maintenance-save">Salvar e aplicar limite</button>
       <button type="button" class="secondary" id="maintenance-clear">Limpar miniaturas</button>
     </div>`;
   panel.append(section);
@@ -68,8 +67,9 @@
     } catch (error) { status.textContent = error.message; }
     finally { controls.forEach(item => item.disabled = false); }
   }
+  input.addEventListener('change', () => run('save'));
   section.addEventListener('toggle', () => { if (section.open && !input.disabled) run('check'); });
-  for (const action of ['check','clear','save','repair','restore']) {
+  for (const action of ['check','clear','repair','restore']) {
     section.querySelector('#maintenance-' + action).onclick = () => run(action);
   }
 })();

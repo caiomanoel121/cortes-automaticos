@@ -17,7 +17,6 @@
       if (button.dataset.settingsSection === section) button.setAttribute('aria-current','true');
       else button.removeAttribute('aria-current');
     }
-    document.getElementById('settings-shared-actions').hidden = !['learning','video'].includes(section);
   }
 
   function showPage(page,{section,focus = false,automatic = false} = {}) {
