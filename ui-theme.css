@@ -121,3 +121,5 @@ body#app-shell, #app-shell #workspace.workspace-main { background:var(--ui-bg); 
 @media (min-width:851px) {
   #app-shell.pro050:has([data-page-panel=review]:not([hidden])) .workspace-nav-tools { flex-direction:column; margin:auto 0 0; }
 }
+#app-shell svg.workspace-logo { width:34px; height:34px; flex:none; background:none; box-shadow:none; }
+#app-shell:has([data-page-panel="create"]:not([hidden])) #workspace.workspace-main { background:var(--ui-bg); }

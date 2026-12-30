@@ -1,3 +1,6 @@
+# 0.7.0 (local, não publicada)
+Interface nova: Criar enxuta, Configurações em três grupos, Meus cortes e duas IAs automáticas (model-engine.cjs, choosePair). Plano em docs/superpowers/plans/2026-12-30-atualizacao-1-criar-e-configuracoes.md. Prévia com dados falsos: node scripts/preview-ui.cjs. Ícone: scripts/gera-icone.ps1 a partir de logo.svg. Falta conferir no aplicativo instalado e publicar com aprovação. A atualização 2 cuida do editor.
+
 # 0.6.0
 A 0.6.0 usa a janela e o atualizador da 0.5.0 (Electron), com o motor em Rust em resources. Publicada em 2026-12-29 pela tag v0.6.0 (384a8c8). O instalador público confere com o latest.yml. O servidor abriu o aplicativo com ajustes da 0.5.0. Ainda falta gerar um corte na versão publicada e testar a atualização em um computador com a 0.5.0.
 

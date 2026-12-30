@@ -189,3 +189,12 @@ test('tema usa as cores aprovadas, com contraste, e não alcança o editor',()=>
 test('com o editor aberto, a lista de projetos não divide a tela',()=>{
   assert.match(read('ui-theme.css'),/#app-shell\.pro050 #stored-projects[^{]*\{\s*display:none/);
 });
+test('o app tem logo e ícone próprios',()=>{
+  const ico=fs.readFileSync(path.join(__dirname,'build/icon.ico')),n=ico.readUInt16LE(4);
+  assert.equal(ico.readUInt16LE(2),1);
+  const sizes=[...Array(n)].map((_,i)=>ico[6+16*i]||256);assert.ok(sizes.includes(256)&&sizes.includes(16));
+  for(let i=0;i<n;i++)assert.equal(ico.readUInt32BE(ico.readUInt32LE(6+16*i+12)),0x89504e47);
+  assert.doesNotMatch(html,/✂/);
+  const shape=read('logo.svg').match(/<rect[\s\S]*(?=<\/svg>)/)[0];
+  assert.ok(html.includes(shape),'a barra usa o mesmo desenho');
+});

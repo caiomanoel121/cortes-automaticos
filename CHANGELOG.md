@@ -1,3 +1,34 @@
+# 0.7.0
+
+## Mais simples de usar
+
+### Criar
+- A tela inicial agora é só o link e o botão **Gerar cortes**. Formato, legenda, qualidade e quantidade ficam em **Mudar**, e o app lembra das suas escolhas.
+- Os erros aparecem ao lado do link, com um botão que leva direto à solução.
+- O app avisa antes de começar quando falta espaço no disco.
+- A fila de vídeos usa o mesmo formato, câmera e legenda da tela Criar.
+
+### Inteligência
+- O app escolhe sozinho duas IAs conforme a memória e a placa de vídeo do computador, uma para o modo **Normal** e outra para o **Máxima**.
+- Se faltar memória na hora, usa uma IA mais leve já instalada e avisa.
+- **Ao atualizar, a escolha volta para o automático.** Para usar um modelo específico, abra Configurações, Avançado, Modelo e pastas da IA.
+
+### Configurações
+- São três grupos: **Geral**, **Inteligência** e **Avançado**.
+- As mudanças são salvas na hora. Chaves e tokens continuam com botão de salvar.
+
+### Visual
+- A barra tem três botões: Criar, Meus cortes e Configurações. **Meus cortes** reúne o projeto aberto e os projetos salvos.
+- A troca Simples/Profissional saiu. **Abrir editor** abre o editor completo, e **Voltar aos cortes** fecha.
+- Logo e ícone novos.
+
+### Para onde foi cada opção
+- Pasta dos vídeos, login do YouTube, miniaturas e atualização: **Geral**.
+- Aprendizado e uso do computador: **Inteligência**.
+- Qualidade, enquadramento, processamento, transcrição, pastas da IA, diagnóstico e desempenho: **Avançado**.
+
+Projetos, chaves e pastas são mantidos.
+
 # 0.6.0
 
 ## Motor novo, cortes mais consistentes e legendas no tempo da voz
