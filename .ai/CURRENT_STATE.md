@@ -1,3 +1,6 @@
+# 0.10.0 (local, não publicada)
+0.10.0 pronta localmente: ritmo por trecho, curvas, quadro parado, reverso, filtros, máscaras e mistura. Não publicada.
+
 # 0.9.0 (local, não publicada)
 0.9.0 pronta localmente: apagar vídeo pelo texto, movimento com pontos e animações, transições. Não publicada.
 

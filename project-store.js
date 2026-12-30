@@ -23,7 +23,7 @@ function writeAtomicJson(file,value) {
 
 function projectStore(directory) {
   const summaries = new Map(), originals = new Set();
-  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos || /"(curve|freeze|reverse|keys|anim|ownPauses|transition)":/.test(JSON.stringify(clip)));
+  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos || /"(curve|freeze|reverse|mask|blend|keys|anim|ownPauses|transition)":/.test(JSON.stringify(clip)));
   const validId = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
   const fileFor = id => path.join(directory, id + '.json');
   const backupFor = id => path.join(directory, id + '.antes-0.8.json');

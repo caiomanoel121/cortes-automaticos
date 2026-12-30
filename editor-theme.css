@@ -109,7 +109,7 @@
 .clip-layer-box { position:absolute; display:block; min-height:0; margin:0; padding:0; border:1px dashed var(--ui-focus); border-radius:2px; background:transparent; color:var(--ui-text); cursor:grab; touch-action:none; }
 .clip-layer-box[aria-pressed="true"] { border:2px solid var(--ui-focus); }
 .clip-layer-box span { position:absolute; top:3px; left:3px; padding:2px 4px; border-radius:4px; background:var(--ui-panel); font:600 12px "Segoe UI",sans-serif; }
-#clip-overlay-handle { z-index:5; width:28px; height:28px; transform:translate(-50%,-50%); background:var(--ui-panel); cursor:move; }
+#clip-overlay-handle { z-index:500; width:28px; height:28px; transform:translate(-50%,-50%); background:var(--ui-panel); cursor:move; }
 #clip-title-box { height:28px; padding:2px 8px; background:var(--ui-panel); white-space:nowrap; font-size:12px; }
 .clip-size-handle { position:absolute; right:-2px; bottom:-2px; width:16px; height:16px; border:1px solid var(--ui-bg); border-radius:4px; background:var(--ui-focus); cursor:nwse-resize; }
 .clip-native-caption-frame { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:min(100cqw,177.778cqh); height:min(100cqh,56.25cqw); pointer-events:none; }
@@ -140,7 +140,7 @@
 #app-shell .motion-key.has-keys { color:var(--ui-focus); }
 .timeline-key { position:absolute; bottom:2px; width:7px; height:7px; margin-left:-3px; transform:rotate(45deg); background:var(--ui-focus); pointer-events:none; }
 #result-note { margin:0; padding:4px 10px; }
-.result-view { position:absolute; inset:0; z-index:20; display:grid; grid-template-rows:minmax(0,1fr) auto; gap:6px; padding:8px; background:var(--ui-bg); justify-items:center; }
+.result-view { position:absolute; inset:0; z-index:1000; display:grid; grid-template-rows:minmax(0,1fr) auto; gap:6px; padding:8px; background:var(--ui-bg); justify-items:center; }
 #app-shell .result-view video { width:100%; height:100%; min-height:0; object-fit:contain; background:var(--ui-bg); }
 .clip-transport { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 10px; border-top:1px solid var(--ui-line); }
 .clip-transport output { font-variant-numeric:tabular-nums; }
@@ -167,7 +167,9 @@
 #captions5 [data-fields],#captions5-look [data-look] { display:grid; gap:8px; }
 #app-shell #draft-caption-panel { margin:0; padding:0; border:0; background:none; }
 .tr-warning { color:var(--ui-action); }
-.tr-layer { position:absolute; z-index:4; overflow:hidden; pointer-events:none; }
+/* Sem camada própria, para a mistura alcançar o vídeo de baixo. */
+#clip-player { isolation:isolate; }
+.tr-layer { position:absolute; overflow:hidden; pointer-events:none; }
 .tr-box { position:absolute; touch-action:none; }
 #app-shell .tr-box video { display:block; width:100%; height:100%; border-radius:0; background:transparent; object-fit:contain; pointer-events:none; }
 .tr-box.tr-edit { cursor:move; pointer-events:auto; }
