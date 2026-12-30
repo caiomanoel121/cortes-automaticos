@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "cortes-desktop"
-version = "0.6.0-alpha.12"
+version = "0.6.0-alpha.13"
 dependencies = [
  "rusqlite",
  "serde_json",

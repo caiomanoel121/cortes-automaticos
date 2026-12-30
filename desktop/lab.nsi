@@ -1,7 +1,7 @@
 Unicode true
 RequestExecutionLevel user
-Name "Cortes Automáticos - Laboratório 12"
-OutFile "..\release\Cortes-Lab-Setup-0.6.0-alpha.12.exe"
+Name "Cortes Automáticos - Laboratório 13"
+OutFile "..\release\Cortes-Lab-Setup-0.6.0-alpha.13.exe"
 InstallDir "$LOCALAPPDATA\Programs\CortesLab"
 SetCompressor zlib
 !include "MUI2.nsh"
@@ -11,16 +11,16 @@ SetCompressor zlib
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 Section
-  StrCpy $INSTDIR "$INSTDIR\Motor-Alpha12"
+  StrCpy $INSTDIR "$INSTDIR\Motor-Alpha13"
   IfFileExists "$INSTDIR\*.*" 0 +3
     MessageBox MB_OK "A pasta de teste já existe. Escolha outro local ou desinstale o laboratório anterior." /SD IDOK
     Abort
   SetOutPath "$INSTDIR"
-  File /r "..\release\tauri-stage12\*"
+  File /r "..\release\tauri-stage13\*"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
-  CreateShortcut "$DESKTOP\Cortes - Laboratório Rust 12.lnk" "$INSTDIR\cortes-desktop.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CortesLabAlpha12" "DisplayName" "Cortes Automáticos - Laboratório Rust 12"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CortesLabAlpha12" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
+  CreateShortcut "$DESKTOP\Cortes - Laboratório Rust 13.lnk" "$INSTDIR\cortes-desktop.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CortesLabAlpha13" "DisplayName" "Cortes Automáticos - Laboratório Rust 13"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CortesLabAlpha13" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
 SectionEnd
 Section "Uninstall"
   ; With the app open Windows locks the executable. Stop before removing the uninstaller.
@@ -31,7 +31,7 @@ Section "Uninstall"
     Abort
   !include "..\release\remove-files.nsh"
   Delete "$INSTDIR\Desinstalar.exe"
-  Delete "$DESKTOP\Cortes - Laboratório Rust 12.lnk"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CortesLabAlpha12"
+  Delete "$DESKTOP\Cortes - Laboratório Rust 13.lnk"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CortesLabAlpha13"
   RMDir "$INSTDIR"
 SectionEnd

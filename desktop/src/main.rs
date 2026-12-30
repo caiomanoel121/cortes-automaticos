@@ -35,7 +35,7 @@ fn main() {
                 .create(true)
                 .truncate(false)
                 .write(true)
-                .open(data.join("alpha12.lock"))?;
+                .open(data.join("alpha13.lock"))?;
             lock.try_lock()?;
             app.manage(lock);
             let mut worker = Worker(
@@ -70,7 +70,7 @@ fn main() {
             let page = addr.clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(addr))
                 .data_directory(data.join("webview"))
-                .title("Cortes Automáticos · Laboratório Rust 12")
+                .title("Cortes Automáticos · Laboratório Rust 13")
                 .inner_size(1280., 820.)
                 .min_inner_size(850., 580.)
                 .on_navigation(move |url| url.origin() == page.origin() && url.path() == "/")

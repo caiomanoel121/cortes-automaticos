@@ -1,0 +1,49 @@
+Programas de terceiros incluídos neste instalador
+
+FFmpeg (ffmpeg, ffprobe, ffplay e bibliotecas av*, sw*)
+  Versão N-129927-g09108af8f4-20261212. Licença GPL 3.0 ou posterior, em GPL-3.0.txt.
+  Código-fonte: https://git.ffmpeg.org/ffmpeg.git, commit 09108af8f4
+  Compilação: https://github.com/BtbN/FFmpeg-Builds
+
+whisper.cpp e ggml (whisper-cli, parakeet-cli e bibliotecas ggml, whisper, llama e parakeet)
+  Copyright (c) The ggml authors. Licença MIT, abaixo.
+  https://github.com/ggml-org/whisper.cpp
+
+SDL2 (SDL2.dll)
+  Copyright (C) Sam Lantinga. Licença zlib.
+  https://github.com/libsdl-org/SDL/blob/SDL2/LICENSE.txt
+
+Node.js (node.exe)
+  Copyright Node.js contributors. Licença MIT e licenças dos componentes em:
+  https://github.com/nodejs/node/blob/v24.23.0/LICENSE
+
+yt-dlp (yt-dlp.exe)
+  Unlicense. O executável inclui componentes com outras licenças, listadas em:
+  https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt
+
+ONNX Runtime e YuNet
+  Licenças na pasta face-assets, ao lado desta.
+
+Bibliotecas em Rust, incluindo Tauri
+  Listadas em desktop/Cargo.lock no código-fonte do aplicativo, quase todas MIT ou Apache 2.0.
+
+----------------------------------------------------------------
+Licença MIT
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

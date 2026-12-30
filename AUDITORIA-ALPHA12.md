@@ -41,7 +41,7 @@ SHA-256 `79DC98E5030B818D1D8B553F980082E0CC497959F449BA04DA962C12FFA91CB6`
 
 ## Depois da Alpha 12: exportação lenta
 
-Estas mudanças estão no código, mas não no instalador da Alpha 12.
+Estas mudanças entraram na Alpha 13.
 
 1. Fora do cache do Windows, o Whisper levou 26 a 70 s para carregar o modelo, que o disco entrega em cerca de 3 s. Agora `speech.exe` lê o modelo em blocos grandes e repete a leitura até o carregamento terminar. Alinhamento isolado de 20 s, partindo de fora do cache: de 80,1 s para 9,7 s, com o mesmo resultado.
 2. O Qwen continuava na placa durante a exportação. Com o modelo do Whisper em cache, o alinhamento isolado levou 10,5 a 13,9 s com o Qwen e 6,9 a 7,6 s sem ele (3 rodadas cada). Agora a exportação solta os modelos do Ollama privado antes de alinhar.

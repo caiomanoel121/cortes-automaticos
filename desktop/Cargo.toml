@@ -1,6 +1,6 @@
 [package]
 name="cortes-desktop"
-version="0.6.0-alpha.12"
+version="0.6.0-alpha.13"
 edition="2021"
 [dependencies]
 tauri="2"
@@ -14,6 +14,7 @@ debug=0
 [profile.release]
 opt-level=1
 codegen-units=32
+strip="symbols"
 
 
 [profile.dev.package.tauri]
