@@ -49,7 +49,7 @@ let items=[],writing=Promise.resolve();
 const historyApi=body=>api('/api/projects/pilot-history',body);
 function draw(){
  const unread=items.filter(x=>!x.read).length,pending=items.filter(x=>x.pending).length;
- el('unread050').textContent=unread;el('pending050').textContent=pending;
+ el('unread050').textContent=unread||'';el('pending050').textContent=pending||'';
  el('bell050').setAttribute('aria-label','Notificações, '+unread+' não lidas, '+pending+' pendentes');
  const list=panel.querySelector('section');list.replaceChildren();
  if(!items.length)list.append(create('p','Nenhuma notificação até agora.'));

@@ -173,3 +173,19 @@ test('a troca Simples e Profissional não existe mais; Editar abre o editor',()=
   assert.match(read('project-review.js'),/window\.cortesMode\(true\)/);
   assert.doesNotMatch(read('pilot-ui.js'),/remember\('mode'/);
 });
+
+test('tema usa as cores aprovadas, com contraste, e não alcança o editor',()=>{
+  const css=read('ui-theme.css');
+  const v=n=>css.match(new RegExp('--ui-'+n+':\\s*(#[0-9a-f]{6})'))[1];
+  assert.deepEqual(['bg','panel','field','line','control','text','muted','action','on-action','focus'].map(v),
+    ['#130d20','#201531','#2a1c3d','#493556','#6d5480','#fff7ff','#bfb0cf','#fa609f','#21122e','#95e4e5']);
+  const lum=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+  const ratio=(a,b)=>{const [x,y]=[lum(v(a)),lum(v(b))].sort((m,n)=>n-m);return (x+.05)/(y+.05)};
+  for(const [a,b] of [['text','bg'],['muted','field'],['on-action','action']])assert.ok(ratio(a,b)>=4.5,a+'/'+b);
+  assert.doesNotMatch(css,/#draft-review|#clip-timeline|\.editor-/);
+  assert.equal([...html.matchAll(/href="\/([\w-]+\.css)"/g)].at(-1)[1],'ui-theme.css');
+  shipped(['ui-theme.css']);
+});
+test('com o editor aberto, a lista de projetos não divide a tela',()=>{
+  assert.match(read('ui-theme.css'),/#app-shell\.pro050 #stored-projects[^{]*\{\s*display:none/);
+});

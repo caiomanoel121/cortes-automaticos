@@ -1,0 +1,123 @@
+/* Visual único das telas Criar, Meus cortes, Configurações e Desempenho.
+   Fica por último e não alcança o editor. */
+:root {
+  --ui-bg:#130d20; --ui-panel:#201531; --ui-field:#2a1c3d; --ui-line:#493556; --ui-control:#6d5480;
+  --ui-text:#fff7ff; --ui-muted:#bfb0cf; --ui-action:#fa609f; --ui-on-action:#21122e; --ui-focus:#95e4e5;
+}
+body#app-shell, #app-shell #workspace.workspace-main { background:var(--ui-bg); }
+#app-shell.simple-mode .workspace-view[data-page-panel=create] { background:none; }
+
+/* Barra */
+#app-shell.simple-mode .workspace-nav { background:var(--ui-panel); border-color:var(--ui-line); }
+#app-shell .workspace-nav .workspace-nav-items button {
+  display:flex; align-items:center; gap:8px; min-height:40px; padding:0 14px; border:0; border-radius:8px;
+  background:none; color:var(--ui-muted); font:600 14px "Segoe UI",sans-serif; white-space:nowrap;
+}
+#app-shell .workspace-nav .workspace-nav-items button:hover { background:var(--ui-field); color:var(--ui-text); }
+#app-shell.simple-mode .workspace-nav .workspace-nav-items button[aria-current] { background:var(--ui-field); color:var(--ui-text); box-shadow:inset 0 -2px var(--ui-action); }
+#app-shell .nav-icon { width:18px; height:18px; flex:none; }
+.workspace-nav-tools { display:flex; gap:4px; margin-left:auto; }
+#app-shell .workspace-nav-tools button {
+  display:flex; align-items:center; justify-content:center; gap:4px; min-width:40px; min-height:40px; padding:0 10px;
+  border:0; border-radius:8px; background:none; color:var(--ui-muted); cursor:pointer;
+}
+#app-shell .workspace-nav-tools button:hover { background:var(--ui-field); color:var(--ui-text); }
+.workspace-nav-tools b { min-width:18px; padding:1px 5px; border-radius:8px; background:var(--ui-field); color:var(--ui-text); font:600 12px "Segoe UI",sans-serif; }
+.workspace-nav-tools b:empty { display:none; }
+.workspace-nav-tools #pending050 { background:var(--ui-action); color:var(--ui-on-action); }
+
+/* Base das telas */
+#app-shell :is([data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard],#stored-projects,#review-empty) { color:var(--ui-text); font-family:"Segoe UI",sans-serif; }
+#app-shell .view-header h1 { font:600 28px/1.2 "Segoe UI",sans-serif; letter-spacing:0; }
+#app-shell :is([data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard]) .card,
+#app-shell #stored-projects, #app-shell #review-empty {
+  background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:12px; box-shadow:none;
+}
+#app-shell :is([data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard]) h2 { font:600 22px/1.3 "Segoe UI",sans-serif; letter-spacing:0; }
+#app-shell :is([data-page-panel=create],[data-page-panel=settings]) h3 { font:600 16px/1.4 "Segoe UI",sans-serif; margin:28px 0 10px; }
+#app-shell :is([data-page-panel=create],[data-page-panel=settings]) :is(small,.hint,.ai-detail,.ai-model-note) { color:var(--ui-muted); font-size:12px; line-height:1.5; }
+
+/* Campos */
+#app-shell :is([data-page-panel=create],[data-page-panel=settings]) :is(input:not([type=checkbox]),select) {
+  min-height:40px; padding:0 12px; border:1px solid var(--ui-control); border-radius:8px; background-color:var(--ui-field); color:var(--ui-text); font:400 14px "Segoe UI",sans-serif;
+}
+#app-shell :is([data-page-panel=create],[data-page-panel=settings]) input[type=checkbox] { width:18px; height:18px; accent-color:var(--ui-action); }
+
+/* Botões: principal, secundário e texto */
+#app-shell :is([data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard],#stored-projects,#review-empty) :is(.secondary,.ai-action,.api-clear,.paste,.storage-picker button,.python-picker button),
+#app-shell #rail-open-folder, .ui-button {
+  min-height:40px; padding:0 14px; border:1px solid var(--ui-control); border-radius:8px; background:var(--ui-field); color:var(--ui-text); font:600 14px "Segoe UI",sans-serif; cursor:pointer;
+}
+#app-shell :is([data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard],#stored-projects,#review-empty) :is(.secondary,.ai-action,.api-clear,.paste,.storage-picker button,.python-picker button):hover:not(:disabled),
+#app-shell #rail-open-folder:hover, .ui-button:hover { background:var(--ui-line); }
+#app-shell :is([data-page-panel=dashboard],#review-empty) .primary, .ui-button-main {
+  min-height:40px; padding:0 18px; border:0; border-radius:8px; background:var(--ui-action); color:var(--ui-on-action); font:600 14px "Segoe UI",sans-serif;
+}
+#app-shell :is([data-page-panel=create],[data-page-panel=settings]) .text-button, .ui-button-text {
+  min-height:36px; border:0; background:none; color:var(--ui-muted); font:600 14px "Segoe UI",sans-serif; cursor:pointer;
+}
+#app-shell :is([data-page-panel=create],[data-page-panel=settings]) .text-button:hover, .ui-button-text:hover { color:var(--ui-text); text-decoration:underline; }
+#app-shell :is([data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard],#stored-projects) button:disabled { opacity:.55; cursor:default; }
+#app-shell :is(.workspace-nav,[data-page-panel=create],[data-page-panel=settings],[data-page-panel=dashboard],#stored-projects,#review-empty) :focus-visible,
+#app-shell #rail-open-folder:focus-visible { outline:3px solid var(--ui-focus); outline-offset:2px; }
+
+/* Criar */
+#app-shell #create-title { font:600 28px/1.2 "Segoe UI",sans-serif; letter-spacing:0; margin:0 0 16px; }
+#app-shell [data-page-panel=create] .input-wrap { gap:8px; padding:0; border:0; background:none; box-shadow:none; }
+#app-shell [data-page-panel=create] #video-url { flex:1; min-width:0; min-height:48px; font-size:16px; }
+#app-shell [data-page-panel=create] .input-wrap button { min-height:48px; white-space:nowrap; }
+#app-shell [data-page-panel=create] #generate {
+  min-height:52px; border:0; border-radius:12px; color:var(--ui-on-action); font:700 16px "Segoe UI",sans-serif;
+  background:linear-gradient(100deg,var(--ui-action),#ffb35c);
+}
+#app-shell [data-pick] {
+  min-height:40px; padding:6px 14px; border:1px solid var(--ui-control); border-radius:8px; background:var(--ui-field); color:var(--ui-text); font:600 14px "Segoe UI",sans-serif; cursor:pointer;
+}
+#app-shell [data-pick]:hover { background:var(--ui-line); }
+#app-shell [data-pick][aria-pressed=true] { border-color:var(--ui-action); box-shadow:inset 0 0 0 1px var(--ui-action); background:#421f48; }
+#app-shell .pick-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+#app-shell .pick-fields label { display:grid; gap:6px; color:var(--ui-muted); font-size:12px; }
+
+/* Configurações */
+#app-shell .settings-nav { gap:4px; padding:4px; background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:12px; }
+#app-shell .settings-nav button { min-height:40px; padding:0 18px; border:0; border-radius:8px; background:none; color:var(--ui-muted); font:600 14px "Segoe UI",sans-serif; }
+#app-shell .settings-nav button[aria-current] { background:var(--ui-field); color:var(--ui-text); box-shadow:inset 0 -2px var(--ui-action); }
+#app-shell .settings-state { display:flex; align-items:center; gap:8px; color:var(--ui-muted); font-size:14px; }
+#app-shell .settings-page { max-width:760px; margin-inline:auto; padding:24px; }
+#app-shell #app-settings :is(.view-header,.settings-nav) { max-width:760px; margin-inline:auto; }
+#app-shell .settings-page > * { margin-block:0 16px; }
+#app-shell .settings-field { display:grid; gap:6px; font-size:14px; }
+#app-shell .settings-page :is(.enhancement-options,.subtitle-option,.clipsai-setup,.requirements,.storage-row,.simple-details,.storage-settings,.quality-options,.review-subtitles) {
+  border-color:var(--ui-line); background:none; border-radius:8px; color:var(--ui-text);
+}
+#app-shell .settings-group { border:1px solid var(--ui-line); border-radius:8px; }
+#app-shell .settings-page summary { min-height:44px; padding:11px 14px; font:600 14px/1.5 "Segoe UI",sans-serif; cursor:pointer; box-sizing:border-box; }
+#app-shell .settings-group[open] { padding:0 14px 14px; }
+#app-shell .settings-group[open] > summary { margin:0 -14px 8px; border-bottom:1px solid var(--ui-line); }
+#app-shell #settings-diagnostics > button { margin:0 8px 8px 0; }
+#app-shell .ai-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin:14px 0 8px; }
+#app-shell .ai-pair > div { display:grid; gap:4px; padding:14px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-field); }
+#app-shell .ai-pair b { font-size:16px; }
+#app-shell .ai-pair span { color:var(--ui-muted); font-size:14px; line-height:1.5; }
+#app-shell #model-plan-notice:empty { display:none; }
+
+/* Meus cortes */
+#app-shell #review-empty { text-align:center; padding:48px 24px; }
+#app-shell .stored-project-list > * { border-color:var(--ui-line); background:var(--ui-field); border-radius:8px; }
+
+@media (max-width:850px) {
+  #app-shell .workspace-nav-tools { position:absolute; top:10px; right:12px; }
+}
+@media (max-width:520px) {
+  #app-shell [data-page-panel=create] .input-wrap { flex-wrap:wrap; }
+  #app-shell [data-page-panel=create] #video-url { flex-basis:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #app-shell *, #app-shell *::before, #app-shell *::after { transition-duration:.01ms!important; animation-duration:.01ms!important; }
+}
+
+/* Com o editor aberto, a barra vira uma coluna e a tela é toda dele. */
+#app-shell.pro050 #stored-projects { display:none; }
+@media (min-width:851px) {
+  #app-shell.pro050:has([data-page-panel=review]:not([hidden])) .workspace-nav-tools { flex-direction:column; margin:auto 0 0; }
+}

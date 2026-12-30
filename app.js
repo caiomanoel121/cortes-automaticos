@@ -259,6 +259,7 @@ async function checkOllama() {
       action.disabled = false;
       action.textContent = 'IA instalada';
     }
+    action.hidden = Boolean(status.available && status.selectedInstalled);
     if (pull.phase === 'error' && pull.model === status.selectedModel && !status.selectedInstalled) {
       detail.textContent = `Falha ao baixar o modelo: ${pull.message}`;
       action.disabled = false;
