@@ -9,7 +9,7 @@ function folder(){
 }
 function log(phase,error,percent,part,total){
  try{
-  const event={version:process.env.CORTES_LAB==='1'?'0.6.0-alpha.13':'0.5.0',platform:process.platform,arch:process.arch,...diagnosticFailure(error,phase)};
+  const event={version:require('./package.json').version,platform:process.platform,arch:process.arch,...diagnosticFailure(error,phase)};
   if(phase==='whisper'&&!error)event.cause='Trecho em processamento';
   for(const [key,value] of Object.entries({percent,part,total}))if(Number.isFinite(value))event[key]=value;
   const file=path.join(folder(),'cortes.log');

@@ -12,8 +12,6 @@ fs.mkdirSync(out+'/face-assets',{recursive:true});
 for(const f of ['yunet.onnx','LICENSE-YuNet','LICENSE-ORT','runtime'])fs.cpSync('face-assets/'+f,out+'/face-assets/'+f,{recursive:true});
 copy('desktop/target/'+(process.argv[2]||'debug')+'/selector.exe');
 copy('desktop/target/'+(process.argv[2]||'debug')+'/hardware.exe');
-const index=path.join(out,'index.html');
-fs.writeFileSync(index,fs.readFileSync(index,'utf8').replace('</head>','<link rel="stylesheet" href="/diag-ui.css"><script defer src="/diag-ui.js"></script></head>'));
 copy('desktop/target/'+(process.argv[2]||'debug')+'/WebView2Loader.dll');
 copy('desktop/target/'+(process.argv[2]||'debug')+'/cortes-desktop.exe');
 fs.cpSync('tools',out+'/tools',{recursive:true,filter:f=>fs.statSync(f).isDirectory()||/\.(py|exe|dll)$/i.test(f)});

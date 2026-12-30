@@ -55,6 +55,8 @@ test('leitura direta do modelo exige RAM e respeita CPU e ajuste manual',()=>{
   assert.equal(directRead({},31.9*GB),true);
   assert.equal(directRead({gpuMode:'auto'},15.8*GB),true);
   for(const [pref,total] of [[{},7.9*GB],[{gpuMode:'cpu'},32*GB],[{gpuMode:'manual'},32*GB]]) assert.equal(directRead(pref,total),false);
+  assert.equal(directRead({},31.9*GB,6.1*GB),true);
+  assert.equal(directRead({},31.9*GB,34.4*GB),false);
 });
 
 test('a exportação solta só os modelos do Ollama privado',async()=>{

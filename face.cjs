@@ -3,7 +3,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {createHash,randomUUID} = require('node:crypto');
 const {spawn} = require('node:child_process');
-const assets = path.join(__dirname,'face-assets');
+const engine = require('./engine-path');
+const assets = path.join(engine.root,'face-assets');
 const hash = '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4';
 const valid = data => createHash('sha256').update(data).digest('hex') === hash;
 let loaded;
@@ -143,8 +144,7 @@ function hold(points,fps) {
   return held.length<=2001 ? held : points;
 }
 
-const nativeMeter=[path.join(__dirname,'speech.exe'),path.join(__dirname,'desktop/target/release/speech.exe')]
-  .find(file=>require('node:fs').existsSync(file));
+const nativeMeter=[engine.program('speech.exe')].find(file=>require('node:fs').existsSync(file));
 // Decode the same interval as video, preserving gaps and delayed audio.
 async function audioLevels({file,from,to,ffmpeg,signal,meter=nativeMeter},fps) {
   const child=spawn(ffmpeg,['-nostdin','-loglevel','error','-ss',String(from),'-i',file,
@@ -274,7 +274,7 @@ async function track({file,from,to,anchor,ffmpeg,signal}) {
   const levels=anchor ? null : await audioLevels({file,from,to,ffmpeg,signal},fps);
   if(levels && !levels.some(level=>level>.005)) return [];
   const model = await prepare();
-  const ort = require('./face-assets/runtime/node_modules/onnxruntime-node');
+  const ort = require(path.join(assets,'runtime/node_modules/onnxruntime-node'));
   loaded ||= ort.InferenceSession.create(model,{executionProviders:['cpu'],intraOpNumThreads:2})
     .catch(error=>{loaded=null;throw error;});
   const session = await loaded;

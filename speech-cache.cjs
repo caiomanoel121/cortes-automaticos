@@ -3,10 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:c
 const valid=v=>v && typeof v.backend==='string' && Array.isArray(v.cues) &&
  v.cues.length>0 && v.cues.every((c,i,a)=>typeof c.text==='string' && Number.isFinite(c.start)&&
  Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&(!i||a[i-1].start<=c.start));
-function program(){
- const local=path.join(__dirname,'speech.exe');
- return fs.existsSync(local)?local:path.join(__dirname,'desktop/target/release/speech.exe');
-}
+const program=()=>require('./engine-path').program('speech.exe');
 function native(request,signal){
  signal.throwIfAborted();
  const exe=program();

@@ -296,6 +296,15 @@ function readStorageSettings() {
   if (saved.videoEnhancements?.speakerReframe === true && !saved.videoEnhancements.speakerEngine) {
     storageSettings.videoEnhancements.speakerEngine = 'clipsai';
   }
+  // The new engine tests the GPU and returns to the CPU by itself when it fails.
+  if (!saved.engineVersion) {
+    storageSettings.engineVersion = 6;
+    const vulkanDir = path.join(process.resourcesPath,'tools','whisper-vulkan','1.9.5');
+    if (storageSettings.aiPerformance.gpuMode !== 'cpu' && !storageSettings.videoEnhancements.whisperVulkan &&
+        fs.existsSync(path.join(vulkanDir,'ggml-vulkan.dll'))) {
+      Object.assign(storageSettings.videoEnhancements,{whisperVulkan:true,vulkanDir});
+    }
+  }
   return storageSettings;
 }
 function runFile(exe, args) {
@@ -500,7 +509,7 @@ function createWindow(port) {
     minWidth: 780,
     minHeight: 640,
     backgroundColor: '#f5f7f5',
-    title: 'Cortes Automáticos · 0.5.0',
+    title: 'Cortes Automáticos · '+app.getVersion(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -726,12 +735,16 @@ app.whenReady().then(async () => {
   process.env.CORTES_TOOLS_DIR = toolsDirectory;
   process.env.CORTES_PORT = '0';
   process.env.CORTES_EMBEDDED = '1';
+  process.env.CORTES_LAB = '1';
   localServer = require(path.join(app.getAppPath(), 'server.js'));
   youtubeBrowser = createYoutubeBrowserSession(app.getPath('userData'));
   localServer.readYoutubeBrowserSession = youtubeBrowser.read;
   localServer.trashItem = file => shell.trashItem(file);
   localServer.once('listening', () => {
     createWindow(localServer.address().port);
+    const diagnostics = require('./diagnostics.cjs');
+    diagnostics.start(localServer);
+    diagnostics.watch(localServer);
     require('./maintenance').register({ipcMain,app,mainWindow,toolsDirectory,bundledTools,dialog,paths:readStorageSettings,dataRoot});
   });
   localServer.once('error', async error => {
@@ -770,6 +783,7 @@ app.on('before-quit', event => {
     localServer.finishReview().catch(() => {}).finally(() => app.quit());
     return;
   }
+  if (localServer) require('./diagnostics.cjs').interrupt();
   localServer?.stopOllama?.();
   if (localServer?.listening) localServer.close();
 });

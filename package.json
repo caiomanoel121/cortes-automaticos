@@ -1,6 +1,6 @@
 {
   "name": "cortes-automaticos",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Aplicativo Windows para baixar lives arquivadas e gerar cortes.",
   "main": "electron-main.js",
@@ -27,7 +27,7 @@
       "electron-main.js",
       "preload.js",
       "server.js",
-      "qwen-catalog.json",
+      "qwen-catalog.json", "engine-path.js", "engine-client.js", "speech-cache.cjs", "diagnostics.cjs", "model-engine.cjs", "semantic-bench.cjs", "lab-bridge.cjs", "face.cjs", "editorial.cjs", "diag-ui.js", "diag-ui.css",
       "model-download.js",
       "clip-checks.js",
       "studio-model.js",
@@ -106,6 +106,9 @@
     },
     "extraResources": [
       {"from":"motor/target/release/cortes-engine.exe","to":"cortes-engine.exe"},
+      {"from":"desktop/target/release","to":".","filter":["speech.exe","selector.exe","hardware.exe"]},
+      {"from":"face-assets","to":"face-assets","filter":["**/*"]},
+      {"from":"licencas","to":"licencas"},
       {
         "from": "tools",
         "to": "tools",

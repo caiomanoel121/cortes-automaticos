@@ -68,5 +68,15 @@
     "family": "qwen35moe",
     "digest": "sha256:93c83617a40560a61cda911ee327efdb5b5fbd39caa8b777a4ec565c0af1af3d",
     "manualOnly": false
+  },
+  {
+    "id": "qwen4:35b-a3b-q4_K_M",
+    "quant": "Q4_K_M",
+    "bytes": 36981025364,
+    "license": "Apache-2.0",
+    "requires": "0.30.0",
+    "family": "qwen4moe",
+    "digest": "sha256:daea797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5",
+    "manualOnly": true
   }
 ]

@@ -32,7 +32,7 @@ function savePerf(hw,perf){
 }
 function run(input){
  return new Promise((resolve,reject)=>{
- const child=execFile(path.join(__dirname,'selector.exe'),[],{windowsHide:true,timeout:10000},(err,stdout)=>{
+ const child=execFile(require('./engine-path').program('selector.exe'),[],{windowsHide:true,timeout:10000},(err,stdout)=>{
   if(err)return reject(Error('Modelo incompatível com o motor instalado. Verifique a versão do Ollama.'));
   try{resolve(JSON.parse(stdout))}catch(e){reject(e)}
  });
@@ -49,7 +49,10 @@ async function plan(mode,server){
  const hw=await diag.detect(true);
  const url=await server.labOllama().catch(()=>null);
  const version=url?await fetch(url+'/api/version',{redirect:'error',signal:AbortSignal.timeout(3000)}).then(r=>r.json()).then(x=>x.version).catch(()=>null):null;
- const state=read(),prefs=JSON.parse(process.env.CORTES_AI_PERFORMANCE||'{}');
+ const state=read();
+ // Someone updating from 0.5.0 keeps the model already in use.
+ if(typeof state.manual!=='boolean'&&server.labKeepModel){state.manual=server.labKeepModel(installed);writeAtomicJson(file(),{...read(),manual:state.manual})}
+ const prefs=JSON.parse(process.env.CORTES_AI_PERFORMANCE||'{}');
  const list=catalog.filter(c=>version?compatible(version,c.requires):c.id===base).map(c=>{
   const perf=state.results?.[c.id];
   return {...c,installed:installed(c),perf:perf?.stamp===stamp(hw)&&perf.digest===c.digest&&(!perf.runtime||perf.runtime===version)?perf:null};
@@ -66,4 +69,5 @@ async function plan(mode,server){
  if(!result.limited&&result.model!==current&&!state.manual&&!server.isBusy())server.labSelect(result.model);
  return result;
 }
-module.exports={availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};
+const isManual=()=>read().manual===true;
+module.exports={isManual,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};

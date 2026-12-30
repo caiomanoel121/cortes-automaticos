@@ -38,7 +38,7 @@ async function batches(items,capacity,work,signal) {
 // Mapped reads made Windows spend 30 s or more loading the 9B model. A direct
 // read needs private RAM for whatever stays outside the GPU. The answer must not
 // change between requests, because Ollama reloads a model when its options do.
-function directRead(pref,totalBytes) {
-  return totalBytes >= 15*1024**3 && pref.gpuMode !== 'cpu' && pref.gpuMode !== 'manual';
+function directRead(pref,totalBytes,modelBytes = 0) {
+  return totalBytes >= 15*1024**3 && modelBytes <= totalBytes*.6 && pref.gpuMode !== 'cpu' && pref.gpuMode !== 'manual';
 }
 module.exports={directRead,memoryMonitor,parallelism,batches};

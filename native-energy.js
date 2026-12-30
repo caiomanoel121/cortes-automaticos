@@ -1,11 +1,9 @@
 'use strict';
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
-const path=require('node:path');
 const fs=require('node:fs');
 const run=promisify(execFile);
-const binary=process.env.CORTES_LAB==="1" ? path.join(__dirname,"cortes-engine.exe") : path.join(process.resourcesPath && __dirname.includes('app.asar') ?
-  process.resourcesPath : path.join(__dirname,'motor','target','release'),'cortes-engine.exe');
+const binary=require('./engine-path').program('cortes-engine.exe');
 
 async function nativeEnergy(file,signal){
   signal?.throwIfAborted();

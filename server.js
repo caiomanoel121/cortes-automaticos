@@ -201,12 +201,13 @@ function processingThreads(pref = processingPreferences()) {
   if(diag&&!Number(pref.cpuThreads)&&pref.profile==='fast'&&!lowMemory()&&diag.plan().threads)return diag.plan().threads;
   return pilot.threads(pref,os.availableParallelism(),lowMemory());
 }
-function ollamaPerformanceOptions() {
+const modelBytes = model => require('./qwen-catalog.json').find(item => item.id === model)?.bytes;
+function ollamaPerformanceOptions(model = selectedModel()) {
   const pref = processingPreferences();
   const options = { num_ctx: [2048,4096,8192,16384,32768].includes(Number(pref.contextTokens)) ? Number(pref.contextTokens) : 8192 };
   const threads = Number(pref.cpuThreads);
   if (pref.profile || threads>0) options.num_thread = processingThreads(pref);
-  if (diag && scheduler.directRead(pref,os.totalmem())) options.use_mmap = false;
+  if (diag && scheduler.directRead(pref,os.totalmem(),modelBytes(model))) options.use_mmap = false;
   if (pref.gpuMode === 'cpu') options.num_gpu = 0;
   else if (pref.gpuMode === 'manual' && Number.isInteger(Number(pref.gpuLayers)) && Number(pref.gpuLayers) >= 1) options.num_gpu = Number(pref.gpuLayers);
   return options;
@@ -503,7 +504,7 @@ async function probeWhisperVulkan(folder) {
 }
 
 function whisperGpu(settings) {
-  const useVulkan = Boolean(diag ? settings.whisperVulkan!==false && diag.plan().gpu : settings.whisperVulkan || processingPreferences().profile === 'fast');
+  const useVulkan = Boolean(diag ? (settings.whisperVulkan!==false || processingPreferences().profile === 'fast') && diag.plan().gpu : settings.whisperVulkan || processingPreferences().profile === 'fast');
   const folder = settings.vulkanDir || path.join(TOOLS,'whisper-vulkan','1.9.5');
   const binary = path.join(folder,'whisper-cli.exe');
   const available = useVulkan && path.isAbsolute(folder) && fs.existsSync(binary) && fs.existsSync(path.join(folder,'ggml-vulkan.dll'));
@@ -850,7 +851,7 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
   const requestBody = isApi
     ? { model: ai.model, stream: false, response_format: { type: 'json_object' }, messages, temperature: 0.15, max_tokens: maxTokens }
     // Sampling made equal requests pick different clips.
-    : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(), temperature: 0, num_predict: localMaxTokens } };
+    : { model: ai.model, stream: false, think: false, messages, options: { ...ollamaPerformanceOptions(ai.model), temperature: 0, num_predict: localMaxTokens } };
   let contextLimit;
   if (!isApi) {
     contextLimit = rankingContext(messages,localMaxTokens,ai.plannedContext || requestBody.options.num_ctx,false);
@@ -2027,7 +2028,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       } else {
         const compute = async (pcmDuration,pcmPlan) => {
           const prefs=processingPreferences();
-          const overlap=diag && require('./speech-cache.cjs').canOverlap(input,prefs,pcmDuration,diag.plan().gpu,os.freemem(),lowMemory(),scheduler.directRead(prefs,os.totalmem()));
+          const overlap=diag && require('./speech-cache.cjs').canOverlap(input,prefs,pcmDuration,diag.plan().gpu,os.freemem(),lowMemory(),scheduler.directRead(prefs,os.totalmem(),modelBytes(input.ai?.model)));
           const cancel=new AbortController();
           const timer=overlap && setTimeout(async()=>{
             try{
@@ -2039,7 +2040,7 @@ async function executeJob(input, videoJob, youtubeSession) {
               record.diagnostics.preparingModel=true;
               const response=await fetch(OLLAMA_URL+'/api/generate',{method:'POST',redirect:'error',
                 headers:{'Content-Type':'application/json'},signal:warmSignal,
-                body:JSON.stringify({model:ai.model,stream:false,options:{...ollamaPerformanceOptions(),num_ctx:2048}})});
+                body:JSON.stringify({model:ai.model,stream:false,options:{...ollamaPerformanceOptions(ai.model),num_ctx:2048}})});
               await response.text();
               record.diagnostics.modelPrepared=response.ok;
             }catch{record.diagnostics.modelPrepared=false}
@@ -2337,7 +2338,7 @@ async function checkRankingModel(ai,signal) {
   if (!ollama.available || !ollama.selectedInstalled) {
     throw new Error('Em Configurações → IA e desempenho, selecione ' + model + ' e clique em “Preparar IA local”. Depois, retome o projeto.');
   }
-  if(diag && !require('./model-engine.cjs').installed(require('./qwen-catalog.json').find(item=>item.id===model)))throw Error('Pesos diferentes do catálogo validado. Confira a instalação do modelo.');
+  if(diag && !require('./model-engine.cjs').isManual() && !require('./model-engine.cjs').installed(require('./qwen-catalog.json').find(item=>item.id===model)))throw Error('Pesos diferentes do catálogo validado. Confira a instalação do modelo.');
   return model === ai.model ? ai : {...ai,model};
 }
 
@@ -4236,7 +4237,7 @@ async function generateProject(body,respond,item) {
     if(diag&&settings.provider==='ollama'){
       try{modelPlan=await require('./model-engine.cjs').plan(body.quality?.mode,server)}
       catch(error){return respond(400,{error:error.message})}
-      if(modelPlan.limited)return respond(409,{error:modelPlan.reason});
+      if(modelPlan.limited && !modelPlan.manual)return respond(409,{error:modelPlan.reason});
     }
     const ollama = settings.provider === 'ollama' ? await getOllamaStatus(modelPlan?.model) : null;
     const ai = settings.provider === 'api'
@@ -4319,6 +4320,7 @@ const server = http.createServer(async (req,res) => {
         fs.appendFileSync(path.join(DATA,'logs','desktop.log'),new Date().toISOString()+' '+action+' '+Number(args[0]||0)+'\n');
         return json(res,200,{});
       }
+      if(process.versions.electron && !['modelPlan','modelManual','diagnostics','benchmark'].includes(action))throw Error('Ação indisponível.');
       const value=await require('./lab-bridge.cjs').handle(action,args,server);
       return json(res,200,{value});
     }catch(e){return json(res,400,{error:e.message})}
@@ -4823,9 +4825,18 @@ server.selectLocalVideo = file => {
   return {name:path.basename(file)};
 };
 if(diag){
-  UI_FILES.add('diag-ui.js'); UI_FILES.add('diag-ui.css');
+  UI_FILES.add('diag-ui.js'); UI_FILES.add('diag-ui.css'); UI_FILES.add('engine-client.js');
   server.labModel=selectedModel;
   server.labSelect=saveSelectedModel;
+  // 0.5.0 used the 4B model without saving a choice.
+  server.labKeepModel=installed=>{
+    const catalog=require('./qwen-catalog.json');
+    const has=id=>installed(catalog.find(item=>item.id===id));
+    if(savedSettings()?.model)return ALLOWED_MODELS.has(savedSettings().model);
+    if(!has('qwen3.5:4b') || has(DEFAULT_OLLAMA_MODEL))return false;
+    saveSelectedModel('qwen3.5:4b');
+    return true;
+  };
   server.labOllama=async()=>await connectOllama()?OLLAMA_URL:null;
 }
 module.exports = server;

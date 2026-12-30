@@ -30,11 +30,28 @@ jobs:
       - run: npm ci
       - name: Preparar ferramentas para os testes e o instalador
         shell: pwsh
-        run: .\setup.ps1
+        run: |
+          .\setup.ps1
+          .\setup-whisper-vulkan.ps1
+          node scripts/prepare-face.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compilar o motor
+        shell: pwsh
+        run: |
+          cargo build --release --locked --manifest-path motor/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path desktop/Cargo.toml --bin speech --bin selector --bin hardware
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --bin speech --bin selector
+          exit $LASTEXITCODE
       - run: npm test
       - run: npm run dist:win
       - name: Conferir o instalador e a atualização
         run: node scripts/validate-windows-release.js
+      - name: Abrir o aplicativo com ajustes da 0.5.0
+        shell: pwsh
+        timeout-minutes: 6
+        run: .\scripts\check-startup.ps1
       - name: Publicar release e atualização
         shell: pwsh
         env:

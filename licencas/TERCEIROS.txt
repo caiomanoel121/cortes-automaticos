@@ -1,8 +1,9 @@
 Programas de terceiros incluídos neste instalador
 
 FFmpeg (ffmpeg, ffprobe, ffplay e bibliotecas av*, sw*)
-  Versão N-129927-g09108af8f4-20261212. Licença GPL 3.0 ou posterior, em GPL-3.0.txt.
-  Código-fonte: https://git.ffmpeg.org/ffmpeg.git, commit 09108af8f4
+  Licença GPL 3.0 ou posterior, em GPL-3.0.txt.
+  A versão e o commit exatos aparecem ao executar ffmpeg -version.
+  Código-fonte: https://git.ffmpeg.org/ffmpeg.git
   Compilação: https://github.com/BtbN/FFmpeg-Builds
 
 whisper.cpp e ggml (whisper-cli, parakeet-cli e bibliotecas ggml, whisper, llama e parakeet)
@@ -15,7 +16,7 @@ SDL2 (SDL2.dll)
 
 Node.js (node.exe)
   Copyright Node.js contributors. Licença MIT e licenças dos componentes em:
-  https://github.com/nodejs/node/blob/v24.23.0/LICENSE
+  https://github.com/nodejs/node/blob/main/LICENSE
 
 yt-dlp (yt-dlp.exe)
   Unlicense. O executável inclui componentes com outras licenças, listadas em:
