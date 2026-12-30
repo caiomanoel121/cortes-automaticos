@@ -379,7 +379,7 @@
 
                     <fieldset data-tool="volume" data-lock="fx"><label>Volume (%) <output>100</output><input data-effect="volume" type="range" min="0" max="200" step="1" value="100"></label>
                       <label class="editor-check"><input type="checkbox" data-effect="mute"> Sem som</label></fieldset>
-                    <fieldset data-tool="speed" data-lock="fx"><label>Velocidade<select data-effect="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1× · Original</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></fieldset>
+                    <fieldset data-tool="speed" data-lock="fx"><label>Velocidade<select data-effect="speed"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1× · Original</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></label></fieldset>
                     <div data-tool="follow" class="face-tools"><div data-needs="vertical">
                       <button id="clip-follow-speaker" type="button" class="secondary">Seguir quem está falando</button>
                       <button id="clip-follow-selected" type="button" class="secondary">Escolher o rosto para seguir</button>
@@ -471,6 +471,7 @@
                     <fieldset data-tool="overlay-opacity" data-lock="fx"><label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label></fieldset>
 
                     <div data-tool="motion"><details class="motion-tools"><summary>Movimento</summary><div id="motion-panel"></div></details></div>
+                    <div data-tool="pace" id="pace-panel" class="track-tools"></div>
                     <div data-tool="transition" id="transition-panel" class="track-tools"></div>
                     <div data-tool="track-main" id="tracks-panel" class="track-tools"></div>
                     <div data-tool="track-more" id="tracks-more" class="track-tools"></div>
@@ -838,5 +839,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

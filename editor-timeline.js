@@ -28,7 +28,7 @@
       const spans = time.played(clip,kept);
       time.pieces(clip).forEach((piece,index) => {
         const own = spans.filter(s => s.pieceId === piece.id);
-        if (own.length) add('video','piece',piece.id,own[0].outputStart/speed,own.reduce((sum,s) => sum+time.lengthOf(s),0)/speed,'Trecho '+(index+1),{locked,start:piece.start,end:piece.end});
+        if (own.length) add('video','piece',piece.id,own[0].outputStart/speed,own.reduce((sum,s) => sum+time.lengthOf(s),0)/speed,'Trecho '+(index+1)+rhythm(piece),{locked,start:piece.start,end:piece.end});
       });
       if (clip.customCaptions) clip.customCaptions.forEach((c,i) => mapped('caption','caption',i,c.start,c.end,c.text || 'Sem texto'));
       else {
@@ -84,6 +84,7 @@
 
   // Leva um ponto da linha do tempo para outro lugar e devolve o tempo na gravação.
   // Se o trecho vizinho volta no tempo, segue em linha reta.
+  const rhythm = p => p.freeze ? ' · parado' : (p.curve ? ' · curva' : p.speed ? ' · '+String(p.speed).replace('.',',')+'×' : '')+(p.reverse ? ' · ao contrário' : '');
   function travel(source,at,delta,rate,edge) {
     const nudge = edge === 'end' ? .001 : 0, from = source(at-nudge)+nudge, to = source(at+delta-nudge)+nudge;
     const straight = (to-from)*delta < 0;

@@ -6,7 +6,7 @@
 })(function () {
   const INSPECTOR = {
     clip:{title:'Corte',main:['format','square','layers','background'],more:['title','copy-layout','find-webcam','bounds']},
-    piece:{title:'Vídeo',main:['volume','speed','follow','transition'],
+    piece:{title:'Vídeo',main:['volume','speed','follow','pace','transition'],
       more:['motion','look','zoom','rotate','fades','stabilize','cleanup','sound-fades','resolution','copy-effects']},
     caption:{title:'Legenda',main:['caption-text','caption-place','caption-style','caption-burn'],more:['caption-look','caption-words']},
     text:{title:'Texto',main:['overlay-text','overlay-style','overlay-color','overlay-size'],

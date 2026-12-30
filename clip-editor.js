@@ -457,14 +457,16 @@
   function applyPreviewAudio(time) {
     const fx = draftPreviewMode.value === 'clip' && clip.effects;
     const speed = fx?.speed || 1;
-    const key = project.id+':'+clip.id+':'+draftPreviewMode.value+':'+(fx?.volume ?? 100)+':'+Boolean(fx?.mute);
-    if (draftVideo.playbackRate !== speed) draftVideo.playbackRate = speed;
+    const part = fx || draftPreviewMode.value === 'clip' ? draftRhythm() : null, still = Boolean(part?.freeze || part?.reverse);
+    const key = project.id+':'+clip.id+':'+draftPreviewMode.value+':'+(fx?.volume ?? 100)+':'+Boolean(fx?.mute)+still;
+    const rate = part?.reverse ? .0625 : Math.max(.0625,Math.min(16,speed*(part ? cortesTime.rateOf(part) : 1)));
+    if (Math.abs(draftVideo.playbackRate-rate) > .0005) draftVideo.playbackRate = rate;
     if (previewAudioKey !== key || fx?.audioIn || fx?.audioOut || fx?.keys?.volume) {
       previewAudioKey = key;
       const duration = draftLength(clip), elapsed = draftOutput(clip,time)/speed;
       const from = effects.fadeLength(fx?.audioIn || 0,duration), to = effects.fadeLength(fx?.audioOut || 0,duration);
       const gain = effects.audioGain(Math.min(from ? elapsed/from : 1,to ? (duration-elapsed)/to : 1),fx?.audioCurve);
-      setVolume(fx?.mute ? 0 : (fx?.keys?.volume ? motion.valueAt(fx,'volume',time) : fx?.volume ?? 100)/100*gain);
+      setVolume(fx?.mute || still ? 0 : (fx?.keys?.volume ? motion.valueAt(fx,'volume',time) : fx?.volume ?? 100)/100*gain);
     }
   }
 

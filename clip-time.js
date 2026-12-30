@@ -188,11 +188,20 @@
   }
 
   // Para a imagem no instante `time` por `seconds`, com o resto do trecho seguindo depois.
-  function freeze(clip,pieceId,time,seconds,[stillId,restId]) {
+  const stillWidth = seconds => Math.max(MIN_PIECE,seconds*.0625);
+  function setPace(clip,pieceId,value) {
+    return change(clip,pieceId,p => {
+      const {speed,curve,freeze,reverse,...rest} = p, next = {...rest,...pace(value)};
+      if (next.freeze) next.end = round(next.start+stillWidth(next.freeze));
+      if (next.reverse && next.end-next.start > MAX_REVERSE+EPS) throw new Error('O vídeo ao contrário vale para trechos de até 30 segundos. Divida o trecho antes.');
+      return [next];
+    });
+  }
+  function freeze(clip,pieceId,time,seconds,[stillId,restId],limit = Infinity) {
     const at = round(time);
     return change(clip,pieceId,p => {
       if (p.freeze) throw new Error('Este trecho já está congelado.');
-      const still = {id:stillId,start:at,end:round(at+Math.max(MIN_PIECE,seconds*.0625)),freeze:seconds};
+      const width = stillWidth(seconds), from = round(Math.max(0,Math.min(at,limit-width))), still = {id:stillId,start:from,end:round(from+width),freeze:seconds};
       const before = at-p.start >= MIN_PIECE-EPS, after = p.end-at >= MIN_PIECE-EPS;
       if (!before || !after) return (p.reverse ? !after : !before) ? [still,p] : [p,still];
       const [a,b] = halves(p,at,restId);
@@ -209,8 +218,9 @@
   }
 
   const remove = (clip,ids) => withPieces(clip,pieces(clip).filter(p => !ids.includes(p.id)));
-  const cutLeft = (clip,pieceId,time) => trim(clip,pieceId,'start',time,pieces(clip).find(p => p.id === pieceId));
-  const cutRight = (clip,pieceId,time) => trim(clip,pieceId,'end',time,pieces(clip).find(p => p.id === pieceId));
+  // Esquerda e direita do que se vê: no reverso, o lado esquerdo é o fim na gravação.
+  const cutTo = (side,opposite) => (clip,pieceId,time) => { const p = pieces(clip).find(x => x.id === pieceId); return trim(clip,pieceId,p?.reverse ? opposite : side,time,p); };
+  const cutLeft = cutTo('start','end'), cutRight = cutTo('end','start');
 
   function move(clip,pieceId,index) {
     const list = pieces(clip).slice(), from = list.findIndex(p => p.id === pieceId);
@@ -255,5 +265,5 @@
     return {clip:next,from};
   }
 
-  return {pace,halves,freeze,lengthOf,rateOf,outAt,inAt,across,MAX_REVERSE,normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  return {pace,halves,setPace,freeze,lengthOf,rateOf,outAt,inAt,across,MAX_REVERSE,normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });

@@ -59,6 +59,7 @@
       "text-view.js",
       "transitions.js",
       "transition-view.js",
+      "pace-view.js",
       "result-view.js",
       "editor-theme.css",
       "clip-effects.js",

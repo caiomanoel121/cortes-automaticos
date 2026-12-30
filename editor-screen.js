@@ -139,7 +139,7 @@
       $('#inspector-more').open = false;
       $('#inspector-title').textContent = title;
       const note = $('#inspector-note');
-      note.textContent = next === 'piece' ? 'Estes ajustes valem para o corte inteiro. A transição é só deste trecho.' : '';
+      note.textContent = next === 'piece' ? 'Estes ajustes valem para o corte inteiro. Ritmo e transição são só deste trecho.' : '';
       note.hidden = !note.textContent;
     }
     if (kind === 'overlay' && ids.length) window.cortesEditor.pickOverlay(Number(ids[0]));
@@ -373,7 +373,10 @@
       const media = draftMediaBounds(c);
       if (edge) {
         const piece = T.pieces(c).find(p => p.id === item.id);
-        try { A.apply(c,T.trim(c,item.id,edge,piece[edge]+delta*rate,media)); } catch { /* menor que o mínimo: fica como estava */ }
+        if (piece.freeze) return;
+        const side = piece.reverse ? edge === 'start' ? 'end' : 'start' : edge;
+        const pace = (piece.end-piece.start)/Math.max(.001,item.width*rate)*(piece.reverse ? -1 : 1);
+        try { A.apply(c,T.trim(c,item.id,side,piece[side]+delta*rate*pace,media)); } catch { /* menor que o mínimo: fica como estava */ }
         return;
       }
       A.apply(c,T.move(c,item.id,drag.others.filter(center => center < pointer).length));

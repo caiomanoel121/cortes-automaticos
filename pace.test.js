@@ -81,3 +81,16 @@ test('FFmpeg de verdade: ritmo, congelado e reverso no quadro certo',noTool,asyn
   const probe=JSON.parse(execFileSync(path.join(__dirname,'tools','ffprobe.exe'),['-v','error','-show_entries','stream=duration','-of','json','fim.mp4'],{cwd:dir,windowsHide:true}));
   for(const s of probe.streams)near(Number(s.duration),T.duration(c),.1);
 });
+test('no reverso, esquerda e direita seguem o que se vê; congelar no fim cabe no vídeo',()=>{
+  const c=clip([{id:'a',start:0,end:8,reverse:true}]);
+  assert.deepEqual([T.cutLeft(c,'a',6).start,T.cutLeft(c,'a',6).end],[0,6]);
+  assert.deepEqual([T.cutRight(c,'a',2).start,T.cutRight(c,'a',2).end],[2,8]);
+  const f=T.freeze(clip([{id:'a',start:0,end:8}]),'a',7.95,3,['x','y'],8);assert.ok(f.end<=8&&f.pieces.some(p=>p.freeze===3));
+});
+test('trocar o ritmo de um trecho',()=>{
+  const c=clip([{id:'a',start:0,end:4,speed:2},{id:'b',start:4,end:8,transition:{type:'fade',seconds:1}}]);
+  assert.deepEqual(T.setPace(c,'a',{curve:[1,2,4,2,1]}).pieces[0],{id:'a',start:0,end:4,curve:[1,2,4,2,1]});
+  assert.equal(T.setPace(c,'b',{speed:4}).pieces[1].transition.type,'fade');
+  assert.throws(()=>T.setPace(clip([{id:'a',start:0,end:40}]),'a',{reverse:true}),/30 segundos/);
+  const f=T.setPace(T.freeze(c,'a',2,2,['x','y']),'x',{freeze:8});assert.ok(Math.abs(T.duration(f)-14)<.002);assert.equal(f.pieces[1].end-f.pieces[1].start,.5);
+});

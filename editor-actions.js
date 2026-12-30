@@ -144,7 +144,7 @@
   function mark(ctx,edge) {
     const {clip} = ctx, at = source(ctx), list = time.pieces(clip), index = list.findIndex(p => p.id === at.pieceId);
     const kept = edge === 'in' ? list.slice(index) : list.slice(0,index+1);
-    const cut = {...kept[edge === 'in' ? 0 : kept.length-1],[edge === 'in' ? 'start' : 'end']:at.time};
+    const base = kept[edge === 'in' ? 0 : kept.length-1], cut = {...base,[(edge === 'in') !== !!base.reverse ? 'start' : 'end']:at.time};
     if (cut.end-cut.start < time.MIN_PIECE) {
       if (kept.length < 2) throw new Error('Deixe pelo menos um segundo de vídeo no corte.');
       kept.splice(edge === 'in' ? 0 : kept.length-1,1);

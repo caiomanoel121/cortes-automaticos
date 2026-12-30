@@ -22,14 +22,14 @@ function playDraftPiece(clip,index,time) {
   if (!range) return;
   draftPiece = index;
   draftEnd = range.end;
-  seekDraftTime(time ?? range.start,true);
+  seekDraftTime(time ?? (range.reverse ? range.end-.001 : range.start),true);
 }
 
 // Posição no vídeo final, antes da velocidade. Um trecho repetido tem mais de uma.
 function draftOutput(clip = draftProject?.clips[draftIndex],time = draftTime()) {
   if (!clip) return 0;
   const range = draftEnd !== null && draftPiece !== null ? draftPieces(clip)[draftPiece] : null;
-  if (range && time >= range.start-.05 && time <= range.end+.05) return range.outputStart+Math.max(0,Math.min(range.end,time)-range.start);
+  if (range && time >= range.start-.05 && time <= range.end+.05) return cortesTime.outAt(range,Math.max(range.start,Math.min(range.end,time)));
   const kept = draftKept(clip), found = cortesTime.toOutput(clip,time,kept)[0];
   if (found !== undefined) return found;
   if (time >= clip.end) return cortesTime.duration(clip,kept);
@@ -40,10 +40,10 @@ function seekDraftOutput(output) {
   const clip = draftProject?.clips[draftIndex];
   if (!clip) return;
   const list = draftPieces(clip);
-  let index = list.findIndex(r => output < r.outputStart+r.end-r.start-1e-6);
+  let index = list.findIndex(r => output < r.outputStart+cortesTime.lengthOf(r)-1e-6);
   if (index < 0) index = list.length-1;
   const range = list[index];
-  playDraftPiece(clip,index,Math.min(range.end,range.start+Math.max(0,output-range.outputStart)));
+  playDraftPiece(clip,index,Math.max(range.start,Math.min(range.end,cortesTime.inAt(range,Math.max(range.outputStart,output)))));
 }
 let draftMediaStart = 0;
 let draftFrame = null;
@@ -894,12 +894,18 @@ function extendDraftClip(field, seconds) {
 
 $('#draft-extend-start').onclick = () => extendDraftClip('start',-5);
 $('#draft-extend-end').onclick = () => extendDraftClip('end',5);
+// A parte que está tocando, com o ritmo dela.
+function draftRhythm() {
+  return draftEnd !== null && draftPiece !== null ? draftPieces(draftProject.clips[draftIndex])[draftPiece] : null;
+}
 function pauseDraftAtEnd() {
-  if (draftVideo.paused || draftEnd === null || draftTime() < draftEnd) return;
+  if (draftVideo.paused || draftEnd === null) return;
+  const now = draftRhythm();
+  if (now?.reverse ? draftTime() > now.start+.045 : draftTime() < draftEnd) return;
   if (draftVideo.seeking) return;
   if (draftPiece !== null) {
     const clip = draftProject.clips[draftIndex], list = draftPieces(clip), next = list[draftPiece+1];
-    if (next && Math.abs(next.start-list[draftPiece].end) < .002) {
+    if (next && (now.reverse ? next.reverse && Math.abs(next.end-now.start) < .002 : !next.reverse && Math.abs(next.start-now.end) < .002)) {
       // Emenda sem corte: continua tocando, sem buscar de novo.
       draftPiece++;
       draftEnd = next.end;
@@ -908,7 +914,7 @@ function pauseDraftAtEnd() {
     if (next) { playDraftPiece(clip,draftPiece+1); return; }
   }
   if(window.studio5?.advance())return;
-  const end = draftEnd;
+  const end = now?.reverse ? now.start : draftEnd;
   resetDraftRange();
   draftVideo.pause();
   seekDraftTime(end);
