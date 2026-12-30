@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
+const clipTime = require('./clip-time');
 const {captionPlace} = require('./editor-layout');
 
 function normalize(items) {
@@ -61,8 +62,8 @@ async function render({file,customCaptions,clip,keep,speed=1,tool,runVideo,burn,
       const start=Math.max(range.start,cue.start-clip.start);
       const end=Math.min(range.end,cue.end-clip.start);
       const text=cue.text.trim().replace(/\r\n?/g,'\n').replace(/\n\s*\n/g,'\n');
-      if(end>start&&text) cues.push({...cue,text,start:(range.outputStart+start-range.start)/speed,
-        end:(range.outputStart+end-range.start)/speed});
+      if(end>start&&text) cues.push({...cue,text,start:clipTime.across(range,start,end).start/speed,
+        end:clipTime.across(range,start,end).end/speed});
     }
   }
   cues.sort((a,b)=>a.start-b.start);

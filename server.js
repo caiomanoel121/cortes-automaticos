@@ -33,6 +33,7 @@ const editorEffects = require('./clip-effects');
 const clipTime = require('./clip-time');
 const clipSource = require('./clip-source');
 const transitions = require('./transitions');
+const motion = require('./motion');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
@@ -1370,7 +1371,7 @@ function subtitleCues(segments, clip, keepRanges = null, wordCaptions = false, s
     parts.forEach((text,i)=>{const end=i===parts.length-1?b-clip.start:cursor+(b-a)*weights[i]/total;words.push({start:cursor,end,text});cursor=end;});
   }
   let mapped=words;
-  if(keepRanges?.length){mapped=[];for(const word of words)for(const range of keepRanges){const a=Math.max(word.start,range.start),b=Math.min(word.end,range.end);if(b>a)mapped.push({start:range.outputStart+a-range.start,end:range.outputStart+b-range.start,text:word.text});}mapped.sort((a,b)=>a.start-b.start);}
+  if(keepRanges?.length){mapped=[];for(const word of words)for(const range of keepRanges){const a=Math.max(word.start,range.start),b=Math.min(word.end,range.end);if(b>a)mapped.push({...clipTime.across(range,a,b),text:word.text});}mapped.sort((a,b)=>a.start-b.start);}
   if(!wordCaptions)return mapped;
   const cues=[];let group=[];
   function flush() {
@@ -1476,7 +1477,7 @@ function exportDraftCaptions(record,clip,keep) {
     const end = Math.min(cue.end-clip.start,range.end);
     const fragment = (start > cue.start-clip.start || end < cue.end-clip.start) && end-start < .2;
     return end > start && !(record.captionTiming === 2 && fragment)
-      ? [{start:range.outputStart+start-range.start,end:range.outputStart+end-range.start,text:cue.text}] : [];
+      ? [{...clipTime.across(range,start,end),text:cue.text}] : [];
   }));
   return formatSrt(output.sort((a,b) => a.start-b.start));
 }
@@ -1593,7 +1594,7 @@ function stageClipLayers(fx,projectId,srt,horizontal) {
   const layers = [];
   const directory = path.dirname(srt);
   for (const [index,layer] of fx.overlays.entries()) {
-    if (!layer.opacity || (layer.kind === 'text' && !layer.text)) continue;
+    if (!layer.opacity && !motion.isMoving(layer,'overlay') || (layer.kind === 'text' && !layer.text)) continue;
     const entry = {layer};
     if (layer.kind === 'image') {
       const file = editorAsset(projectId,layer.asset);
@@ -1672,7 +1673,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const clipVideo = media.file;
   const fx = editorEffects.normalize(c.effects,c);
   const hasEffects = editorEffects.isEdited(fx);
-  const duration = keep.reduce((total,range) => total+range.end-range.start,0);
+  const duration = keep.reduce((total,range) => total+clipTime.lengthOf(range),0);
   const seconds = duration/fx.speed;
   const captions = singleWordSrt(scaleSrt(reviewedSrt ?? learnedSubtitles.apply(input.memoryProfile,writeSrt(captionSegments,c,keep,enhancements.wordCaptions)),1/fx.speed));
   const burn = input.burnSubtitles && Boolean(captions.trim());
@@ -1683,8 +1684,9 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const words = burn && c.captionStyle === 'pink' ? (alignedWords || []).flatMap(word => keep.flatMap(range => {
     const start = Math.max(range.start,word.start-c.start);
     const end = Math.min(range.end,word.end-c.start);
-    return end > start ? [{text:word.text,start:(range.outputStart+start-range.start)/fx.speed,
-      end:(range.outputStart+end-range.start)/fx.speed}] : [];
+    if (end <= start) return [];
+    const place = clipTime.across(range,start,end);
+    return [{text:word.text,start:place.start/fx.speed,end:place.end/fx.speed}];
   })).sort((a,b)=>a.start-b.start) : [];
   const captionFilter = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle,words,c.captionPos) : null;
   const ffmpeg = tool('ffmpeg');

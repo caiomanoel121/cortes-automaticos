@@ -47,6 +47,8 @@
       const result = {id:clip.id,start:clip.start,end:clip.end,selected:clip.selected,discardReason:clip.discardReason};
       if (clip.exported) return result;
       for (const key of KEYS) if (!(key in result)) result[key] = clip[key];
+      // Ausente quer dizer "não mudou": para limpar, vai null.
+      for (const key of ['pieces','transition']) result[key] ??= null;
       if (!clip.titleEdited) result.title = undefined;
       return result;
     })};

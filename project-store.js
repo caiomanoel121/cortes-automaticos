@@ -23,7 +23,7 @@ function writeAtomicJson(file,value) {
 
 function projectStore(directory) {
   const summaries = new Map(), originals = new Set();
-  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos || /"(keys|anim|ownPauses|transition)":/.test(JSON.stringify(clip)));
+  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos || /"(curve|freeze|reverse|keys|anim|ownPauses|transition)":/.test(JSON.stringify(clip)));
   const validId = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
   const fileFor = id => path.join(directory, id + '.json');
   const backupFor = id => path.join(directory, id + '.antes-0.8.json');
@@ -165,9 +165,10 @@ function joinSelections(first,second) {
   const enter = Time.normalizeTransition(second.transition);
   if (second.markers?.length) joined.markers = [...first.markers || [],...second.markers];
   if (!enter && ![first,second].some(clip => clip.pieces || Time.openingRanges(clip)) && Math.abs(first.end-second.start) <= .001) return joined;
-  const pieces = [Time.pieces(first),Time.pieces(second)].flatMap((list,side) => list.map(({start,end,transition},i) => {
+  const pieces = [Time.pieces(first),Time.pieces(second)].flatMap((list,side) => list.map((piece,i) => {
+    const {start,end,transition} = piece;
     const entry = side && !i ? enter : i ? transition : undefined;
-    return {id:randomUUID(),start,end,...(entry ? {transition:entry} : {})};
+    return {id:randomUUID(),start,end,...Time.pace(piece),...(entry ? {transition:entry} : {})};
   }));
   Object.assign(joined,Time.withPieces({...first,tracks:undefined},pieces),{...(joined.markers ? {markers:joined.markers} : {}),...(joined.ownPauses ? {ownPauses:true} : {}),pieces,tracks:first.tracks});
   return {...joined,suggestedStart:joined.start,suggestedEnd:joined.end};

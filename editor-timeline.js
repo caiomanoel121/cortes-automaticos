@@ -28,7 +28,7 @@
       const spans = time.played(clip,kept);
       time.pieces(clip).forEach((piece,index) => {
         const own = spans.filter(s => s.pieceId === piece.id);
-        if (own.length) add('video','piece',piece.id,own[0].outputStart/speed,own.reduce((sum,s) => sum+s.end-s.start,0)/speed,'Trecho '+(index+1),{locked,start:piece.start,end:piece.end});
+        if (own.length) add('video','piece',piece.id,own[0].outputStart/speed,own.reduce((sum,s) => sum+time.lengthOf(s),0)/speed,'Trecho '+(index+1),{locked,start:piece.start,end:piece.end});
       });
       if (clip.customCaptions) clip.customCaptions.forEach((c,i) => mapped('caption','caption',i,c.start,c.end,c.text || 'Sem texto'));
       else {

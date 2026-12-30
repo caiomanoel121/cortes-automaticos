@@ -34,8 +34,9 @@
       if (!p || typeof p.id !== 'string' || !p.id || p.id.length > 64 || ids.has(p.id) ||
           !Number.isFinite(p.start) || !Number.isFinite(p.end) || p.start < 0 || p.end-p.start < MIN_PIECE-EPS) invalid();
       ids.add(p.id);
-      const {transition,...rest} = p, enter = normalizeTransition(transition);
-      return {...rest,start:round(p.start),end:round(p.end),...(enter ? {transition:enter} : {})};
+      const {transition,speed,curve,freeze,reverse,...rest} = p, enter = normalizeTransition(transition), rhythm = pace(p);
+      if (rhythm.reverse && p.end-p.start > MAX_REVERSE+EPS) throw new Error('O vídeo ao contrário vale para trechos de até 30 segundos. Divida o trecho antes.');
+      return {...rest,start:round(p.start),end:round(p.end),...rhythm,...(enter ? {transition:enter} : {})};
     });
     if (total(list) < MIN_CLIP-EPS) invalid();
     return list;
@@ -63,17 +64,54 @@
     return next;
   }
 
+  // Ritmo de um trecho: velocidade, curva de 5 pontos, quadro parado ou ao contrário.
+  const RATE = [.25,4], MAX_REVERSE = 30, STEPS = 12;
+  const clampRate = n => Math.min(RATE[1],Math.max(RATE[0],n));
+  const curveAt = (curve,x) => { const p = x*(curve.length-1), i = Math.min(curve.length-2,Math.floor(p)); return curve[i]+(curve[i+1]-curve[i])*(p-i); };
+  function pace(p) {
+    if (Number.isFinite(p.freeze) && p.freeze > 0) return {freeze:Math.max(.1,Math.min(10,p.freeze))};
+    const result = {};
+    if (Array.isArray(p.curve) && p.curve.length === 5 && p.curve.every(Number.isFinite)) result.curve = p.curve.map(clampRate);
+    else if (Number.isFinite(p.speed) && p.speed > 0 && p.speed !== 1) result.speed = clampRate(p.speed);
+    if (p.reverse === true) result.reverse = true;
+    return result;
+  }
+  // Uma parte da saída guarda `length` quando ele difere do tamanho na gravação.
+  const lengthOf = r => r.length ?? r.end-r.start;
+  const rateOf = r => r.length === undefined ? 1 : (r.end-r.start)/r.length;
+  const outAt = (r,at) => r.length === undefined ? r.outputStart+at-r.start : r.outputStart+(r.reverse ? r.end-at : at-r.start)/rateOf(r);
+  const inAt = (r,output) => r.length === undefined ? r.start+output-r.outputStart : r.reverse ? r.end-(output-r.outputStart)*rateOf(r) : r.start+(output-r.outputStart)*rateOf(r);
+  // Um intervalo da gravação dentro de uma parte, já na saída.
+  const across = (r,from,to) => r.reverse ? {start:outAt(r,to),end:outAt(r,from)} : {start:outAt(r,from),end:outAt(r,to)};
+
   // As partes tocadas, em ordem de saída. `kept` são as faixas que sobraram das pausas.
   function spans(clip,kept) {
     const result = [];
+    const whole = clip.effects?.speed || 1;
+    const add = (piece,start,end,rate,extra) => {
+      const part = {pieceId:piece.id,start:round(start),end:round(end),outputStart:round(outputStart)};
+      if (extra?.freeze || extra?.reverse || rate !== 1) Object.assign(part,{length:extra?.freeze ? extra.freeze : (part.end-part.start)/(clampRate(rate*whole)/whole)},extra);
+      result.push(part);
+      outputStart += lengthOf(part);
+    };
     let outputStart = 0;
     for (const piece of pieces(clip)) {
+      const {speed = 1,curve,freeze,reverse} = pace(piece);
       const from = piece.start-clip.start, to = piece.end-clip.start;
+      if (freeze) { add(piece,from,to,1,{freeze:freeze*whole}); continue; }
+      if (curve) {
+        const step = (to-from)/STEPS;
+        for (let i = 0; i < STEPS; i++) {
+          const at = reverse ? STEPS-1-i : i;
+          add(piece,from+at*step,from+(at+1)*step,curveAt(curve,(i+.5)/STEPS),reverse && {reverse:true});
+        }
+        continue;
+      }
+      if (reverse) { add(piece,from,to,speed,{reverse:true}); continue; }
       for (const range of kept || [{start:from,end:to}]) {
         const start = Math.max(from,range.start), end = Math.min(to,range.end);
         if (end-start < (kept ? .04 : EPS)) continue;
-        result.push({pieceId:piece.id,start:round(start),end:round(end),outputStart:round(outputStart)});
-        outputStart += end-start;
+        add(piece,start,end,speed);
       }
     }
     return result;
@@ -91,15 +129,15 @@
     return {index,time:list[index]?.start ?? clip.start,range:list[index]};
   }
 
-  const keep = (clip,kept = null) => spans(clip,kept).map(({start,end,outputStart}) => ({start,end,outputStart}));
-  const duration = (clip,kept = null) => round(total(spans(clip,kept)));
+  const keep = (clip,kept = null) => spans(clip,kept).map(({pieceId,...range}) => range);
+  const duration = (clip,kept = null) => round(spans(clip,kept).reduce((sum,r) => sum+lengthOf(r),0));
 
   function toOutput(clip,time,kept = null) {
     const at = time-clip.start, list = spans(clip,kept);
     const inside = list.filter(r => at >= r.start-EPS && at < r.end-EPS);
     // O fim de um trecho só conta quando nenhum outro começa ali.
     const found = inside.length ? inside : list.filter(r => Math.abs(at-r.end) <= EPS);
-    return found.map(r => round(r.outputStart+at-r.start));
+    return found.map(r => round(outAt(r,at)));
   }
 
   // Onde um intervalo da fonte aparece na saída. Uma parte por aparição.
@@ -108,19 +146,20 @@
     for (const r of spans(clip,kept)) {
       const a = Math.max(from-clip.start,r.start), b = Math.min(to-clip.start,r.end);
       if (b-a < EPS) continue;
-      const start = round(r.outputStart+a-r.start), last = parts.at(-1);
-      if (last && Math.abs(last.start+last.length-start) < .002 && Math.abs(last.until-a) < .002) { last.length = round(last.length+b-a); last.until = b; }
-      else parts.push({start,length:round(b-a),until:b});
+      const place = across(r,a,b), start = round(place.start), length = place.end-place.start, last = parts.at(-1);
+      const [enter,leave] = r.reverse ? [b,a] : [a,b];
+      if (last && Math.abs(last.start+last.length-start) < .002 && Math.abs(last.until-enter) < .002) { last.length = round(last.length+length); last.until = leave; }
+      else parts.push({start,length:round(length),until:leave});
     }
     return parts.map(({start,length}) => ({start,length}));
   }
 
   function toSource(clip,output,kept = null) {
     const list = spans(clip,kept);
-    const range = list.find(r => output < r.outputStart+r.end-r.start-EPS) || list.at(-1);
+    const range = list.find(r => output < r.outputStart+lengthOf(r)-EPS) || list.at(-1);
     if (!range) return {time:clip.start,pieceId:pieces(clip)[0].id};
-    const inside = Math.min(range.end-range.start,Math.max(0,output-range.outputStart));
-    return {time:round(clip.start+range.start+inside),pieceId:range.pieceId};
+    const at = inAt(range,Math.min(range.outputStart+lengthOf(range),Math.max(range.outputStart,output)));
+    return {time:round(clip.start+at),pieceId:range.pieceId};
   }
 
   function change(clip,pieceId,edit) {
@@ -133,8 +172,31 @@
     const at = round(time);
     return change(clip,pieceId,p => {
       if (at-p.start < MIN_PIECE-EPS || p.end-at < MIN_PIECE-EPS) throw new Error('Posicione o cursor mais para dentro do trecho.');
-      const {transition,...rest} = p;
-      return [{...p,end:at},{...rest,id:newId,start:at}];
+      return halves(p,at,newId);
+    });
+  }
+  // Os dois lados de um trecho, na ordem em que tocam.
+  function halves(p,at,newId) {
+      const {transition,...rest} = p, left = {...p,end:at}, right = {...rest,id:newId,start:at};
+      if (p.freeze) return [left,right];
+      if (p.curve) {
+        // Cada lado fica com o pedaço da curva que já tinha.
+        const x = (at-p.start)/(p.end-p.start), sample = (from,to) => p.curve.map((_,i) => round(curveAt(p.curve,from+(to-from)*i/4)));
+        [left.curve,right.curve] = p.reverse ? [sample(1-x,1),sample(0,1-x)] : [sample(0,x),sample(x,1)];
+      }
+      return p.reverse ? [{...right,id:p.id,...(transition ? {transition} : {})},{...left,id:newId,transition:undefined}].map(({transition,...x}) => transition ? {...x,transition} : x) : [left,right];
+  }
+
+  // Para a imagem no instante `time` por `seconds`, com o resto do trecho seguindo depois.
+  function freeze(clip,pieceId,time,seconds,[stillId,restId]) {
+    const at = round(time);
+    return change(clip,pieceId,p => {
+      if (p.freeze) throw new Error('Este trecho já está congelado.');
+      const still = {id:stillId,start:at,end:round(at+Math.max(MIN_PIECE,seconds*.0625)),freeze:seconds};
+      const before = at-p.start >= MIN_PIECE-EPS, after = p.end-at >= MIN_PIECE-EPS;
+      if (!before || !after) return (p.reverse ? !after : !before) ? [still,p] : [p,still];
+      const [a,b] = halves(p,at,restId);
+      return [a,still,b];
     });
   }
 
@@ -171,10 +233,17 @@
     // O título de abertura dura 4 s: ou aparece inteiro, ou não aparece.
     if (from > 0 && from < 4) from = at < length ? 0 : Math.min(4,all);
     from = round(from);
-    const to = Math.min(all,from+length), list = [];
+    const to = Math.min(all,from+length), list = [], seen = new Set();
     for (const span of played(clip,kept)) {
-      const a = Math.max(from,span.outputStart), b = Math.min(to,span.outputStart+span.end-span.start);
-      if (b-a >= MIN_PIECE) list.push({id:String(list.length),start:round(span.start+a-span.outputStart),end:round(span.start+b-span.outputStart)});
+      const a = Math.max(from,span.outputStart), b = Math.min(to,span.outputStart+lengthOf(span));
+      if (b-a < MIN_PIECE) continue;
+      const [start,end] = [inAt(span,a),inAt(span,b)].sort((x,y) => x-y), part = {id:String(list.length),start:round(start),end:round(end)};
+      if (span.freeze) Object.assign(part,{end:Math.max(part.end,round(part.start+MIN_PIECE)),freeze:(b-a)/speed});
+      else if (span.length !== undefined) Object.assign(part,rateOf(span) !== 1 ? {speed:rateOf(span)} : {},span.reverse ? {reverse:true} : {});
+      const enter = list.length && normalizeTransition(pieces(clip).find(p => p.id === span.pieceId)?.transition);
+      if (enter && !seen.has(span.pieceId)) part.transition = enter;
+      seen.add(span.pieceId);
+      if (part.end-part.start >= MIN_PIECE-EPS) list.push(part);
     }
     const next = withPieces({...clip,tracks:(clip.tracks || []).flatMap(t => {
       if (t.linked) return [t];
@@ -186,5 +255,5 @@
     return {clip:next,from};
   }
 
-  return {normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  return {pace,halves,freeze,lengthOf,rateOf,outAt,inAt,across,MAX_REVERSE,normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });

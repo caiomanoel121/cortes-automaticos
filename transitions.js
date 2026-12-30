@@ -20,15 +20,17 @@
       if (last !== null && start < last-.002) index++;
       while (index < all.length-1 && !fits(all[index])) index++;
       last = end;
-      return {pieceId:all[index].id,start,end,outputStart:range.outputStart};
+      return {pieceId:all[index].id,start,end,outputStart:range.outputStart,...(range.length === undefined ? {} : {length:range.length,reverse:range.reverse,freeze:range.freeze})};
     }));
   }
   function fromSpans(clip,spans) {
     const speed = clip.effects?.speed || 1, all = time.pieces(clip), groups = [];
     for (const span of spans) {
       const last = groups.at(-1);
-      if (last?.id === span.pieceId) { last.length += span.end-span.start; last.end = span.end; }
-      else groups.push({id:span.pieceId,at:span.outputStart,length:span.end-span.start,end:span.end});
+      // Último instante mostrado: no reverso é o começo; no congelado, o próprio quadro.
+      const length = time.lengthOf(span), end = span.reverse || span.freeze ? round(span.start+.04) : span.end;
+      if (last?.id === span.pieceId) { last.length += length; last.end = end; }
+      else groups.push({id:span.pieceId,at:span.outputStart,length,end});
     }
     return groups.flatMap((group,i) => {
       const chosen = i && time.normalizeTransition(all.find(p => p.id === group.id)?.transition);

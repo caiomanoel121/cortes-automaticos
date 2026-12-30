@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const clipTime = require('./clip-time');
 const {normalizeSrt} = require('./subtitle-tools');
 const {writeAtomicJson} = require('./project-store');
 
@@ -44,7 +45,11 @@ function rebaseCaptions(srt,previous,next,timeline,automatic) {
     if (right <= left) continue;
     output.push(...automatic.flatMap(cue => intersect(cue,cursor,left,-next.start)));
     for (const cue of reviewed) {
-      const original = intersect(cue,range.outputStart,range.outputStart+to-from,from-range.outputStart);
+      const original = range.length === undefined ? intersect(cue,range.outputStart,range.outputStart+to-from,from-range.outputStart) :
+        intersect(cue,range.outputStart,range.outputStart+range.length,0).map(item => {
+          const [start,end] = [clipTime.inAt(range,item.start),clipTime.inAt(range,item.end)].sort((a,b) => a-b);
+          return {...item,start:previous.start+start,end:previous.start+end};
+        });
       output.push(...original.flatMap(item => intersect(item,left,right,-next.start)));
     }
     cursor = right;

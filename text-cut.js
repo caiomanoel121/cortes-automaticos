@@ -9,7 +9,9 @@
   const round = n => Math.round(n*1000)/1000;
   const split = text => String(text || '').trim().split(/\s+/).filter(Boolean);
   const plain = text => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
-  const filler = /^(h+u+m+|a+h+m*|a+h?n+|h+a+n*|u+h+m*|e{2,}h*|e+h+)$/;
+  // Com acento: "há" e "à" são palavras.
+  const heard = text => text.toLowerCase().normalize('NFC').replace(/[^\p{L}]/gu,'');
+  const filler = /^(h+u+m+|[aã]+h+m*|[aã]+h?n+|h+ã+|h+a+n+|u+h+m*|e{2,}h*|e+h+)$/;
 
   // Cada item é uma palavra com tempo. Sem tempo por palavra, é a frase.
   function tokens(cues,words,edits) {
@@ -42,27 +44,32 @@
     let pieces = time.pieces(clip);
     for (const {start,end} of gone) pieces = pieces.flatMap(p => {
       if (end <= p.start || start >= p.end) return [p];
-      const left = {...p,end:Math.min(p.end,start)}, {transition,...rest} = p, right = {...rest,start:Math.max(p.start,end)};
-      const parts = [left,right].filter(x => x.end-x.start >= time.MIN_PIECE);
-      if (parts.length === 2) right.id = newId();
+      let parts = [p];
+      if (!p.freeze) for (const at of [start,end]) parts = parts.flatMap(x => at > x.start && at < x.end ? time.halves(x,at,newId()) : [x]);
+      parts = parts.filter(x => { const middle = (x.start+x.end)/2; return (middle < start || middle > end) && x.end-x.start >= time.MIN_PIECE; });
+      // Se o começo saiu, a transição passa para o que sobrou.
+      if (parts.length) { parts[0] = {...parts[0],id:p.id}; if (p.transition) parts[0].transition = p.transition; }
       return parts;
     });
     return time.withPieces(clip,pieces);
   }
   const cut = (clip,list,picked,newId) => take(clip,ranges(list,picked),newId);
 
+  // Trecho com ritmo próprio não se mistura com o que volta.
+  const plainPace = p => !Object.keys(time.pace(p)).length;
   function restore(clip,list,picked,newId) {
     let pieces = time.pieces(clip).map(p => ({...p}));
     for (let {start,end} of ranges(list,picked)) {
       if (pieces.some(p => p.start <= start && p.end >= end)) continue;
       // Entra depois do trecho que termina mais perto; se não houver, antes do primeiro que vem depois.
       let index = -1;
+      const apart = (a,b) => list.some((token,i) => { const middle = (token.start+token.end)/2; return middle > a && middle < b && !picked.includes(i) && !pieces.some(p => middle >= p.start && middle < p.end); });
       pieces.forEach((p,i) => { if (p.end <= end && p.start < start && (index < 0 || p.end > pieces[index].end)) index = i; });
       const at = index >= 0 ? index+1 : Math.max(0,pieces.findIndex(p => p.end > start));
       const before = pieces[at-1], after = pieces[at];
       const added = {id:newId(),start,end};
-      if (before && before.end <= end && start-before.end < JOIN) { added.start = before.start; added.id = before.id; if (before.transition) added.transition = before.transition; }
-      if (after && after.start >= start && after.start-end < JOIN) added.end = after.end;
+      if (before && plainPace(before) && before.end <= end && start-before.end < JOIN && !apart(before.end,start)) { added.start = before.start; added.id = before.id; if (before.transition) added.transition = before.transition; }
+      if (after && plainPace(after) && after.start >= start && after.start-end < JOIN && !apart(end,after.start)) added.end = after.end;
       pieces.splice(at-(added.id === before?.id ? 1 : 0),(added.id === before?.id ? 1 : 0)+(added.end === after?.end ? 1 : 0),added);
     }
     return time.withPieces(clip,pieces);
@@ -83,7 +90,7 @@
         i += size-1;
         continue;
       }
-      if (filler.test(token.key)) found.push({type:'filler',text:token.text,at:token.start,picked:[token.index]});
+      if (filler.test(heard(token.text))) found.push({type:'filler',text:token.text,at:token.start,picked:[token.index]});
       // Só conta silêncio que ainda está inteiro no corte.
       const from = next && round(token.end+KEEP), to = next && round(next.start-KEEP);
       if (next && next.start-token.end >= PAUSE && time.pieces(clip).some(p => p.start <= from && p.end >= to))

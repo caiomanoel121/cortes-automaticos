@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const motion = require('./motion');
+const clipTime = require('./clip-time');
+const clipSource = require('./clip-source');
 const {moveFilters} = require('./clip-render-effects');
 
 function normalize(tracks = []) {
@@ -33,10 +35,11 @@ function segments(track,duration,keep,speed){
   let cursor = 0;
   for (const r of ranges){
     const from = Math.max(track.start,r.start);
-    const start = ((r.outputStart ?? cursor)+from-r.start)/rate;
-    const length = Math.min((Math.min(track.end,r.end)-from)/rate,duration-start);
-    cursor += r.end-r.start;
-    if(length>0) result.push({start,length,rate,offset:track.offset+from-track.start});
+    const to = Math.min(track.end,r.end), pace = clipTime.rateOf(r);
+    const start = to>from && r.length!==undefined ? clipTime.across(r,from,to).start/rate : ((r.outputStart ?? cursor)+from-r.start)/rate;
+    const length = Math.min((to-from)/rate/pace,duration-start);
+    cursor += clipTime.lengthOf(r);
+    if(length>0) result.push({start,length,rate:rate*pace,offset:track.offset+from-track.start});
   }
   return result;
 }
@@ -100,12 +103,11 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
           `enable='gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})'[out${id}]`);
         picture = '[out'+id+']';
       }
-      const loud = nodes && nodes.volume;
-      if (!t.muted && (t.volume || loud && !loud.fixed) && source.streams.has('audio')){
-        const tempo = rate===1 ? '' : rate<.5 || rate>2 ?
-          `atempo=${Math.sqrt(rate)},atempo=${Math.sqrt(rate)},` : `atempo=${rate},`;
+      const loud = nodes && nodes.volume, level = loud && loud.fixed ? loud.f() : t.volume;
+      if (!t.muted && (level || loud && !loud.fixed) && source.streams.has('audio')){
+        const tempo = rate===1 ? '' : clipSource.tempo(rate)+',';
         graph.push(`[${source.index}:a]a${trim},asetpts=PTS-STARTPTS,${tempo}atrim=duration=${length.toFixed(6)},`+
-          `volume=${loud && !loud.fixed ? "'"+motion.bind(loud,offset.toFixed(6)+'+t*'+rate)+"':eval=frame" : t.volume},aresample=48000,adelay=${Math.round(start*48000)}S:all=1[a${id}]`);
+          `volume=${loud && !loud.fixed ? "'"+motion.bind(loud,offset.toFixed(6)+'+t*'+rate)+"':eval=frame" : level},aresample=48000,adelay=${Math.round(start*48000)}S:all=1[a${id}]`);
         audio.push('[a'+id+']');
       }
     }

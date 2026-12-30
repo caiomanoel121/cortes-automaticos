@@ -45,6 +45,11 @@
     const track = kind === 'track', unit = track ? 1 : .01, keys = item.keys || {};
     const base = rest(item,'size');
     let x = values(keys.x,item.x,unit), y = values(keys.y,item.y,unit);
+    // "Mover em linha reta" continua valendo com animação, se a posição não tiver pontos.
+    if (item.animate && kind === 'overlay') {
+      if (!keys.x && item.toX !== item.x) x = add(x,mul(num((item.toX-item.x)/100),progress(shift,length)));
+      if (!keys.y && item.toY !== item.y) y = add(y,mul(num((item.toY-item.y)/100),progress(shift,length)));
+    }
     if (track) { x = add(x,num(item.w/2)); y = add(y,num(item.h/2)); }
     let scale = values(keys.size,base,1/base), rotate = values(keys.rotate,rest(item,'rotate')), opacity = values(keys.opacity,rest(item,'opacity'),unit);
     const volume = values(keys.volume,rest(item,'volume'));

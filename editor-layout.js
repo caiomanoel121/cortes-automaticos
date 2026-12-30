@@ -132,8 +132,11 @@
         [to,...faceCenter(track,to)]];
       return points.slice(0,-1).map(([time,x,y],index) => {
         const [end,nextX,nextY] = points[index+1];
-        return {time:range.outputStart+time-from,length:end-time,center:[x,y],end:[nextX,nextY]};
-      });
+        if (range.length === undefined) return {time:range.outputStart+time-from,length:end-time,center:[x,y],end:[nextX,nextY]};
+        // Ritmo próprio: muda a duração e, no reverso, o sentido.
+        const rate = (to-from)/range.length, length = (end-time)/rate;
+        return range.reverse ? {time:range.outputStart+(to-end)/rate,length,center:[nextX,nextY],end:[x,y]} : {time:range.outputStart+(time-from)/rate,length,center:[x,y],end:[nextX,nextY]};
+      }).sort((a,b) => a.time-b.time);
     });
     const decimal = value => value.toFixed(6);
     function expression(axis,low,high) {

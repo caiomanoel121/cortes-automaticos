@@ -1,16 +1,23 @@
 const effects = require('./clip-effects');
 const motion = require('./motion');
+const clipTime = require('./clip-time');
+const {tempo} = require('./clip-source');
 const FRAMES = 30;
 
 // Instante da gravação em cada quadro da saída, para uma velocidade.
 function sourceClock(ranges,clipStart,speed) {
-  let time = 't*'+speed+'+'+(clipStart+ranges.at(-1).start-ranges.at(-1).outputStart).toFixed(6);
-  for (const range of ranges.slice(0,-1).reverse()) {
-    const until = ((range.outputStart+range.end-range.start)/speed).toFixed(6);
-    const offset = (clipStart+range.start-range.outputStart).toFixed(6);
-    time = 'if(lt(t,'+until+'),t*'+speed+'+'+offset+','+time+')';
-  }
-  return time;
+  const line = range => {
+    if (range.length === undefined) return 't*'+speed+'+'+(clipStart+range.start-range.outputStart).toFixed(6);
+    const rate = clipTime.rateOf(range)*(range.reverse ? -1 : 1);
+    return '(t*'+(speed*rate).toFixed(6)+'+'+(clipStart+(range.reverse ? range.end : range.start)-range.outputStart*rate).toFixed(6)+')';
+  };
+  // Divide ao meio: o FFmpeg recusa cerca de 100 condições uma dentro da outra.
+  const choose = (low,high) => {
+    if (high-low === 1) return line(ranges[low]);
+    const middle = (low+high) >> 1, before = ranges[middle-1];
+    return 'if(lt(t,'+((before.outputStart+clipTime.lengthOf(before))/speed).toFixed(6)+'),'+choose(low,middle)+','+choose(middle,high)+')';
+  };
+  return choose(0,ranges.length);
 }
 const inSendcmd = time => time.replace(/\bt\b/g,'T');
 
@@ -151,7 +158,7 @@ function addFades(filters,name,from,to,seconds,extra = '') {
 
 function audioGraph(fx,seconds,ranges,clipStart) {
   const filters = [];
-  if (fx.speed !== 1) filters.push('atempo='+fx.speed);
+  if (fx.speed !== 1) filters.push(tempo(fx.speed));
   if (fx.denoise) filters.push('afftdn=nf=-30');
   if (fx.voice) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
   if (fx.normalizeAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');
@@ -164,4 +171,4 @@ function audioGraph(fx,seconds,ranges,clipStart) {
   return filters.join(',');
 }
 
-module.exports = {videoGraph,audioGraph,moveFilters};
+module.exports = {sourceClock,videoGraph,audioGraph,moveFilters};

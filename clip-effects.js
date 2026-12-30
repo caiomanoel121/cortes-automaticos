@@ -4,7 +4,7 @@
   else window.cortesEffects = api;
 })(function (motion) {
   const settings = {
-    speed:[1,.5,2], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
+    speed:[1,.25,4], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
     saturation:[100,0,200], zoom:[100,100,200], panX:[0,-100,100], panY:[0,-100,100], rotate:[0,0,270],
     videoIn:[0,0,5], videoOut:[0,0,5], audioIn:[0,0,5], audioOut:[0,0,5]
   };
@@ -93,14 +93,14 @@
   }
 
   function hasVisual(fx) {
-    if (fx.keys?.zoom || fx.keys?.panX || fx.keys?.panY) return true;
+    if (fx?.keys?.zoom || fx?.keys?.panX || fx?.keys?.panY) return true;
     return Boolean(fx && (fx.brightness || fx.contrast !== 100 || fx.saturation !== 100 ||
       fx.zoom !== 100 || fx.rotate || fx.flipX || fx.flipY || fx.look !== 'original' ||
       fx.videoIn || fx.videoOut || fx.overlays.length));
   }
 
   function isEdited(fx) {
-    if (fx.keys) return true;
+    if (fx?.keys) return true;
     return hasVisual(fx) || fx.speed !== 1 || fx.volume !== 100 || fx.mute || fx.audioIn || fx.audioOut ||
       fx.denoise || fx.voice || fx.normalizeAudio || fx.stabilize || fx.resolution !== 'original' || fx.fps !== 'original';
   }
