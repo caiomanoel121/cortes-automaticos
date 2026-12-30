@@ -1,3 +1,6 @@
+# 0.11.0 (local, não publicada)
+0.11.0 pronta localmente: narração, som em faixa, música que abaixa na fala, legenda animada e modelos salvos. Não publicada.
+
 # 0.10.0 (local, não publicada)
 0.10.0 pronta localmente: ritmo por trecho, curvas, quadro parado, reverso, filtros, máscaras e mistura. Não publicada.
 

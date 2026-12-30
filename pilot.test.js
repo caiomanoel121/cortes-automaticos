@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const pilot=require('./pilot');
 test('edição estável mantém a identidade da 0.4.21',()=>{
  const p=require('./package.json');
- assert.equal(p.version,'0.10.0');assert.equal(p.build.appId,'br.cortesautomaticos.app');
+ assert.equal(p.version,'0.11.0');assert.equal(p.build.appId,'br.cortesautomaticos.app');
  assert.equal(p.build.productName,'Cortes Automaticos');
  assert.equal(p.name,'cortes-automaticos');
 });

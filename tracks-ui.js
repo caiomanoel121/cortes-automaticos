@@ -387,9 +387,10 @@
   }
   for (const event of ['play','pause','seeking','seeked','timeupdate','volumechange','ratechange','waiting'])
     draftVideo.addEventListener(event,sync);
-  function put(track,start,duration) {
+  function put(track,start,duration,also) {
     global = false;
     edit(() => {
+      also?.();
       selected = crypto.randomUUID();
       list().push({x:0,y:0,w:1,h:1,opacity:1,volume:1,offset:0,hidden:false,locked:false,muted:false,...track,id:selected,start:round(start),end:round(start+duration)});
     });
@@ -398,12 +399,10 @@
   // O som do vídeo vira uma faixa presa à fala; o vídeo fica mudo.
   function detach({asset,offset}) {
     const c = clip(), fx = c.effects, loud = (fx?.volume ?? 100)/100;
-    global = false;
-    edit(() => {
+    put({asset,offset:round(offset),name:'Som do vídeo',kind:'audio',hasAudio:true,linked:true,volume:Math.min(2,loud || 1)},0,c.end-c.start,() => {
       c.effects = window.cortesEffects.normalize({...fx,volume:0},c);
       if (c.effects.keys?.volume) delete c.effects.keys.volume;
     });
-    put({asset,offset:round(offset),name:'Som do vídeo',kind:'audio',hasAudio:true,linked:true,volume:Math.min(2,loud || 1)},0,c.end-c.start);
     window.cortesEditor?.reloadFields();
   }
   window.trackStudio = {put,detach,outputTime:() => timing().local,refresh,close,release,wave:waveform,
