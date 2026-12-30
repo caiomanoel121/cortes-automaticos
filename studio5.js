@@ -14,7 +14,7 @@ let pending=Promise.resolve(),timer;
 const key=c=>c.start+'-'+c.end+(c.pieces?'+':'');
 function ranges(c){
  const map=maps.get(c);
- return draftProject?.skipPauses && !draftOpening(c) && map?.key===key(c)?map.keep:null;
+ return draftProject?.skipPauses && !c.ownPauses && !draftOpening(c) && map?.key===key(c)?map.keep:null;
 }
 function prepare(){
  const project=draftProject;
@@ -22,7 +22,7 @@ function prepare(){
  pending=pending.then(async()=>{
   for(const clip of project.clips){
    if(project!==draftProject||!project.skipPauses||draftSubmitting)return;
-   if(ranges(clip)||draftOpening(clip)||clip.previewAvailable===false)continue;
+   if(ranges(clip)||clip.ownPauses||draftOpening(clip)||clip.previewAvailable===false)continue;
    const stamp=key(clip);
    const {keep}=await api('/api/projects/preview-ranges',{id:project.id,clipId:clip.id,start:clip.start,end:clip.end,pieces:!!clip.pieces});
    if(key(clip)===stamp)maps.set(clip,{key:stamp,keep});

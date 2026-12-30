@@ -23,7 +23,7 @@ function writeAtomicJson(file,value) {
 
 function projectStore(directory) {
   const summaries = new Map(), originals = new Set();
-  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos);
+  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos || /"(keys|anim|ownPauses|transition)":/.test(JSON.stringify(clip)));
   const validId = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
   const fileFor = id => path.join(directory, id + '.json');
   const backupFor = id => path.join(directory, id + '.antes-0.8.json');
@@ -135,16 +135,17 @@ function splitSelection(clip,at,nextId,pieceId) {
     return [pieces.slice(0,middle),pieces.slice(middle)].map((list,i) => {
       const part = {...bare,...Time.withPieces(bare,list),title:name+' · Parte '+(i+1),...(i ? {id:nextId} : {})};
       if (list.length > 1) part.pieces = list; else delete part.pieces;
+      if (i) delete part.transition;
       return {...part,tracks:clip.tracks,[i ? 'suggestedStart' : 'suggestedEnd']:i ? part.start : part.end};
     });
   }
   if (time-clip.start < 1 || clip.end-time < 1) {
     throw new Error('Deixe pelo menos um segundo em cada parte do corte.');
   }
-  const title = String(clip.title || 'Corte').slice(0,78);
+  const title = String(clip.title || 'Corte').slice(0,78), {transition,...rest} = clip;
   return [
     {...clip,end:time,suggestedEnd:time,manualBounds:true,title:title+' · Parte 1'},
-    {...clip,id:nextId,start:time,suggestedStart:time,manualBounds:true,title:title+' · Parte 2'}
+    {...rest,id:nextId,start:time,suggestedStart:time,manualBounds:true,title:title+' · Parte 2'}
   ];
 }
 
@@ -159,10 +160,16 @@ function joinSelections(first,second) {
   const selected = first.selected || second.selected;
   const joined = {...first,end:second.end,suggestedEnd:second.end,manualBounds:true,selected,
     discardReason:selected ? undefined : first.discardReason,title:first.title?.replace(/ · Parte 1$/,'')};
+  // Pausas já revisadas em um dos lados não podem ser cortadas de novo.
+  if (first.ownPauses || second.ownPauses) joined.ownPauses = true;
+  const enter = Time.normalizeTransition(second.transition);
   if (second.markers?.length) joined.markers = [...first.markers || [],...second.markers];
-  if (![first,second].some(clip => clip.pieces || Time.openingRanges(clip)) && Math.abs(first.end-second.start) <= .001) return joined;
-  const pieces = [...Time.pieces(first),...Time.pieces(second)].map(({start,end}) => ({id:randomUUID(),start,end}));
-  Object.assign(joined,Time.withPieces({...first,tracks:undefined},pieces),{...(joined.markers ? {markers:joined.markers} : {}),pieces,tracks:first.tracks});
+  if (!enter && ![first,second].some(clip => clip.pieces || Time.openingRanges(clip)) && Math.abs(first.end-second.start) <= .001) return joined;
+  const pieces = [Time.pieces(first),Time.pieces(second)].flatMap((list,side) => list.map(({start,end,transition},i) => {
+    const entry = side && !i ? enter : i ? transition : undefined;
+    return {id:randomUUID(),start,end,...(entry ? {transition:entry} : {})};
+  }));
+  Object.assign(joined,Time.withPieces({...first,tracks:undefined},pieces),{...(joined.markers ? {markers:joined.markers} : {}),...(joined.ownPauses ? {ownPauses:true} : {}),pieces,tracks:first.tracks});
   return {...joined,suggestedStart:joined.start,suggestedEnd:joined.end};
 }
 

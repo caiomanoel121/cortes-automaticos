@@ -49,7 +49,7 @@
   },{rootMargin:'100px'});
 
   function frameDimensions(frame) {
-    return [frame.videoWidth || frame.naturalWidth,frame.videoHeight || frame.naturalHeight];
+    return [frame.videoWidth || frame.naturalWidth || frame.width,frame.videoHeight || frame.naturalHeight || frame.height];
   }
 
   function imageWithChroma(image,chroma) {
@@ -333,7 +333,9 @@
     stage.classList.toggle('is-picking-face',pickingFace);
     const layoutEditing = !horizontal && Boolean(clip.layout) && Boolean(drag);
     const at = draftTime();
-    paint(canvas,draftVideo.readyState >= 2 ? draftVideo : null,project,clip,raw,at,layoutEditing,draftOutput(clip,at));
+    const output = draftOutput(clip,at), live = draftVideo.readyState >= 2 ? draftVideo : null;
+    const mixed = !raw && draftPreviewMode.value === 'clip' && window.cortesTransitionView?.frame(live,clip,output/(clip.effects?.speed || 1));
+    paint(canvas,mixed || live,project,clip,raw,at,layoutEditing,output);
     const overlay = clip.effects?.overlays[selectedOverlay];
     overlayHandle.hidden = raw || !['text','media'].includes(itemKind()) ||
       !canEditEffects() || !overlay || at < overlay.start || at > overlay.end;

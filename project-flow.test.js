@@ -1354,6 +1354,17 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal(shown.status,200,shown.error);
     assert.deepEqual([shown.start,shown.seconds],[0,3]);
     assert.equal(JSON.stringify(store.read(id)),beforeResult);
+    // Trechos fora de ordem abrem mais de uma leitura do vídeo: a imagem e a transição precisam achar a entrada certa.
+    const pieces = [{id:'a',start:4,end:7},{id:'b',start:1,end:4,transition:{type:'fade',seconds:.4}}];
+    assert.equal((await api('/api/projects/save',{id,clips:[{...draft.clips[0],pieces,markers:[{id:'m',time:2,label:'aqui'}]}]})).status,200);
+    assert.deepEqual((await state('review')).draft.clips[0].markers,[{id:'m',time:2,label:'aqui'}]);
+    const mixed = await api('/api/projects/preview-result',{id,clipId:0,at:1});
+    assert.equal(mixed.status,200,mixed.error);
+    const mixedFile = path.join(root,'misturado.mp4');
+    await fs.writeFile(mixedFile,(await api('/api/review/result?id='+id+'&file='+mixed.file,undefined,{range:'bytes=0-'})).raw);
+    assert.equal((await api('/api/projects/save',{id,clips:[{...draft.clips[0],pieces:null,start:1,end:7,markers:[]}]})).status,200);
+    const again = await api('/api/projects/preview-result',{id,clipId:0,at:1});
+    Object.assign(shown,again);
     const resultRoute = '/api/review/result?id='+id+'&file='+shown.file;
     const resultFile = path.join(root,'resultado.mp4');
     await fs.writeFile(resultFile,(await api(resultRoute,undefined,{range:'bytes=0-'})).raw);
@@ -1382,6 +1393,9 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const first = await colors(.5), after = await colors(2.3);
     assert.ok(first.yellow > 20 && first.green > 40 && first.magenta > 40,JSON.stringify(first));
     assert.deepEqual(after,{yellow:0,green:0,magenta:0});
+    const layered = await colors(2.2,mixedFile);
+    assert.ok(layered.magenta > 40 && layered.magenta < 2000 && layered.green > 40,JSON.stringify(layered));
+    assert.equal((await colors(.5,mixedFile)).magenta,0);
     assert.deepEqual([await colors(.5,resultFile),await colors(2.3,resultFile)],[first,after],'o resultado é igual ao vídeo exportado');
     assert.equal((await api(resultRoute)).status,404,'some ao exportar');
     const adjusted = await api('/api/review/adjust',{projectId:id,name:result.clips[0].name,start:0,end:7});

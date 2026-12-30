@@ -4,10 +4,10 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.cortesStoreFactory = api;
 })(function () {
-  const KEYS = ['start','end','selected','discardReason','manualBounds','pieces','markers','captionPos','captionEdits','captionTimes',
+  const KEYS = ['start','end','selected','discardReason','manualBounds','pieces','ownPauses','transition','markers','captionPos','captionEdits','captionTimes',
     'captionStyle','burnCaptions','tracks','customCaptions','square','layout','format','faceTrack','effects','title','titleEdited'];
   // Valor que o servidor entende como "sem este ajuste".
-  const empty = project => ({manualBounds:false,pieces:null,markers:[],captionPos:null,captionEdits:[],captionTimes:[],
+  const empty = project => ({manualBounds:false,pieces:null,ownPauses:false,transition:null,markers:[],captionPos:null,captionEdits:[],captionTimes:[],
     captionStyle:'clean',burnCaptions:!!project.burnSubtitles,tracks:[],customCaptions:null,square:false,layout:null,
     format:project.horizontal ? 'horizontal' : 'vertical',faceTrack:null,effects:null});
   // Lista vazia de legendas próprias quer dizer "sem legenda"; sem lista, vale a automática.

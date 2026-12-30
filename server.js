@@ -32,6 +32,7 @@ const composition = require('./editor-layout');
 const editorEffects = require('./clip-effects');
 const clipTime = require('./clip-time');
 const clipSource = require('./clip-source');
+const transitions = require('./transitions');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
@@ -72,7 +73,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -1536,15 +1537,16 @@ async function sharedSilenceRanges(runVideo,video,clips,signal) {
   },signal);
   return output;
 }
-function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor) {
+function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor, passages) {
   const parts = clipSource.trimParts(cuts,silentFor);
+  const source = passages?.length ? transitions.filters(parts,'[vc]',passages,passages[0].input) : '[vc]';
   const x = framing === 'left' ? '0' : framing === 'right' ? 'iw-ow' : '(iw-ow)/2';
   const picture = horizontal
     ? 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad=1920:1080:(ow-iw)/2:(oh-ih)/2'
     : faceTrack ? composition.faceCropFilter(faceTrack,clipStart,keep)
       : 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:' + x + ':0';
   if (layout) {
-    const {parts:pictureParts,canvas} = composition.filters('[vc]',layout);
+    const {parts:pictureParts,canvas} = composition.filters(source,layout);
     parts.push(...pictureParts);
     const effects = [];
     if (titleFile) {
@@ -1555,7 +1557,7 @@ function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, c
     }
     parts.push(canvas + [...effects,'format=yuv420p'].join(',') + '[picture]');
   } else {
-    parts.push('[vc]' + picture + '[picture]');
+    parts.push(source + picture + '[picture]');
   }
   return parts;
 }
@@ -1695,6 +1697,9 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
     (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,encoder,device:preferences.device,threads,signal,onEncoder,limitCpu:true});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
   const renderGraph = async (before,parts,picture,audio,maxDuration) => {
+    // As imagens vêm depois de todas as leituras do vídeo de origem.
+    const first = before.filter(arg => arg === '-i').length;
+    if (first > 1) for (const layer of layers) if (layer.input) layer.input += first-1;
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
     const subtitles = captionFilter ? captionFilter+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
@@ -1717,12 +1722,18 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   };
   const silentFor = input.silentSource ? clipEnd-clipStart : undefined;
   const plan = c.pieces?.length ? await clipSource.prepare({file:clipVideo,clipStart,keep,folder,base,ffmpeg,runVideo,threads,silentFor}) : null;
+  // Aqui os tempos são os da saída antes da velocidade.
+  const sourceInputs = plan ? plan.before.filter(arg => arg === '-i').length : 1;
+  const passages = plan ? (await transitions.prepare(transitions.fromKeep(c,keep),{file:clipVideo,clipStart:clipStart-c.start,folder,base,ffmpeg,runVideo}))
+    .map((item,i) => ({...item,at:item.at*fx.speed,seconds:item.seconds*fx.speed,input:sourceInputs+i})) : [];
+  const passageInputs = passages.flatMap(item => ['-i',item.file]);
   const reframePython = !horizontal && enhancements.speakerReframe && !layout && !faceTrack && c.faceTrack !== null && speakerReframePython(enhancements);
   if (reframePython) {
     const useTalkNet = enhancements.speakerEngine === 'talknet';
     const wide=path.join(folder,`${base}_wide.mp4`), reframed=path.join(folder,`${base}_reframed.mp4`);
-    const sourceGraph=plan ? [...clipSource.trimParts(plan.cuts,silentFor),'[vc]null[vout]','[ac]anull[aout]'].join(';') : concatSourceFilter(keep);
-    await render(['-y',...(plan ? [...plan.before,'-t',duration.toFixed(2)] : ['-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2)]),
+    const joined=plan ? clipSource.trimParts(plan.cuts,silentFor) : [];
+    const sourceGraph=plan ? [...joined,transitions.filters(joined,'[vc]',passages,sourceInputs)+'format=yuv420p[vout]','[ac]anull[aout]'].join(';') : concatSourceFilter(keep);
+    await render(['-y',...(plan ? [...plan.before,...passageInputs,'-t',duration.toFixed(2)] : ['-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2)]),
       ...(fast ? ['-filter_complex_threads',String(threads)] : []),'-filter_complex',sourceGraph,'-map','[vout]','-map','[aout]',...(useTalkNet ? ['-r','25'] : [])],
       ['-c:a','aac','-b:a','160k',wide]);
     onReframe?.();
@@ -1748,8 +1759,8 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   } else {
     const titleFile = layout?.title.text ? path.basename(srt,'.srt') + '.title.txt' : '';
     if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),wrapTitle(layout.title.text),'utf8');
-    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor);
-    await renderGraph(['-y',...(plan?.before || ['-ss',clipStart.toFixed(3),'-i',clipVideo])],graph,'[picture]','[ac]',
+    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor,passages);
+    await renderGraph(['-y',...(plan?.before || ['-ss',clipStart.toFixed(3),'-i',clipVideo]),...passageInputs],graph,'[picture]','[ac]',
       hasEffects ? seconds : plan ? duration : clipEnd-clipStart);
   }
   return Boolean(burn);
@@ -3589,7 +3600,11 @@ async function handleProjects(req,res,action,params) {
         delete previous.captionCandidate;
         return json(res,200,{ok:true});
       }
-      if (!teachesCaptions) return json(res,200,{cues:draftCaptionCues(record,bounds)});
+      if (!teachesCaptions) {
+        // Palavras com tempo, quando a transcrição tem: do alinhamento do corte ou da própria legenda.
+        const spoken = clip.captionAlternative?.words || (record.captionSegments || []).filter(w => !/\s/.test(w.text?.trim() || ' '));
+        return json(res,200,{cues:draftCaptionCues(record,bounds),words:spoken.filter(w => w.end > bounds.start && w.start < bounds.end).map(({start,end,text}) => ({start,end,text}))});
+      }
       const edits = prepareDraftCaptionEdits(record,body.captionEdits,clip);
       return json(res,200,learnDraftCaptions(record,bounds,edits));
     }
@@ -3622,6 +3637,16 @@ async function handleProjects(req,res,action,params) {
           else delete clip.captionPos;
         }
         if(typeof changes.square==='boolean')clip.square=changes.square;
+        if(typeof changes.ownPauses==='boolean'){if(changes.ownPauses)clip.ownPauses=true;else delete clip.ownPauses;}
+        if(changes.transition!==undefined){
+          const enter=clipTime.normalizeTransition(changes.transition);
+          if(enter)clip.transition=enter;else delete clip.transition;
+        }
+        if(changes.markers!==undefined){
+          const markers=(Array.isArray(changes.markers)?changes.markers:[]).filter(m=>Number.isFinite(m?.time)&&m.time>=0).slice(0,200)
+            .map(m=>({id:String(m.id||'').slice(0,64),time:m.time,label:String(m.label||'').slice(0,80)}));
+          if(markers.length)clip.markers=markers;else delete clip.markers;
+        }
       }
       const media = whole || segmentVideo(record,clip);
       if (media && !media.full) {

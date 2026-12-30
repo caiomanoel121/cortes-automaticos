@@ -6,7 +6,7 @@
 })(function () {
   const INSPECTOR = {
     clip:{title:'Corte',main:['format','square','layers','background'],more:['title','copy-layout','find-webcam','bounds']},
-    piece:{title:'Vídeo',main:['volume','speed','follow'],
+    piece:{title:'Vídeo',main:['volume','speed','follow','transition'],
       more:['motion','look','zoom','rotate','fades','stabilize','cleanup','sound-fades','resolution','copy-effects']},
     caption:{title:'Legenda',main:['caption-text','caption-place','caption-style','caption-burn'],more:['caption-look','caption-words']},
     text:{title:'Texto',main:['overlay-text','overlay-style','overlay-color','overlay-size'],
@@ -14,7 +14,7 @@
     media:{title:'Imagem ou forma',main:['overlay-size','overlay-color','overlay-file'],
       more:['motion','overlay-chroma','overlay-time','overlay-place','overlay-motion','overlay-order','overlay-opacity']},
     track:{title:'Mídia',main:['track-main'],more:['motion','track-more']},
-    cut:{title:'Corte na montagem',main:['cut'],more:[]}
+    cut:{title:'Corte na montagem',main:['transition','cut'],more:[]}
   };
   function kindOf(selection,clip) {
     if (selection.kind === 'caption') return 'caption';

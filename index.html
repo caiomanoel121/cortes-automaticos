@@ -240,7 +240,14 @@
                 </div>
                 <div id="library-text" class="editor-library-body" role="tabpanel" aria-labelledby="library-tab-text" hidden>
                   <h3>O que é dito neste corte</h3>
-                  <p id="draft-speech"></p>
+                  <p class="view-hint">Selecione palavras e apague: o vídeo é cortado junto.</p>
+                  <div class="speech-actions"><button id="speech-remove" type="button" class="secondary" disabled>Apagar do vídeo</button>
+                    <button id="speech-restore" type="button" class="secondary" hidden>Trazer de volta</button></div>
+                  <div id="draft-speech" role="listbox" aria-multiselectable="true" aria-label="Fala do corte" tabindex="0"></div>
+                  <p id="speech-hint" class="view-hint" hidden>Aqui o tempo é por frase. Para apagar palavra por palavra, use “Refazer tempos com Large-v3” na legenda.</p>
+                  <button id="speech-clean" type="button" class="secondary">Remover pausas e repetições…</button>
+                  <section id="speech-review" class="speech-review" aria-label="Revisar o que será removido" hidden><div id="speech-review-list"></div>
+                    <div class="speech-actions"><button id="speech-review-apply" type="button">Remover</button><button id="speech-review-close" type="button" class="secondary">Cancelar</button></div></section>
                   <section id="clip-editor-reason" class="clip-editor-reason" hidden>
                     <h3>Por que a IA sugeriu este corte</h3>
                     <p id="clip-reason-text"></p><blockquote id="clip-evidence" hidden></blockquote><small id="clip-reason-scores"></small>
@@ -464,6 +471,7 @@
                     <fieldset data-tool="overlay-opacity" data-lock="fx"><label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label></fieldset>
 
                     <div data-tool="motion"><details class="motion-tools"><summary>Movimento</summary><div id="motion-panel"></div></details></div>
+                    <div data-tool="transition" id="transition-panel" class="track-tools"></div>
                     <div data-tool="track-main" id="tracks-panel" class="track-tools"></div>
                     <div data-tool="track-more" id="tracks-more" class="track-tools"></div>
                     <div data-tool="cut"><p id="cut-summary"></p>
@@ -830,5 +838,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

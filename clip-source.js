@@ -6,7 +6,7 @@ const MAX_INPUTS = 8, FAR = 10, EPS = 1e-6;
 
 function exportKeep(clip,trimmed,{minimum = 0,fixed = false} = {}) {
   const full = clipTime.keep({start:clip.start,end:clip.end});
-  if (clip.pieces?.length) return clipTime.keep(clip,fixed ? null : trimmed);
+  if (clip.pieces?.length || clip.ownPauses) return clipTime.keep(clip,fixed || clip.ownPauses ? null : trimmed);
   if (clipTime.openingRanges(clip)) return clipTime.keep(clip);
   const length = trimmed.reduce((sum,r) => sum+r.end-r.start,0);
   return fixed || length < minimum ? full : trimmed;

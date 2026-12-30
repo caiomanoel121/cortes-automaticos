@@ -20,6 +20,11 @@
     return (openingRanges(clip) || [{start:clip.start,end:clip.end}]).map((r,i) => ({id:String(i),...r}));
   }
 
+  // Entrada de um trecho a partir do anterior.
+  function normalizeTransition(value) {
+    return ['fade','slide','zoom','wipe'].includes(value?.type) ? {type:value.type,seconds:Math.max(.1,Math.min(3,Number.isFinite(value.seconds) ? value.seconds : .5))} : undefined;
+  }
+
   function normalize(value) {
     if (value == null) return undefined;
     const invalid = () => { throw new Error('Os trechos deste corte estão inválidos.'); };
@@ -29,7 +34,8 @@
       if (!p || typeof p.id !== 'string' || !p.id || p.id.length > 64 || ids.has(p.id) ||
           !Number.isFinite(p.start) || !Number.isFinite(p.end) || p.start < 0 || p.end-p.start < MIN_PIECE-EPS) invalid();
       ids.add(p.id);
-      return {...p,start:round(p.start),end:round(p.end)};
+      const {transition,...rest} = p, enter = normalizeTransition(transition);
+      return {...rest,start:round(p.start),end:round(p.end),...(enter ? {transition:enter} : {})};
     });
     if (total(list) < MIN_CLIP-EPS) invalid();
     return list;
@@ -127,7 +133,8 @@
     const at = round(time);
     return change(clip,pieceId,p => {
       if (at-p.start < MIN_PIECE-EPS || p.end-at < MIN_PIECE-EPS) throw new Error('Posicione o cursor mais para dentro do trecho.');
-      return [{...p,end:at},{...p,id:newId,start:at}];
+      const {transition,...rest} = p;
+      return [{...p,end:at},{...rest,id:newId,start:at}];
     });
   }
 
@@ -179,5 +186,5 @@
     return {clip:next,from};
   }
 
-  return {excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  return {normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });

@@ -139,7 +139,7 @@
       $('#inspector-more').open = false;
       $('#inspector-title').textContent = title;
       const note = $('#inspector-note');
-      note.textContent = next === 'piece' ? 'Estes ajustes valem para o corte inteiro.' : '';
+      note.textContent = next === 'piece' ? 'Estes ajustes valem para o corte inteiro. A transição é só deste trecho.' : '';
       note.hidden = !note.textContent;
     }
     if (kind === 'overlay' && ids.length) window.cortesEditor.pickOverlay(Number(ids[0]));
@@ -246,6 +246,14 @@
       node.append(grip);
     }
     marks(node,item);
+    const enter = item.kind === 'piece' ? !item.part && T.pieces(clip()).findIndex(p => p.id === item.id) > 0 && T.pieces(clip()).find(p => p.id === item.id).transition
+      : item.kind === 'cut' && item.left > 0 && draftProject.clips.find(x => String(x.id) === item.id)?.transition;
+    if (enter) {
+      const sign = document.createElement('b');
+      sign.className = 'timeline-transition';
+      node.append(sign);
+      node.setAttribute('aria-label',node.getAttribute('aria-label')+', entra com '+window.cortesTransitions.NAMES[enter.type].toLowerCase());
+    }
     if (!drag) {
       if (item.kind === 'piece' && waves) wave(node,item);
       if (item.kind === 'track' && !item.part) {
@@ -579,5 +587,5 @@
     const out = T.toOutput(c,Math.max(c.start,Math.min(c.end,time)),kept)[0];
     if (out !== undefined) seek(out/speed()+(montage() ? offset() : 0));
   }
-  window.cortesScreen = {context,seekItem,select,draw,refresh() { inspect(); draw(); },get kind() { return shown || 'clip'; }};
+  window.cortesScreen = {context,run,seekItem,select,draw,refresh() { inspect(); draw(); },get kind() { return shown || 'clip'; }};
 })();

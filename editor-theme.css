@@ -123,6 +123,17 @@
 #app-shell .clip-caption-on-frame.is-placed { inset:auto; width:max-content; margin:0; transform:translate(-50%,-50%); }
 .clip-player.is-centered::after { content:""; position:absolute; inset:0 auto 0 50%; border-left:1px dashed var(--ui-focus); pointer-events:none; }
 .editor-row { display:grid !important; grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); gap:6px !important; }
+#draft-speech { line-height:1.9; user-select:none; cursor:text; border-radius:8px; }
+#draft-speech:focus-visible { outline:2px solid var(--ui-focus); outline-offset:3px; }
+#draft-speech [data-word] { padding:2px 1px; border-radius:4px; }
+#draft-speech [aria-selected=true] { background:var(--ui-focus); color:var(--ui-bg); }
+#draft-speech .is-out { text-decoration:line-through; opacity:.6; }
+#draft-speech .is-now { box-shadow:inset 0 -2px var(--ui-focus); }
+.speech-actions { display:flex; flex-wrap:wrap; gap:6px; margin-block:6px; }
+.speech-review { display:grid; gap:6px; padding-top:8px; }
+.speech-suggestion { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.timeline-transition { position:absolute; left:2px; bottom:3px; width:14px; height:10px; pointer-events:none;
+  background:var(--ui-focus); clip-path:polygon(0 0,50% 50%,100% 0,100% 100%,50% 50%,0 100%); }
 #motion-panel { display:grid; gap:8px; padding-top:8px; }
 .motion-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:end; }
 #app-shell .motion-key { min-width:40px; padding-inline:8px; }

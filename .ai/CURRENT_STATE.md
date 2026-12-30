@@ -1,3 +1,6 @@
+# 0.9.0 (local, não publicada)
+0.9.0 pronta localmente: apagar vídeo pelo texto, movimento com pontos e animações, transições. Não publicada.
+
 # 0.8.0 (local, não publicada)
 Editor em uma tela (editor-store.js é o dono do corte, da seleção e do histórico; clip-time.js converte tempos; clip-source.js exporta trechos; result-view.js mostra até 10 s renderizados). Plano em docs/superpowers/plans/2026-12-30-atualizacao-2-editor.md. Falta conferir no app instalado.
 

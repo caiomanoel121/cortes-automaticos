@@ -76,7 +76,7 @@ http.createServer(async(req,res)=>{
         reply={draft:{...draft,currentClipId:b.clipId}};
       }catch(error){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:error.message}));}
     }
-    if(url.pathname==='/api/projects/captions'){const {from,to}=await body(req);reply={cues:cues(from,to)};}
+    if(url.pathname==='/api/projects/captions'){const {from,to}=await body(req);const list=cues(from,to);reply={cues:list,words:list.flatMap(c=>c.original.split(' ').map((text,i,all)=>({text,start:c.start+i*2.6/all.length,end:c.start+(i+.8)*2.6/all.length})))};}
     if(/waveform$|track-peaks$/.test(url.pathname))reply={peaks:Array.from({length:200},(_,i)=>Math.abs(Math.sin(i/7))*.8+.1)};
     if(generate)reply={error:'Prévia da interface.',...(code?{code}:{})};
     res.writeHead(generate?400:200,{'content-type':'application/json; charset=utf-8'});

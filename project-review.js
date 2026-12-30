@@ -47,7 +47,6 @@ function seekDraftOutput(output) {
 }
 let draftMediaStart = 0;
 let draftFrame = null;
-let speechRequest = 0;
 let draftCaptionRequest = 0;
 let previewCues = [];
 const draftCaptionPanel = $('#draft-caption-panel');
@@ -623,16 +622,7 @@ function setDraftBoundsFromTimeline(start,end) {
   if (readDraftBounds({start,end})) refreshDraftSpeech();
 }
 
-async function refreshDraftSpeech() {
-  const request = ++speechRequest;
-  const clip = draftProject.clips[draftIndex];
-  const status = $('#draft-speech');
-  status.textContent = 'Carregando…';
-  try {
-    const data = await api('/api/projects/speech',{id:draftProject.id,from:clip.start,to:clip.end});
-    if (request === speechRequest) status.textContent = data.text || 'Nenhuma fala reconhecida neste trecho.';
-  } catch(error) { if (request === speechRequest) status.textContent = error.message; }
-}
+const refreshDraftSpeech = () => window.cortesTextView?.load();
 
 function updateDraftCaptionPreview() {
   const at = draftTime();

@@ -13,7 +13,7 @@ async function commands(clip,keep,{input={},media,reframe}={}){
   const context={console,path,Math,Object,Array,Number,String,Boolean,JSON,globalThis:{},process:{platform:'win32',env:{}},
     fs:{writeFileSync:(f,v)=>{written[path.basename(f)]=v},existsSync:()=>true,copyFileSync(){},readFileSync:f=>written[path.basename(f)],rmSync(){}},
     composition:require(root+'/editor-layout'),editorEffects:require(root+'/clip-effects'),renderEffects:require(root+'/clip-render-effects'),
-    clipTime:require(root+'/clip-time'),clipSource:fs.existsSync(root+'/clip-source.js')?require(root+'/clip-source'):null,
+    transitions:require(root+'/transitions'),clipTime:require(root+'/clip-time'),clipSource:fs.existsSync(root+'/clip-source.js')?require(root+'/clip-source'):null,
     learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
     tool:n=>n,TOOLS:'tools',EDITOR_ASSETS:'assets',processingPreferences:()=>({profile:'balanced',device:'auto'}),diag:null,lowMemory:()=>false,processingThreads:()=>4,
     speakerReframePython:()=>reframe?'python':null,createVideoEncoder:()=>{throw Error('largura')},wrapTitle:s=>s,WeakMap,
