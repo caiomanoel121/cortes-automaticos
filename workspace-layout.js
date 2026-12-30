@@ -8,6 +8,7 @@
   let currentPage = 'create';
   let pageChosen = false;
   let currentSettings = 'general';
+  let projectOpen = false, hasProjects = false;
 
   function showSettings(name) {
     const section = window.cortesSettings.SECTION_ALIAS[name] || name;
@@ -31,7 +32,8 @@
     return true;
   }
 
-  function showPage(page,{section,target: fieldId,focus = false,automatic = false} = {}) {
+  function showPage(name,{section,target: fieldId,focus = false,automatic = false} = {}) {
+    const page = name === 'projects' ? 'review' : name;
     const target = pages.find(panel => panel.dataset.pagePanel === page);
     if (!target) return;
     if (!automatic) pageChosen = true;
@@ -41,7 +43,7 @@
     currentPage = page;
     for (const panel of pages) panel.hidden = panel !== target;
     for (const button of pageButtons) {
-      if (button.dataset.page === page) button.setAttribute('aria-current','page');
+      if (button.dataset.page === (page === 'dashboard' ? 'settings' : page)) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');
     }
     if (changed) {
@@ -49,16 +51,21 @@
       window.dispatchEvent(new CustomEvent('cortes:page-change',{detail:{page}}));
     }
     if (home && reveal(fieldId)) return;
+    if (name === 'projects') document.getElementById('stored-projects').scrollIntoView({block:'start'});
     if (focus) target.querySelector('h1')?.focus({preventScroll:true});
   }
 
+  function paintEmpty() { document.getElementById('review-empty').hidden = projectOpen || hasProjects; }
+
   function setReviewAvailable(visible) {
-    document.getElementById('review-empty').hidden = visible;
+    projectOpen = visible;
+    paintEmpty();
     document.getElementById('review-indicator').hidden = !visible;
   }
 
   function setProjectsAvailable(visible) {
-    document.getElementById('projects-empty').hidden = visible;
+    hasProjects = visible;
+    paintEmpty();
   }
 
   for (const button of pageButtons) button.addEventListener('click',() => showPage(button.dataset.page,{focus:true}));

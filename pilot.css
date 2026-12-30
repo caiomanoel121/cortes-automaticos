@@ -1,14 +1,5 @@
 #app-shell #workspace{padding-top:18px}
-#pilot-bar,#pilot-bar>div,#pilot-bar button,#pilot-notices header,.pilot-extra label{display:flex;align-items:center;gap:8px}
-#pilot-bar{max-width:1310px;margin:0 auto 18px;padding-bottom:14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-#pilot-bar strong{margin-right:auto;letter-spacing:.1em;font-size:13px}
-#pilot-bar small{font-weight:600;letter-spacing:.04em;color:#cfaeff;margin-left:7px}
-#pilot-bar>div{border:1px solid #443857;border-radius:12px;background:#13121c;padding:3px;gap:3px}
-#pilot-bar button{padding:8px 12px;border:0;border-radius:9px;background:transparent;font:600 13px "Segoe UI";color:#c3b9d3;cursor:pointer}
-#pilot-bar button:hover{background:#392d50;color:white}
-#pilot-bar button[aria-pressed=true]{background:#6947be;color:#fff}
-#pilot-bar b{background:#2364bc;color:white;border-radius:8px;min-width:20px;padding:2px 5px}
-#pilot-bar #pending050{background:#b22e49}
+#pilot-notices header,.pilot-extra label{display:flex;align-items:center;gap:8px}
 #pilot-notices{color:#f4efff;background:#191724;border:1px solid #514768;border-radius:18px;width:min(520px,90vw);max-height:80vh;padding:22px}
 #pilot-notices header{justify-content:space-between}
 #pilot-notices::backdrop{background:#090817ae}
@@ -18,9 +9,6 @@
 .pilot-extra label{padding:8px 0}
 .pilot-extra input{accent-color:#ac87ff;width:16px;height:16px}
 #duration-limits small{color:#ffaf9a;grid-column:1/-1}
-#app-shell.pro050 .create-layout{max-width:940px;margin-top:12px}
-#app-shell.pro050 .cut-extras{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
-#app-shell.pro050 .cut-extras>.check-grid{grid-column:1/-1}
 #app-shell.pro050 .workspace-body{max-width:1650px}
 #app-shell.pro050 #workspace{padding-inline:20px}
 #app-shell.pro050 [data-draft-quick-only],#app-shell:not(.pro050) [data-draft-editor-only]{display:none!important}

@@ -61,5 +61,6 @@
     dialog.showModal();
   };
   $('#support-slot').append(supportBtn);
+  $('#support-open').onclick = supportBtn.onclick;
 })();
 

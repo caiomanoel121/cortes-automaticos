@@ -157,3 +157,19 @@ test('nenhum texto cita as abas antigas',()=>{
   for(const file of ['app.js','server.js','create-prefs.js','pilot-ui.js','index.html'])
     assert.doesNotMatch(read(file),/Pastas e ferramentas|IA e desempenho|seção de IA|Vídeo e legendas/,file);
 });
+
+test('barra tem três destinos e Meus cortes reúne os projetos',()=>{
+  const nav=html.slice(html.indexOf('workspace-nav-items'),html.indexOf('</nav>'));
+  assert.deepEqual([...nav.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['create','review','settings']);
+  const from=html.indexOf('data-page-panel="review"'),list=html.indexOf('id="stored-projects"');
+  assert.ok(list>from&&list<html.indexOf('data-page-panel="settings"'));
+  assert.equal(html.includes('data-page-panel="projects"'),false);
+  once(['rail-open-folder','review-empty','bell050','support-open']);
+  assert.doesNotMatch(html,/id="(open-folder|projects-empty)"/);
+});
+test('a troca Simples e Profissional não existe mais; Editar abre o editor',()=>{
+  for(const file of ['pilot-ui.js','project-review.js','index.html'])assert.doesNotMatch(read(file),/basic050|#pro050|Profissional/,file);
+  assert.match(read('pilot-ui.js'),/window\.cortesMode\s*=\s*mode/);
+  assert.match(read('project-review.js'),/window\.cortesMode\(true\)/);
+  assert.doesNotMatch(read('pilot-ui.js'),/remember\('mode'/);
+});

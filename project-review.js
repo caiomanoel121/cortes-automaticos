@@ -220,7 +220,7 @@ async function refreshStoredProjects(page = storedProjectsPage) {
             errorBox.classList.add('hidden');
           }
           await refreshStoredProjects();
-          if (!$('#projects-title').closest('[hidden]')) $('#projects-title').focus({preventScroll:true});
+          if (!$('#review-title').closest('[hidden]')) $('#review-title').focus({preventScroll:true});
           toast('Processamento apagado.');
         } catch(error) { toast(error.message); }
         finally { button.disabled = remove.disabled = false; }
@@ -285,7 +285,8 @@ function showDraftReview(project) {
   if (!pendingSubtitleLearningPreference) draftCaptionAutoLearn.checked = project.learnFromSubtitleExports === true;
   if (!sameProject) {
     $('#draft-montage').checked=!!project.globalTracks?.length;
-    draftReview.dataset.mode = document.body.classList.contains('pro050')?'edit':'quick';
+    document.body.classList.remove('pro050');
+    draftReview.dataset.mode = 'quick';
     draftCaptionPanel.open = false;
     draftPreviewMode.value = 'clip';
     $('#draft-play').textContent = 'Assistir trecho';
@@ -333,7 +334,7 @@ function renderDraftComparison() {
 
 function enterEditMode(){
   if(!draftProject || draftSubmitting || !readDraftBounds())return;
-  $('#pro050').click();
+  window.cortesMode(true);
   refreshDraftSpeech();
   window.cortesEditor?.updateTimeline();
 }

@@ -4,22 +4,15 @@ const el=id=>document.getElementById(id);
 const create=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 function remember(k,v){document.cookie='pilot_'+k+'='+v+'; max-age=31536000; path=/; SameSite=Strict'}
 const saved=k=>document.cookie.split('; ').find(c=>c.startsWith('pilot_'+k+'='))?.split('=')[1];
-const bar=create('div','');
-bar.id='pilot-bar';
-bar.innerHTML='<strong>ESTÚDIO <small>0.6.0</small></strong><div role="group" aria-label="Interface"><button id="basic050">Simples</button><button id="pro050">Profissional</button></div><button id="bell050" aria-label="Notificações"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/></svg><b id="unread050"></b><b id="pending050"></b></button>';
-el('workspace').prepend(bar);
+// Editar um corte abre o editor; "Voltar aos cortes" fecha.
 function mode(pro){
  document.body.classList.toggle('pro050',pro);
- el('basic050').setAttribute('aria-pressed',!pro);
- el('pro050').setAttribute('aria-pressed',pro);
  el('draft-review').dataset.mode=pro?'edit':'quick';
  if(typeof draftProject!=='undefined' && draftProject?.clips?.length)updateDraftSelection();
  if(typeof draftProject!=='undefined'&&draftProject?.clips?.length)window.cortesEditor?.updateMode();
- remember('mode',pro?'pro':'simple');
 }
-el('basic050').onclick=el('draft-show-list').onclick=()=>mode(false);
-el('pro050').onclick=()=>mode(true);
-mode(saved('mode')==='pro');
+el('draft-show-list').onclick=()=>mode(false);
+window.cortesMode=mode;
 const settings=create('details','');settings.className='quality-options pilot-extra';
 settings.append(create('summary','Análise e assistência de IA'));
 const toggles={};

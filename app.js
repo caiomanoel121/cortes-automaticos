@@ -1365,7 +1365,6 @@ trashUnsavedButton.addEventListener('click', async () => {
     }
   }
 });
-$('#open-folder').addEventListener('click', () => api('/api/open-output', {}).catch(error => toast(error.message)));
 $('#rail-open-folder').addEventListener('click', () => api('/api/open-output', {}).catch(error => toast(error.message)));
 $('#new-project').addEventListener('click', async () => {
   releaseSourcePreview();
