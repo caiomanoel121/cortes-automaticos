@@ -128,7 +128,7 @@ test('limpeza em Rust dá o mesmo resultado do JavaScript',async()=>{
 });
 
 test('alinhamento em Rust usa uma chamada por lote e repete os tempos do JavaScript',async t=>{
- const {align}=require('./speech-cache.cjs'),{phraseWords}=require('./subtitle-tools');
+ const {align}=require('./speech-cache.cjs'),{clipWords}=require('./subtitle-tools');
  const s=setup(t,1,'ok');
  let seed=11;const random=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
  const words=['Não','é,','ação…','GTA','6,','já','online'];
@@ -151,11 +151,8 @@ test('alinhamento em Rust usa uma chamada por lote e repete os tempos do JavaScr
   const bytes=Buffer.from(JSON.stringify({transcription:k===2?[]:phrases}));
   const mark=bytes.indexOf(Buffer.from('" Nã"'));if(mark>0)bytes[mark+4]=0xff;
   fs.writeFileSync(path.join(s.dir,'corte-'+k+'.wav.saida'),bytes);
-  const rows=[];
-  if(k!==2)for(const p of phrases){
-   if(p.offsets.to<=p.offsets.from)continue;
-   rows.push(...phraseWords({start:p.offsets.from/1000,end:p.offsets.to/1000,text:p.text.trim(),tokens:p.tokens},from,to,rows.at(-1)?.end));
-  }
+  const rows=k===2?[]:clipWords(phrases.filter(p=>p.offsets.to>p.offsets.from).map(p=>(
+   {start:p.offsets.from/1000,end:p.offsets.to/1000,text:p.text.trim(),tokens:p.tokens})),from,to);
   expected.push(rows);clips.push({input,output:path.join(s.dir,'corte-'+k),from,to});
  }
  const {model,useGpu,gpuExe,cpuExe,options}=s.request;

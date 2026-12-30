@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('./server'),'utf8');
 
 test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', async () => {
-  const calls = [];
+  const calls = [], answers = [];
   const speech = [{start:0,end:9,text:'Você ganhou?'},{start:9,end:21,text:'Não, eu perdi.'}];
   const clip = {start_id:0,end_id:1,title:speech[1].text,reason:'Ele revela a derrota.',score:80};
   const rank = vm.runInNewContext(source.slice(source.indexOf('async function requestClipRanking('),
@@ -19,7 +19,7 @@ test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', 
     } : require(name),
     fetch:async (_,request)=>{
       calls.push(JSON.parse(request.body));
-      return {ok:true,json:async()=>({message:{content:JSON.stringify({clips:[clip]})}})};
+      return {ok:true,json:async()=>({message:{content:JSON.stringify({clips:[answers.shift() ?? clip]})}})};
     }
   });
   const run = (count=1,end=21,model='qwen3.5:9b') => rank(speech,30,count,
@@ -42,6 +42,15 @@ test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', 
     assert.ok(first.options.num_predict < other.options.num_predict);
     assert.ok(first.messages[0].content.length < other.messages[0].content.length);
   }
+  // The model once answered with seconds, and temperature 0 repeats the same mistake.
+  answers.push({...clip,end_id:35});
+  let before = calls.length;
+  assert.equal((await run())[0].title,clip.title);
+  assert.equal(calls.length,before+2);
+  assert.equal(calls.at(-1).messages.length,2);
+  assert.match(calls.at(-1).messages[1].content,/#1 .*Não, eu perdi\.\nPicos[^]*#0 a #1\./);
   clip.end_id=99;
+  before = calls.length;
   await assert.rejects(run(),/identificadores de fala inválidos/);
+  assert.equal(calls.length,before+2);
 });

@@ -1,5 +1,7 @@
 # Cortes Automáticos 0.6.0-alpha.11
 
+> Defeito conhecido: em cortes com mais de uma frase, a legenda atrasa. Corrigido na Alpha 12 (AUDITORIA-ALPHA12.md).
+
 Abra Cortes - Laboratório Rust 11 e feche as Alphas 9 e 10 antes, pois o perfil br.cortesautomaticos.lab2 é compartilhado. Sem assinatura digital e não publicada.
 
 ## Mudança

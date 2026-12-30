@@ -1,5 +1,5 @@
 //! Word times for the captions of the exported clips.
-//! Same rules as `phraseWords` in subtitle-tools.js.
+//! Same rules as `clipWords` in subtitle-tools.js.
 use super::{
     cues, field, number,
     whisper::{recognize, Item},
@@ -31,11 +31,16 @@ fn starts(tokens: &Value, words: usize) -> Option<Vec<f64>> {
     (out.len() == words && ordered).then_some(out)
 }
 
-fn phrase_words(cue: &Value, tokens: &Value, from: f64, to: f64, after: f64) -> Result<Vec<Value>> {
+/// `until` is when the next phrase begins.
+fn phrase_words(
+    cue: &Value,
+    starts: Option<&[f64]>,
+    [from, to, after, until]: [f64; 4],
+) -> Result<Vec<Value>> {
     let parts: Vec<&str> = field(cue, "text")?.split_whitespace().collect();
     let count = parts.len();
     let mut out = Vec::with_capacity(count);
-    if let Some(starts) = starts(tokens, count) {
+    if let Some(starts) = starts {
         let begin = from.max(after);
         let minimum = ((to - begin) / (count * 2) as f64).min(0.065);
         if minimum <= 0. {
@@ -45,7 +50,7 @@ fn phrase_words(cue: &Value, tokens: &Value, from: f64, to: f64, after: f64) -> 
         for (i, text) in parts.iter().enumerate() {
             let latest = to - (count - i - 1) as f64 * minimum;
             let start = cursor.max((from + starts[i]).min(latest - minimum));
-            let next = starts.get(i + 1).map_or(to, |t| from + t);
+            let next = starts.get(i + 1).map_or(until, |t| from + t);
             // A caption leaves the screen during a pause.
             let end = (start + minimum).max(latest.min(next).min(start + 1.5));
             cursor = end;
@@ -82,15 +87,31 @@ fn phrase_words(cue: &Value, tokens: &Value, from: f64, to: f64, after: f64) -> 
 }
 
 fn clip_words(doc: &Value, from: f64, to: f64) -> Result<Vec<Value>> {
-    let phrases = doc["transcription"]
+    let mut phrases = Vec::new();
+    for phrase in doc["transcription"]
         .as_array()
-        .ok_or("formato de transcrição")?;
-    let mut words: Vec<Value> = Vec::new();
-    for phrase in phrases {
+        .ok_or("formato de transcrição")?
+    {
         for cue in cues(&json!({"transcription":[phrase]}))? {
-            let after = words.last().map_or(Ok(from), |w| number(w, "end"))?;
-            words.extend(phrase_words(&cue, &phrase["tokens"], from, to, after)?);
+            let count = field(&cue, "text")?.split_whitespace().count();
+            let starts = starts(&phrase["tokens"], count);
+            phrases.push((cue, starts));
         }
+    }
+    let mut words: Vec<Value> = Vec::new();
+    for (i, (cue, starts)) in phrases.iter().enumerate() {
+        let after = words.last().map_or(Ok(from), |w| number(w, "end"))?;
+        // Without this limit the last word would hold back the whole next phrase.
+        let until = match phrases.get(i + 1) {
+            Some((_, Some(next))) => from + next[0],
+            Some((next, None)) => from + number(next, "start")?,
+            None => to,
+        };
+        words.extend(phrase_words(
+            cue,
+            starts.as_deref(),
+            [from, to, after, until],
+        )?);
     }
     Ok(words)
 }

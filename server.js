@@ -9,7 +9,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, phraseWords, groupCaptionWords } = require('./subtitle-tools');
+const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, clipWords, groupCaptionWords } = require('./subtitle-tools');
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue} = require('./project-queue');
@@ -1051,9 +1051,18 @@ async function rankClips(segments, duration, count, ai, onProgress, heatmap, sou
       ' '+require('./editorial.cjs').instructions;
     if(ai.diagnostics && singleClip)ai.diagnostics.compactRanking=true;
     const rankingAI = singleClip ? {...ai,singleClip} : ai;
-    let items = await requestRankingItems(rankingAI,messages,signal,'clips',scores?.[i],dense ? 840 : 520,singleClip ? 192 : dense ? 960 : 620,i);
+    const ask = prompt => requestRankingItems(rankingAI,prompt,signal,'clips',scores?.[i],dense ? 840 : 520,singleClip ? 192 : dense ? 960 : 620,i);
+    let items = await ask(messages);
     if(byId&&items?.length){
-      const resolved=await require('./model-engine.cjs').resolve(chunk.inside,items);
+      const {resolve}=require('./model-engine.cjs');
+      let resolved=await resolve(chunk.inside,items);
+      if(!resolved.length){
+        // The model sometimes answers with seconds. Equal requests repeat the mistake, and so does showing it.
+        ai.onRankingRetry?.();
+        items=await ask([messages[0],{...messages[1],content:messages[1].content+
+          `\nHá somente as falas #0 a #${chunk.inside.length-1}. start_id e end_id são os números após #, nunca os segundos.`}]);
+        resolved=items?.length ? await resolve(chunk.inside,items) : [];
+      }
       if(!resolved.length)throw Error('A IA sugeriu identificadores de fala inválidos. Refaça a análise.');
       items=resolved;
     }
@@ -2972,11 +2981,7 @@ async function recognizeClipWords(model,clip,prefix,input,options,task) {
   task.controller.signal.throwIfAborted();
   // Keep the entire decoded phrase. Word-split JSON may drop zero-length tokens.
   await transcribeWithOptionalGpu(model,input,prefix,options,null,task,videoEnhancementOptions());
-  const words = [];
-  for (const phrase of segmentArray(JSON.parse(fs.readFileSync(prefix+'.json','utf8')))) {
-    words.push(...phraseWords(phrase,clip.start,clip.end,words.at(-1)?.end));
-  }
-  return words;
+  return clipWords(segmentArray(JSON.parse(fs.readFileSync(prefix+'.json','utf8'))),clip.start,clip.end);
 }
 
 async function alignCutBatch(record,clips,folder,task,recognize = false) {

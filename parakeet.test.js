@@ -42,3 +42,11 @@ test('sem tempos DTW válidos a frase continua dividida pelas letras',()=>{
   assert.equal(tight.length,3);
   assert.ok(tight.every((w,i)=>w.start>=1.9&&w.end>w.start&&w.end<=2&&(!i||w.start>=tight[i-1].end)));
 });
+
+test('a última palavra da frase não atrasa a frase seguinte',()=>{
+  const {clipWords}=require('./subtitle-tools');
+  const phrase=(start,end,text,times)=>({start,end,text,tokens:text.split(' ').map((w,i)=>({text:' '+w,t_dtw:times[i]*100}))});
+  const words=clipWords([phrase(0,1,'eu fui',[.25,.5]),phrase(1,2,'mas voltei',[1,1.25]),phrase(6,8,'depois',[6])],10,20);
+  assert.deepEqual(words.map(w=>[w.text,w.start,w.end]),
+    [['eu',10.25,10.5],['fui',10.5,11],['mas',11,11.25],['voltei',11.25,12.75],['depois',16,17.5]]);
+});

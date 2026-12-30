@@ -203,16 +203,33 @@ function repairWordTiming(words, reference) {
 }
 
 
-// Word times of one decoded phrase. Whisper may return 20 s of speech as a single
-// phrase, so splitting it by letters ignores pauses. DTW times follow the voice.
-function phraseWords(phrase,from,to,after = from) {
-  const parts = phrase.text.split(/\s+/);
+function dtwStarts(phrase,words) {
   const starts = [];
   for (const token of phrase.tokens || []) {
     if (/^\[_/.test(token.text)) continue;
     if (/^\s/.test(token.text) || !starts.length) starts.push(token.t_dtw/100);
   }
-  if (starts.length === parts.length && starts.every((time,i) => time >= (starts[i-1] ?? 0))) {
+  return starts.length === words && starts.every((time,i) => time >= (starts[i-1] ?? 0)) ? starts : null;
+}
+
+function clipWords(phrases,from,to) {
+  const words = [];
+  phrases.forEach((phrase,i) => {
+    const next = phrases[i+1];
+    // Without this limit the last word would hold back the whole next phrase.
+    const until = next ? from+(dtwStarts(next,next.text.split(/\s+/).length)?.[0] ?? next.start) : to;
+    words.push(...phraseWords(phrase,from,to,words.at(-1)?.end,until));
+  });
+  return words;
+}
+
+// Word times of one decoded phrase. Whisper may return 20 s of speech as a single
+// phrase, so splitting it by letters ignores pauses. DTW times follow the voice.
+// `until` is when the next phrase begins.
+function phraseWords(phrase,from,to,after = from,until = to) {
+  const parts = phrase.text.split(/\s+/);
+  const starts = dtwStarts(phrase,parts.length);
+  if (starts) {
     const begin = Math.max(from,after);
     const minimum = Math.min(.065,(to-begin)/(parts.length*2));
     if (!(minimum > 0)) return [];
@@ -220,7 +237,7 @@ function phraseWords(phrase,from,to,after = from) {
     return parts.map((text,i) => {
       const latest = to-(parts.length-i-1)*minimum;
       const start = Math.max(cursor,Math.min(from+starts[i],latest-minimum));
-      const next = i === parts.length-1 ? to : from+starts[i+1];
+      const next = i === parts.length-1 ? until : from+starts[i+1];
       const end = Math.max(start+minimum,Math.min(latest,next,start+1.5));
       cursor = end;
       return {text,start,end};
@@ -240,7 +257,7 @@ function phraseWords(phrase,from,to,after = from) {
   });
 }
 
-module.exports = {phraseWords, repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
+module.exports = {phraseWords, clipWords, repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
 
 
 

@@ -36,6 +36,8 @@ Tempo das palavras, dois cortes de 20 s. O áudio foi cortado a cada segundo e t
 | Divisão por letras (Alpha 9) | 2,18 palavras | 6 | +2,18 |
 | DTW (Alpha 10) | 0,58 palavra | 2 | +0,09 |
 
+> Correção de 2026-12-29: o erro de 0,58 palavra foi medido nos tempos brutos do Whisper, não na legenda exportada. Em cortes com mais de uma frase, a legenda desta versão atrasa (2,65 palavras em um trecho). Corrigido na Alpha 12.
+
 Em cinco trechos, as palavras que começavam em silêncio passaram de 48 para 4 em 424. Após algumas pausas a legenda ainda atrasa até cerca de 0,9 s. O alinhamento soma cerca de 1,5 s por corte de 20 s.
 
 Exportações conferidas: 1080x1920 e 1920x1080, áudio e vídeo com 20,000 s, mesma taxa de quadros da origem, sem legendas sobrepostas ou fora do vídeo.
