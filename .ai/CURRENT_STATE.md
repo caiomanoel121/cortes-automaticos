@@ -1,5 +1,5 @@
 # 0.6.0
-A 0.6.0 usa a janela e o atualizador da 0.5.0 (Electron), com o motor em Rust em resources. A publicação sai pela tag v0.6.0.
+A 0.6.0 usa a janela e o atualizador da 0.5.0 (Electron), com o motor em Rust em resources. Publicada em 2026-12-29 pela tag v0.6.0 (384a8c8). O instalador público confere com o latest.yml. O servidor abriu o aplicativo com ajustes da 0.5.0. Ainda falta gerar um corte na versão publicada e testar a atualização em um computador com a 0.5.0.
 
 # Alpha 13 (Tauri, só testes)
 Consulte AUDITORIA-ALPHA13.md, AUDITORIA-ALPHA12.md, AUDITORIA-ALPHA11.md, AUDITORIA-ALPHA10.md, .ai/TASKS.json e .ai/CONTRACTS.md. Não publicar sem aprovação. Tauri ainda requer Node. Compilar motor e desktop em release, preparar face-assets, executar scripts/stage-lab.cjs release e depois desktop/lab.nsi. Se os atalhos de cargo ou rustfmt falharem, usar os executáveis da pasta toolchains. O laboratório requer speech.exe para transcrição e selector.exe para ajustar os limites editoriais. Preservar o projeto e a seleção manual de modelo.
