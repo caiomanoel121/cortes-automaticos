@@ -69,7 +69,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['create-prefs.js','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['create-prefs.js','create-ui.js','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -4138,7 +4138,7 @@ async function handleQueue(req,res) {
       const entries = body.sources.map(source => {
         if (!source || typeof source.value !== 'string' || source.value.length > 4096) throw new Error('Confira as origens da fila.');
         const {value} = source, opts = body.options;
-        const request = {audioFirst:opts.audioFirst === true,signals:opts.signals,quality:opts.quality,profileChoice:opts.profileChoice,minSeconds:opts.minSeconds,maxSeconds:opts.maxSeconds,duration:opts.duration,durationMode:opts.durationMode,count:opts.count,format:opts.format,
+        const request = {audioFirst:opts.audioFirst === true,simple:opts.simple,signals:opts.signals,quality:opts.quality,profileChoice:opts.profileChoice,minSeconds:opts.minSeconds,maxSeconds:opts.maxSeconds,duration:opts.duration,durationMode:opts.durationMode,count:opts.count,format:opts.format,
           downloadResolution:opts.downloadResolution,reviewBeforeExport:true,burnSubtitles:opts.burnSubtitles === true,whisperX:opts.whisperX,standardCaptions:opts.standardCaptions === true,fixedFrame:opts.fixedFrame === true,
           useYoutubeSession:opts.useYoutubeSession === true,youtubeSessionSource:opts.youtubeSessionSource};
         if (source.kind === 'file') {

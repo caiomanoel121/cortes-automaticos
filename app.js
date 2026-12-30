@@ -1170,7 +1170,6 @@ function setVideoSource(file) {
   urlInput.disabled = usingLocalVideo;
   paste.disabled = usingLocalVideo;
   updateYoutubeSessionControls();
-  $('#create-trash-original').closest('label').hidden = usingLocalVideo;
   $('.retention-note').classList.toggle('hidden', usingLocalVideo);
   clearVideoFile.classList.toggle('hidden', !usingLocalVideo);
   chooseVideoFile.textContent = usingLocalVideo ? 'Trocar arquivo' : 'Escolher arquivo';

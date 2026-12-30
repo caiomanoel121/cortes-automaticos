@@ -88,3 +88,16 @@
   #app-shell.simple-mode .workspace-nav .workspace-brand {font-size:0;gap:0}
   #app-shell.simple-mode .workspace-brand .workspace-logo {font-size:18px}
 }
+/* Tela Criar 0.7.0: estrutura. As cores ficam no tema. */
+#create-summary{display:flex;align-items:center;gap:14px;margin:12px 0;padding:10px 14px;border-radius:12px;background:#2a1c3d}
+#create-summary>div{flex:1;min-width:0}#create-summary strong,#create-summary small{display:block}
+.format-thumb{display:block;flex:none;width:28px;height:48px;border-radius:5px;background:#3d5a80}
+.format-thumb[data-layout="split"]{background:linear-gradient(#c98f6b 42%,#3d5a80 42%)}
+.format-thumb[data-layout="webcam"]{background:#c98f6b}
+.format-thumb[data-layout="long"]{width:48px;height:28px}
+#create-choices{display:grid;gap:16px;margin:16px 0}
+#create-choices[hidden],#create-choices [hidden]{display:none}
+.pick{display:flex;flex-wrap:wrap;gap:8px}.pick-title{flex-basis:100%}
+.pick [data-pick="layout"]{display:grid;justify-items:center;gap:6px;min-width:112px}
+.pick-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.create-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px}

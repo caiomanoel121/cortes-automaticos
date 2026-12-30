@@ -21,3 +21,20 @@ test('resumo descreve o que o app vai fazer',()=>{
   assert.equal(p.summary({...base,duration:'60'}).detail,'Quantidade automática, cortes de 60 segundos');
   assert.equal(p.summary({...base,duration:'600'}).title,'Vídeo longo na horizontal');
 });
+
+const html=read('index.html');
+const once=ids=>{for(const id of ids)assert.equal(html.split('id="'+id+'"').length-1,1,id)};
+const shipped=names=>{
+  const files=require('./package.json').build.files,server=read('server.js');
+  for(const name of names)assert.ok(html.includes('/'+name)&&files.includes(name)&&server.includes("'"+name+"'"),name);
+};
+test('controles do pedido existem uma vez e os scripts são servidos e empacotados',()=>{
+  once(['video-url','generate','clip-duration','clip-min','clip-max','clip-count','content-profile','burn-on-export','auto-export','whisperx-auto','download-resolution','youtube-session','video-queue']);
+  shipped(['create-prefs.js','create-ui.js']);
+  assert.ok(html.indexOf('/create-prefs.js')<html.indexOf('/create-ui.js'));
+  assert.ok(html.indexOf('/create-ui.js')<html.indexOf('/workspace-layout.js'));
+});
+test('a fila leva o estilo escolhido na tela Criar',()=>{
+  assert.match(read('workflow-ui.js'),/\.\.\.window\.cortesSimple\?\.options\(\)/);
+  assert.match(read('server.js'),/const request = \{audioFirst:opts\.audioFirst === true,simple:opts\.simple,/);
+});

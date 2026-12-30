@@ -127,71 +127,57 @@
         <section class="workspace-view" data-page-panel="create" aria-labelledby="create-title">
           <form id="create-form" class="create-layout" novalidate>
             <section class="card source-card" aria-labelledby="create-title">
-              <header class="create-heading">
-                <h1 id="create-title" tabindex="-1">Novo vídeo</h1>
-                <p>Cole o link de uma live encerrada ou escolha um vídeo do PC.</p>
-              </header>
-              <label for="video-url">Link do vídeo</label>
-              <div class="input-wrap"><input id="video-url" type="url" placeholder="YouTube, Twitch ou Kick" autocomplete="off"><button id="paste" class="paste" type="button">Colar</button></div>
+              <h1 id="create-title" tabindex="-1">Qual vídeo vamos cortar?</h1>
+              <div class="input-wrap"><input id="video-url" type="url" aria-label="Link do vídeo" placeholder="Cole o link do YouTube, Twitch ou Kick" autocomplete="off"><button id="paste" class="paste" type="button">Colar</button><button id="choose-video-file" class="secondary" type="button">Escolher arquivo</button></div>
               <div class="video-source-picker">
-                <button id="choose-video-file" class="secondary" type="button">Escolher arquivo</button>
                 <span id="local-video-name" aria-live="polite"></span>
                 <button id="clear-video-file" class="text-button hidden" type="button">Voltar ao link</button>
               </div>
-              <div class="create-footer">
-                <button type="button" class="secondary open-editor">Editar vídeo local sem IA</button>
-                <button id="generate" class="primary" type="submit">Gerar cortes</button>
+              <div id="create-summary">
+                <span class="format-thumb" aria-hidden="true"></span>
+                <div aria-live="polite"><strong></strong><small></small></div>
+                <button id="create-change" class="text-button" type="button" aria-expanded="false" aria-controls="create-choices">Mudar</button>
               </div>
-              <details id="youtube-session" class="simple-details">
-            <summary>Login do YouTube</summary>
-            <div class="enhancement-options">
-              <div class="youtube-session-actions">
-                <button id="youtube-browser" class="ai-action" type="button">Entrar no YouTube</button>
-                <button id="youtube-import" class="text-button" type="button">Importar cookies</button>
-                <button id="youtube-forget" class="text-button hidden" type="button">Esquecer arquivo</button>
-              </div>
-              <label for="use-youtube-session"><input id="use-youtube-session" type="checkbox" disabled><span><b>Usar sessão do YouTube</b></span></label>
-              <p id="youtube-session-status" role="status">O app abre uma janela separada de um navegador que já está no PC.</p>
-              <p id="youtube-export-help" class="hidden">
-<a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">Como exportar</a>
-              </p>
-            </div>
-          </details>
-              <details id="create-options" class="simple-details">
-                <summary>Opções de corte</summary>
-                <div class="create-basic-options format-card">
-            <label id="profile-label">Conteúdo<select id="content-profile"><option value="auto">Automático · título e transcrição</option><option value="Gameplay">Lives e jogos</option><option value="Podcast">Podcasts e entrevistas</option><option value="custom">Perfil das configurações</option></select></label>
-            <div class="settings"><div><label for="clip-duration">Duração de cada corte</label><div class="select-wrap"><select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · adaptativa</option><option value="variable-custom">Adaptativa · escolher limites</option><option value="variable-free">Livre · seguir o contexto</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select><span>⌄</span></div></div><div><label for="clip-count">Máximo de cortes</label><div class="select-wrap"><select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Variados</option></select><span>⌄</span></div></div></div>
-            <p id="max-cuts-hint" class="hint hidden">A IA sugere todos os cortes que se sustentam sozinhos. A IA usa a fala e os picos de áudio para escolher os ganchos.</p>
-            <div id="duration-limits" class="check-grid" hidden>
+              <div id="create-choices" hidden>
+                <div class="pick" data-short-only role="group" aria-label="Formato"><span class="pick-title">Formato</span>
+                  <button type="button" data-pick="layout" data-value="split" aria-pressed="false"><span class="format-thumb" data-layout="split" aria-hidden="true"></span>Câmera em cima</button>
+                  <button type="button" data-pick="layout" data-value="full" aria-pressed="false"><span class="format-thumb" data-layout="full" aria-hidden="true"></span>Tela cheia</button>
+                  <button type="button" data-pick="layout" data-value="webcam" aria-pressed="false"><span class="format-thumb" data-layout="webcam" aria-hidden="true"></span>Só câmera</button>
+                </div>
+                <div class="pick" data-short-only id="pick-corner" role="group" aria-label="Onde a câmera aparece no vídeo"><span class="pick-title">Onde a câmera aparece no vídeo</span>
+                  <button type="button" data-pick="corner" data-value="tl" aria-pressed="false">↖ Em cima</button>
+                  <button type="button" data-pick="corner" data-value="tr" aria-pressed="false">↗ Em cima</button>
+                  <button type="button" data-pick="corner" data-value="bl" aria-pressed="false">↙ Embaixo</button>
+                  <button type="button" data-pick="corner" data-value="br" aria-pressed="false">↘ Embaixo</button>
+                </div>
+                <div class="pick" data-short-only role="group" aria-label="Legenda"><span class="pick-title">Legenda, uma palavra por vez</span>
+                  <button type="button" data-pick="captionStyle" data-value="clean" aria-pressed="false">Clássica</button>
+                  <button type="button" data-pick="captionStyle" data-value="bold" aria-pressed="false">Destaque</button>
+                  <button type="button" data-pick="captionStyle" data-value="pink" aria-pressed="false">Rosa</button>
+                  <button type="button" data-pick="captionStyle" data-value="gold" aria-pressed="false">Amarela</button>
+                  <button type="button" data-pick="captionStyle" data-value="box" aria-pressed="false">Caixa</button>
+                  <button type="button" data-pick="captionStyle" data-value="off" aria-pressed="false">Sem</button>
+                </div>
+                <p id="long-video-note" class="hint" hidden>Vídeos longos saem na horizontal.</p>
+                <div class="pick-fields">
+                  <label for="clip-count">Quantos cortes<select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Automático</option></select></label>
+                  <label for="clip-duration">Duração<select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · adaptativa</option><option value="variable-custom">Adaptativa · escolher limites</option><option value="variable-free">Livre · seguir o contexto</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select></label>
+                  <label id="profile-label" for="content-profile">Conteúdo<select id="content-profile"><option value="auto">Automático · título e transcrição</option><option value="Gameplay">Lives e jogos</option><option value="Podcast">Podcasts e entrevistas</option><option value="custom">Perfil das configurações</option></select></label>
+                </div>
+                <div id="duration-limits" class="check-grid" hidden>
               <label>Mínimo (s)<input type="number" id="clip-min" min="1" max="1800" value="15"></label>
               <label>Máximo (s)<input type="number" id="clip-max" min="1" max="1800" value="180"></label>
             </div>
-            <details class="quality-options"><summary>Qualidade e alertas de revisão</summary>
-            <div class="check-grid"><label for="quality-mode">Qualidade da seleção
-            <select id="quality-mode" data-quality="mode" aria-describedby="quality-hint"><option value="normal" selected>Normal</option><option value="maximum">Máxima</option></select></label></div>
-            <p id="quality-hint" class="hint">Ambos analisam a fala completa. Máxima revisa também o contexto antes e depois de cada candidato e pode aumentar o tempo e o custo da API.</p>
-              <p class="hint">Os critérios adaptativos usam suas avaliações quando o aprendizado está ativo. Sem exemplos, usam o nível equilibrado. Alertas aguardam sua revisão. A análise de rosto depende do detector instalado.</p>
-              <div class="check-grid"><label>Contexto<select data-quality="context"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Legendas<select data-quality="captions"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Repetição<select data-quality="repeat"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label style="display:none">Enquadramento<select data-quality="frame"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Áudio<select data-quality="audio"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Interesse estimado<select data-quality="hook"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label></div>
-            </details>
-            <p id="context-duration-hint" class="hint hidden">A duração variável ajuda a manter o contexto.</p>
-                </div>
-                <div class="create-extra">
-              <label for="download-resolution">Qualidade do vídeo baixado</label>
-              <select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select>
-              <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar automaticamente depois de gerar</span></label>
-              <label class="subtitle-option"><input id="burn-on-export" type="checkbox" checked><span>Gravar as legendas no vídeo</span></label>
+                <p id="max-cuts-hint" class="hint hidden">O app sugere todos os cortes que se sustentam sozinhos.</p>
+                <p id="context-duration-hint" class="hint hidden"></p>
+                <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar sem revisar</span></label>
+              </div>
+              <input hidden type="checkbox" id="burn-on-export" checked>
               <input hidden type="checkbox" id="whisperx-auto">
-              <label class="subtitle-option"><input id="create-trash-original" data-trash-original type="checkbox" disabled><span>Mover o vídeo baixado para a Lixeira após a revisão</span></label>
-                </div>
-              </details>
+              <div class="create-footer"><button id="generate" class="primary" type="submit">Gerar cortes</button></div>
+              <div class="create-links"><button type="button" class="text-button open-editor">Editar um vídeo sem IA</button><button type="button" class="text-button" id="show-queue" aria-expanded="false" aria-controls="video-queue">Cortar vários vídeos</button></div>
             </section>
-          <details id="video-queue" class="card review-subtitles">
+          <details id="video-queue" class="card review-subtitles" hidden>
             <summary>Fila de vídeos</summary>
             <div class="subtitle-editor">
               <label for="queue-links">Links de vídeos ou replays do YouTube, da Twitch ou da Kick, um por linha</label>
@@ -202,7 +188,7 @@
                 <button id="queue-start" type="button" class="primary">Iniciar fila</button>
                 <button id="queue-pause" type="button" class="secondary">Pausar após o vídeo atual</button>
               </div>
-              <small>A fila usa as opções de corte acima e prepara um vídeo por vez.</small>
+              <small>A fila usa o estilo escolhido acima e prepara um vídeo por vez.</small>
               <p id="queue-status" role="status"></p>
               <ul id="queue-list" class="workflow-list"></ul>
             </div>
@@ -774,7 +760,20 @@
               <p>O perfil Acelerado usa a GPU disponível para transcrever e exportar. Quando necessário, o app usa a CPU. Use 0 threads para escolha automática.</p>
             </details>
           </div><div class="retention-note"><span>↗</span><div><b>Análise pelo áudio</b><small>O app extrai o áudio e usa a transcrição e os picos de som para localizar ganchos. O acompanhamento de rosto fica no editor.</small></div></div></section>
-            <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2><details class="video-enhancements" open><summary>Qualidade e enquadramento</summary>
+            <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2>
+            <div class="cut-extras"><details class="quality-options"><summary>Qualidade e alertas de revisão</summary>
+            <div class="check-grid"><label for="quality-mode">Qualidade da seleção
+            <select id="quality-mode" data-quality="mode" aria-describedby="quality-hint"><option value="normal" selected>Normal</option><option value="maximum">Máxima</option></select></label></div>
+            <p id="quality-hint" class="hint">Ambos analisam a fala completa. Máxima revisa também o contexto antes e depois de cada candidato e pode aumentar o tempo e o custo da API.</p>
+              <p class="hint">Os critérios adaptativos usam suas avaliações quando o aprendizado está ativo. Sem exemplos, usam o nível equilibrado. Alertas aguardam sua revisão. A análise de rosto depende do detector instalado.</p>
+              <div class="check-grid"><label>Contexto<select data-quality="context"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Legendas<select data-quality="captions"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Repetição<select data-quality="repeat"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label style="display:none">Enquadramento<select data-quality="frame"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Áudio<select data-quality="audio"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Interesse estimado<select data-quality="hook"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label></div>
+            </details>
+            <label class="download-choice" for="download-resolution">Qualidade do vídeo baixado<select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select></label></div><details class="video-enhancements" open><summary>Qualidade e enquadramento</summary>
               <div class="subtitle-editor-options">
                 <strong>Large-v3 completo</strong>
                 <select hidden id="transcription-model"><option value="large-v3">Large-v3</option></select>
@@ -842,7 +841,22 @@
             <small id="semantic-memory-status" role="status"></small>
           </div>
           <label><input id="diverse-clips" type="checkbox"><span><b>Variar assuntos entre os cortes</b><small>Compara texto no PC. Usa comparação semântica se o modelo nomic-embed-text já estiver instalado no Ollama.</small></span></label></div></section>
-            <section class="card settings-page" data-settings-panel="storage" hidden><h2>Pastas e ferramentas</h2><details class="storage-settings" open><summary>Pastas de instalação e armazenamento</summary><div class="storage-fields"><div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>O app usará somente o Ollama desta pasta. Confira a pasta dos modelos antes de salvar. Arquivos existentes não serão movidos.</small></div><div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>O Ollama usa esta pasta para baixar modelos novos. A mudança vale ao salvar. Os modelos antigos ficam na pasta anterior.</small></div><div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div><button type="button" id="save-storage" class="ai-action">Salvar locais</button></div></details><label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label><div class="requirements"><div><b>Ferramentas de vídeo</b><span id="tools-state">Verificando instalação…</span></div><button id="setup-help" type="button" title="Como instalar">?</button></div><div class="requirements"><div><b>Atualizações do app</b><span id="app-update-status" role="status"></span></div><button id="check-app-update" class="secondary" type="button">Verificar atualização</button></div></section>
+            <section class="card settings-page" data-settings-panel="storage" hidden><h2>Pastas e ferramentas</h2>
+              <details id="youtube-session" class="simple-details">
+            <summary>Login do YouTube</summary>
+            <div class="enhancement-options">
+              <div class="youtube-session-actions">
+                <button id="youtube-browser" class="ai-action" type="button">Entrar no YouTube</button>
+                <button id="youtube-import" class="text-button" type="button">Importar cookies</button>
+                <button id="youtube-forget" class="text-button hidden" type="button">Esquecer arquivo</button>
+              </div>
+              <label for="use-youtube-session"><input id="use-youtube-session" type="checkbox" disabled><span><b>Usar sessão do YouTube</b></span></label>
+              <p id="youtube-session-status" role="status">O app abre uma janela separada de um navegador que já está no PC.</p>
+              <p id="youtube-export-help" class="hidden">
+<a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">Como exportar</a>
+              </p>
+            </div>
+          </details><details class="storage-settings" open><summary>Pastas de instalação e armazenamento</summary><div class="storage-fields"><div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>O app usará somente o Ollama desta pasta. Confira a pasta dos modelos antes de salvar. Arquivos existentes não serão movidos.</small></div><div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>O Ollama usa esta pasta para baixar modelos novos. A mudança vale ao salvar. Os modelos antigos ficam na pasta anterior.</small></div><div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div><button type="button" id="save-storage" class="ai-action">Salvar locais</button></div></details><label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label><div class="requirements"><div><b>Ferramentas de vídeo</b><span id="tools-state">Verificando instalação…</span></div><button id="setup-help" type="button" title="Como instalar">?</button></div><div class="requirements"><div><b>Atualizações do app</b><span id="app-update-status" role="status"></span></div><button id="check-app-update" class="secondary" type="button">Verificar atualização</button></div></section>
           </div>
           <div id="settings-shared-actions" class="settings-footer" hidden><button type="button" id="save-video-enhancements" class="ai-action">Salvar opções</button></div>
         </section>
@@ -851,6 +865,8 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="/rank-training.js"></script>
+  <script src="/create-prefs.js"></script>
+  <script src="/create-ui.js"></script>
   <script src="/simple-mode.js"></script>
   <script src="/workspace-layout.js"></script>
   <script src="/editor-layout.js"></script>
