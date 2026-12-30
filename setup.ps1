@@ -97,8 +97,10 @@ try {
         Expand-Zip $archive $expanded
         $cli = Get-ChildItem -LiteralPath $expanded -Filter 'whisper-cli.exe' -Recurse | Select-Object -First 1
         if (-not $cli) { throw 'Whisper CLI ausente no arquivo baixado.' }
-        New-Item -ItemType Directory -Path $whisper -Force | Out-Null
-        Get-ChildItem -LiteralPath $cli.Directory.FullName -File | Copy-Item -Destination $whisper -Force
+        # The packager only takes files from this subfolder.
+        $release = Join-Path $whisper 'Release'
+        New-Item -ItemType Directory -Path $release -Force | Out-Null
+        Get-ChildItem -LiteralPath $cli.Directory.FullName -File | Copy-Item -Destination $release -Force
     }
     if (-not (Test-Path -LiteralPath (Join-Path $tools 'deep-filter.exe'))) {
         Write-Output 'Preparando a limpeza de voz…'

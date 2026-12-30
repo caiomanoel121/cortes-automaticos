@@ -1,3 +1,8 @@
+# 0.12.1
+
+## Correção
+- O instalador baixado do GitHub não trazia a transcrição pelo processador. Em computadores sem placa de vídeo compatível, gerar cortes falhava. Agora ela vem junto.
+
 # 0.12.0
 
 ## Editor novo
