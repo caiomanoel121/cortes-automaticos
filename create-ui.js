@@ -3,7 +3,7 @@
   const $ = selector => document.querySelector(selector);
   const prefs = window.cortesCreatePrefs;
   const state = prefs.parse(document.cookie);
-  const count = $('#clip-count'), duration = $('#clip-duration');
+  const quality = $('#quality-mode'), count = $('#clip-count'), duration = $('#clip-duration');
   const autoExport = $('#auto-export'), choices = $('#create-choices'), change = $('#create-change');
   const summary = $('#create-summary'), picks = [...document.querySelectorAll('[data-pick]')];
 
@@ -19,7 +19,7 @@
     // Vídeos longos ignoram o estilo, mas ainda podem levar a legenda gravada.
     $('#burn-on-export').checked = state.captionStyle !== 'off';
     autoExport.checked = state.autoExport;
-    const text = prefs.summary({...state, duration: duration.value, count: count.value});
+    const text = prefs.summary({...state, duration: duration.value, count: count.value, quality: quality.value});
     summary.querySelector('.format-thumb').dataset.layout = long ? 'long' : state.layout;
     summary.querySelector('strong').textContent = text.title;
     summary.querySelector('small').textContent = text.detail;
@@ -35,6 +35,7 @@
     paint();
   });
   duration.addEventListener('change', paint);
+  quality.addEventListener('change', paint);
 
   const toggle = (button, target, open) => {
     target.hidden = !open;

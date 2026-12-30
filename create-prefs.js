@@ -24,7 +24,7 @@
     '; max-age=31536000; path=/; SameSite=Strict';
   const isLong = duration => Object.hasOwn(longDurations, duration);
 
-  function summary({layout, captionStyle, autoExport, duration, count}) {
+  function summary({layout, captionStyle, autoExport, duration, count, quality}) {
     const title = isLong(duration) ? 'Vídeo longo na horizontal' : layouts[layout] + ', ' + captions[captionStyle];
     const automatic = count === 'max', one = String(count) === '1';
     const fixed = longDurations[duration] || (/^\d+$/.test(duration) ? 'de ' + duration + ' segundos' : '');
@@ -33,6 +33,7 @@
     if (automatic && duration === 'variable-short') detail = 'O app escolhe a quantidade e a duração';
     else if (automatic) detail = 'Quantidade automática, ' + (fixed ? 'cortes ' + fixed : flexible);
     else detail = count + (one ? ' corte' : ' cortes') + (fixed ? ' ' + fixed : ', ' + flexible);
+    if (quality === 'maximum') detail += ', qualidade máxima';
     if (autoExport) detail += one ? ', exportado sem revisar' : ', exportados sem revisar';
     return {title, detail};
   }

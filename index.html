@@ -161,6 +161,7 @@
                 </div>
                 <p id="long-video-note" class="hint" hidden>Vídeos longos saem na horizontal.</p>
                 <div class="pick-fields">
+                  <label for="quality-mode">Qualidade<select id="quality-mode" data-quality="mode" aria-describedby="quality-hint"><option value="normal" selected>Normal, mais rápida</option><option value="maximum">Máxima, mais cuidadosa</option></select></label>
                   <label for="clip-count">Quantos cortes<select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Automático</option></select></label>
                   <label for="clip-duration">Duração<select id="clip-duration"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="variable-short" selected>15 s a 3 min · adaptativa</option><option value="variable-custom">Adaptativa · escolher limites</option><option value="variable-free">Livre · seguir o contexto</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select></label>
                   <label id="profile-label" for="content-profile">Conteúdo<select id="content-profile"><option value="auto">Automático · título e transcrição</option><option value="Gameplay">Lives e jogos</option><option value="Podcast">Podcasts e entrevistas</option><option value="custom">Perfil das configurações</option></select></label>
@@ -169,6 +170,7 @@
               <label>Mínimo (s)<input type="number" id="clip-min" min="1" max="1800" value="15"></label>
               <label>Máximo (s)<input type="number" id="clip-max" min="1" max="1800" value="180"></label>
             </div>
+                <p id="quality-hint" class="hint" hidden></p>
                 <p id="max-cuts-hint" class="hint hidden">O app sugere todos os cortes que se sustentam sozinhos.</p>
                 <p id="context-duration-hint" class="hint hidden"></p>
                 <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar sem revisar</span></label>
@@ -763,9 +765,7 @@
           </div><div class="retention-note"><span>↗</span><div><b>Análise pelo áudio</b><small>O app extrai o áudio e usa a transcrição e os picos de som para localizar ganchos. O acompanhamento de rosto fica no editor.</small></div></div></section>
             <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2>
             <div class="cut-extras"><details class="quality-options"><summary>Qualidade e alertas de revisão</summary>
-            <div class="check-grid"><label for="quality-mode">Qualidade da seleção
-            <select id="quality-mode" data-quality="mode" aria-describedby="quality-hint"><option value="normal" selected>Normal</option><option value="maximum">Máxima</option></select></label></div>
-            <p id="quality-hint" class="hint">Ambos analisam a fala completa. Máxima revisa também o contexto antes e depois de cada candidato e pode aumentar o tempo e o custo da API.</p>
+            
               <p class="hint">Os critérios adaptativos usam suas avaliações quando o aprendizado está ativo. Sem exemplos, usam o nível equilibrado. Alertas aguardam sua revisão. A análise de rosto depende do detector instalado.</p>
               <div class="check-grid"><label>Contexto<select data-quality="context"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
 <label>Legendas<select data-quality="captions"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>

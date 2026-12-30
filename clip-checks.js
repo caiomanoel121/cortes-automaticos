@@ -84,4 +84,9 @@ function spaceError(freeBytes,appDisk) {
   const free='Só há '+(Math.floor(freeBytes/1024**3*10)/10).toFixed(1).replace('.',',')+' GB livres ';
   return free+(appDisk ? 'no disco do aplicativo. Libere espaço para continuar.' : 'na pasta de vídeos. Libere espaço ou escolha outra pasta.');
 }
-module.exports={spaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
+function modelSpaceError(freeBytes,bytes) {
+  if(!Number.isFinite(freeBytes)||freeBytes>=bytes+1e9)return null;
+  const gb=value=>(value/1e9).toFixed(1).replace('.',',')+' GB';
+  return 'A IA deste modo ocupa '+gb(bytes)+' e só há '+gb(freeBytes)+' livres na pasta dos modelos.';
+}
+module.exports={spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};

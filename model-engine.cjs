@@ -44,25 +44,56 @@ function availableVRAM(gpu){
  if(!Number.isFinite(gpu.freeGB))return (total??0)*.7;
  return Math.max(0,Math.min(gpu.freeGB,total??Infinity));
 }
+const GB=2**30;
+function memoryNeed(item){const weights=item.bytes/GB;return weights+.65+.55*Math.sqrt(weights/6)}
+// Uses the PC's total memory, so the pair stays the same whatever is open.
+function choosePair(hw,list,cpuOnly){
+ const vram=cpuOnly?0:Math.max(0,...(hw.gpus||[]).map(g=>g.vramGB||0));
+ const budget=(vram>1?vram*.92:0)+(hw.ramGB||0)*.6;
+ const first=(...ids)=>{
+  const found=ids.map(id=>list.find(c=>c.id===id)).filter(Boolean);
+  return found.find(c=>memoryNeed(c)<=budget)||found.at(-1)||list[0];
+ };
+ return {normal:first(base,'qwen3.5:4b'),
+  maximum:first('qwen4:35b-a3b-q4_K_M','qwen3.5:35b-a3b','qwen3.5:9b-q8_0',base,'qwen3.5:4b')};
+}
+// 0.7.0 starts everyone on the automatic pair once. A later manual choice stays.
+const automatic=state=>state.pair===1?state:{...state,manual:false,pair:1};
 async function plan(mode,server){
  const diag=require('./diagnostics.cjs');
  const hw=await diag.detect(true);
  const url=await server.labOllama().catch(()=>null);
  const version=url?await fetch(url+'/api/version',{redirect:'error',signal:AbortSignal.timeout(3000)}).then(r=>r.json()).then(x=>x.version).catch(()=>null):null;
- const state=read();
- // Someone updating from 0.5.0 keeps the model already in use.
- if(typeof state.manual!=='boolean'&&server.labKeepModel){state.manual=server.labKeepModel(installed);writeAtomicJson(file(),{...read(),manual:state.manual})}
+ const stored=read(),state=automatic(stored);
+ if(state!==stored)writeAtomicJson(file(),state);
  const prefs=JSON.parse(process.env.CORTES_AI_PERFORMANCE||'{}');
- const list=catalog.filter(c=>version?compatible(version,c.requires):c.id===base).map(c=>{
+ const list=catalog.filter(c=>!version||compatible(version,c.requires)).map(c=>{
   const perf=state.results?.[c.id];
   return {...c,installed:installed(c),perf:perf?.stamp===stamp(hw)&&perf.digest===c.digest&&(!perf.runtime||perf.runtime===version)?perf:null};
  });
  const current=server.labModel();
- const choice=state.manual?current:null;
+ const pair=choosePair(hw,list,prefs.gpuMode==='cpu');
+ const wanted=mode==='maximum'?pair.maximum:pair.normal;
+ const choice=state.manual?current:wanted.id;
  const gpu=prefs.gpuMode==='cpu'?null:hw.gpus.slice().sort((a,b)=>availableVRAM(b)-availableVRAM(a))[0];
  const backend=gpu?.vendor==='NVIDIA'?'CUDA automático':gpu?.vendor==='AMD'?'Vulkan preferencial':'Ollama automático';
- const result=await run({mode,copyMBs:hw.copyMBs,cpuMops:hw.cpuMops,manual:choice,catalog:list,ram:os.freemem()/2**30,vram:gpu?availableVRAM(gpu):0,backend,cpuOnly:prefs.gpuMode==='cpu',context:prefs.profile==='custom'?prefs.contextTokens:null});
+ const ask=manual=>run({mode,copyMBs:hw.copyMBs,cpuMops:hw.cpuMops,manual,catalog:list,ram:os.freemem()/2**30,vram:gpu?availableVRAM(gpu):0,backend,cpuOnly:prefs.gpuMode==='cpu',context:prefs.profile==='custom'?prefs.contextTokens:null});
+ let result=await ask(choice);
+ if(!state.manual&&result.limited){
+  const others=list.filter(c=>c.id!==wanted.id&&c.bytes<wanted.bytes&&(c.installed||c===pair.normal)).sort((a,b)=>b.bytes-a.bytes);
+  for(const other of others){
+   const lighter=await ask(other.id);
+   if(lighter.limited)continue;
+   result=lighter;
+   result.notice='Pouca memória livre agora. Este vídeo usa uma IA mais leve. Feche outros programas para usar a completa.';
+   break;
+  }
+ }
  result.manual=Boolean(state.manual);
+ if(!state.manual&&!result.limited)result.reason=result.notice||'Escolhida pelo tamanho que cabe na memória deste PC.';
+ const brief=({id,bytes,installed})=>({id,bytes,installed});
+ result.pair={normal:brief(pair.normal),maximum:brief(pair.maximum)};
+ result.hardware=hw.ramGB+' GB de memória'+(gpu?.name?' e '+gpu.name:'');
  result.catalog=list.map(({id,quant,bytes,manualOnly})=>({id,quant,bytes,manualOnly}));
  if(!version)result.reason+=' Validação local pendente até instalar o Ollama.';
  if(gpu&&gpu.freeGB==null)result.reason+=' VRAM livre não disponível. Foi aplicada uma reserva conservadora.';
@@ -70,4 +101,4 @@ async function plan(mode,server){
  return result;
 }
 const isManual=()=>read().manual===true;
-module.exports={isManual,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};
+module.exports={isManual,choosePair,automatic,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};

@@ -90,3 +90,41 @@ test('configurações não dependem de botões de salvar',()=>{
   const submit=app.slice(app.indexOf("$('#create-form').addEventListener"),app.indexOf("api('/api/generate'"));
   assert.match(submit,/flushSettings\(\)/);assert.match(read('workflow-ui.js'),/await flushSettings\(\)/);
 });
+
+const catalog=require('./qwen-catalog.json');
+test('o PC define a IA do Normal e a do Máxima',()=>{
+  const {choosePair}=require('./model-engine.cjs');
+  const pick=(ramGB,vramGB,cpuOnly)=>{const r=choosePair({ramGB,gpus:vramGB?[{vramGB}]:[]},catalog,cpuOnly);return [r.normal.id,r.maximum.id]};
+  assert.deepEqual(pick(8),['qwen3.5:4b','qwen3.5:4b']);
+  assert.deepEqual(pick(16),['qwen3.5:9b','qwen3.5:9b']);
+  assert.deepEqual(pick(16,8),['qwen3.5:9b','qwen3.5:9b-q8_0']);
+  assert.deepEqual(pick(32,8),['qwen3.5:9b','qwen3.5:35b-a3b']);
+  assert.deepEqual(pick(64,12),['qwen3.5:9b','qwen4:35b-a3b-q4_K_M']);
+  assert.deepEqual(pick(16,24,true),['qwen3.5:9b','qwen3.5:9b'],'sem GPU, a memória de vídeo não conta');
+  assert.deepEqual(pick(32,.5),pick(32),'GPU integrada pequena não conta');
+  assert.deepEqual(pick(4),['qwen3.5:4b','qwen3.5:4b'],'sempre há uma opção');
+});
+test('modelo que o Ollama instalado não aceita fica de fora',()=>{
+  const {choosePair}=require('./model-engine.cjs');
+  assert.equal(choosePair({ramGB:32,gpus:[{vramGB:8}]},catalog.filter(c=>c.id==='qwen3.5:9b')).maximum.id,'qwen3.5:9b');
+});
+test('a escolha automática passa a valer para quem atualiza',()=>{
+  const {automatic}=require('./model-engine.cjs');
+  assert.deepEqual(automatic({manual:true,results:{a:1}}),{manual:false,results:{a:1},pair:1});
+  assert.deepEqual(automatic({manual:true,pair:1}),{manual:true,pair:1},'quem escolher depois mantém a escolha');
+});
+test('falta de espaço para a IA é avisada antes do download',()=>{
+  const {modelSpaceError}=require('./clip-checks'),gb=1e9;
+  assert.equal(modelSpaceError(30*gb,22*gb),null);assert.equal(modelSpaceError(NaN,22*gb),null);
+  assert.equal(modelSpaceError(10*gb,22.07*gb),'A IA deste modo ocupa 22,1 GB e só há 10,0 GB livres na pasta dos modelos.');
+});
+test('resumo diz quando a qualidade é a máxima',()=>{
+  const base={...p.DEFAULTS,duration:'variable-short',count:'max'};
+  assert.equal(p.summary({...base,quality:'maximum'}).detail,'O app escolhe a quantidade e a duração, qualidade máxima');
+  assert.equal(p.summary({...base,quality:'normal'}).detail,'O app escolhe a quantidade e a duração');
+});
+test('Normal e Máxima ficam na tela Criar, sem nome de modelo',()=>{
+  const from=html.indexOf('id="create-choices"'),to=html.indexOf('id="generate"');
+  const at=html.indexOf('id="quality-mode"');assert.ok(at>from&&at<to);once(['quality-mode']);
+  assert.doesNotMatch(html.slice(html.indexOf('data-page-panel="create"'),to),/Qwen|Ollama/i);
+});

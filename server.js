@@ -4269,6 +4269,11 @@ async function generateProject(body,respond,item) {
       if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações, use Verificar e reparar modelo.',code:'ai'});
     }
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
+    if (needsSetup && !activeOllamaSetup) {
+      const item = require('./qwen-catalog.json').find(model => model.id === ai.model);
+      const modelSpace = item && process.env.OLLAMA_MODELS && checks.modelSpaceError(await freeBytes(process.env.OLLAMA_MODELS),item.bytes);
+      if (modelSpace) return respond(409,{error:modelSpace,code:'ai'});
+    }
     if (needsSetup && ollamaPull.phase==='pulling' && !activeOllamaSetup)
       return respond(409,{error:'O modelo ainda está sendo baixado. Aguarde a conclusão para gerar cortes.'});
     if (needsSetup && activeOllamaSetup && activeOllamaSetup.model !== ai.model) {
@@ -4309,7 +4314,7 @@ async function generateProject(body,respond,item) {
     } else {
       executeJob(input, videoJob, youtubeSession);
     }
-    return respond(202,{ok:true});
+    return respond(202,{ok:true,notice:modelPlan?.notice});
 }
 
 const server = http.createServer(async (req,res) => {
@@ -4842,15 +4847,6 @@ if(diag){
   UI_FILES.add('diag-ui.js'); UI_FILES.add('diag-ui.css'); UI_FILES.add('engine-client.js');
   server.labModel=selectedModel;
   server.labSelect=saveSelectedModel;
-  // 0.5.0 used the 4B model without saving a choice.
-  server.labKeepModel=installed=>{
-    const catalog=require('./qwen-catalog.json');
-    const has=id=>installed(catalog.find(item=>item.id===id));
-    if(savedSettings()?.model)return ALLOWED_MODELS.has(savedSettings().model);
-    if(!has('qwen3.5:4b') || has(DEFAULT_OLLAMA_MODEL))return false;
-    saveSelectedModel('qwen3.5:4b');
-    return true;
-  };
   server.labOllama=async()=>await connectOllama()?OLLAMA_URL:null;
 }
 module.exports = server;

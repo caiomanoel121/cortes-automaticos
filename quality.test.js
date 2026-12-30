@@ -47,19 +47,3 @@ for (const mode of [undefined,'normal','maximum']) {
     }
   });
 }
-
-test('a atualização da 0.5.0 mantém o modelo já em uso',()=>{
-  const source=require('node:fs').readFileSync(require.resolve('./server'),'utf8');
-  const start=source.indexOf('  server.labKeepModel=');
-  const catalog=require('./qwen-catalog.json');
-  const run=(saved,files)=>{
-    const picked=[],server={};
-    require('node:vm').runInNewContext(source.slice(start,source.indexOf('module.exports = server;')).replace(/\}\s*$/,''),{server,require,
-      savedSettings:()=>saved,saveSelectedModel:id=>picked.push(id),DEFAULT_OLLAMA_MODEL:'qwen3.5:9b',ALLOWED_MODELS:new Set(catalog.map(item=>item.id))});
-    return [server.labKeepModel(item=>files.includes(item.id)),...picked];
-  };
-  assert.deepEqual(run({model:'qwen4:35b-a3b-q4_K_M'},[]),[true]);
-  assert.deepEqual(run({},['qwen3.5:4b']),[true,'qwen3.5:4b']);
-  assert.deepEqual(run({},['qwen3.5:4b','qwen3.5:9b']),[false]);
-  assert.deepEqual(run({},[]),[false]);
-});
