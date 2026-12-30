@@ -24,7 +24,7 @@ assert.ok(entry,'Instalador ausente no manifesto.');
 assert.equal(entry.size,stat.size);
 assert.ok(fs.statSync(setup+'.blockmap').size > 0,'Blockmap vazio.');
 for (const file of ['tools/clipsai_transcribe.py','cortes-engine.exe','tools/deep-filter.exe','speech.exe','selector.exe','hardware.exe','licencas/GPL-3.0.txt',
-  'tools/whisper-vulkan/1.9.5/ggml-vulkan.dll','face-assets/yunet.onnx','face-assets/runtime/node_modules/onnxruntime-node/package.json']) {
+  'tools/whisper-vulkan/1.9.5/ggml-vulkan.dll','face-assets/yunet.onnx','face-assets/modnet.onnx','face-assets/runtime/node_modules/onnxruntime-node/package.json']) {
   assert.ok(fs.existsSync(path.join(resources,file)),'Ausente no instalador: '+file);
 }
 

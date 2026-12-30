@@ -3,12 +3,12 @@
   'use strict';
   const button = $('#result-open'), view = $('#result-view'), video = $('#result-video'), back = $('#result-close'), note = $('#result-note');
   const compare = $('#result-before');
-  const hidden = {enhanceAudio:'melhoria do áudio',enhanceImage:'nitidez da melhoria de imagem',eq:'equalizador',sharpen:'nitidez',grain:'granulado',deflicker:'redução da luz piscando',denoise:'redução de ruído',voice:'realce da voz',normalizeAudio:'volume igualado',stabilize:'estabilização'};
+  const hidden = {enhanceAudio:'melhoria do áudio',enhanceImage:'nitidez da melhoria de imagem',eq:'equalizador',sharpen:'nitidez',grain:'granulado',deflicker:'redução da luz piscando',denoise:'redução de ruído',voice:'realce da voz',normalizeAudio:'volume igualado',stabilize:'estabilização',backdrop:'fundo trocado',smooth:'câmera lenta suave',skin:'pele suavizada'};
   let request = 0, working = false, before = false, place = null;
   const clip = () => draftProject?.clips[draftIndex];
 
   function refresh() {
-    const c = clip(), fx = c?.effects || {}, list = Object.keys(hidden).filter(key => fx[key] && fx[key] !== 'flat').map(key => hidden[key]);
+    const c = clip(), fx = c?.effects || {}, list = Object.keys(hidden).filter(key => fx[key] && !['flat','none'].includes(fx[key])).map(key => hidden[key]);
     const unknown = window.cortesEffects.unknown(fx);
     button.disabled = !c || c.exported || c.previewAvailable === false;
     button.textContent = working ? 'Cancelar' : 'Ver resultado';

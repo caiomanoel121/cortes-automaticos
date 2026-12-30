@@ -1,3 +1,4 @@
+const {glide} = require('./clip-source');
 const effects = require('./clip-effects');
 const motion = require('./motion');
 const look = require('./look');
@@ -44,8 +45,20 @@ function texture(fx) {
 // Luz piscando: cada trecho sozinho, para a média não atravessar um corte.
 const steady = (parts,fx) => fx.deflicker ? parts.map(part => part.replace(/^(\[\d+:v\]trim=.*)(\[v\d+\])$/,'$1,deflicker=size=5:mode=pm$2')) : parts;
 
-function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers,textured}) {
+// Suaviza só o que tem cor de pele, clara ou escura; olhos, cabelo e barba são quase sempre escuros demais para entrar.
+function smoothSkin(parts,source,fx,horizontal) {
+  if (!fx.skin) return source;
+  const size = horizontal ? '1920:1080' : '1080:1920', pick = (from,to,top = 255) => "lut=y='"+top+'*between(val,'+from+','+to+")'";
+  parts.push(source+'format=yuv420p,split=3[pele][lisa][tons]','[tons]extractplanes=y+u+v[tomy][tomu][tomv]',
+    '[tomu]'+pick(85,126)+'[so_u]','[tomv]'+pick(132,172)+'[so_v]','[so_u][so_v]blend=all_mode=multiply,scale='+size+'[so_cor]',
+    '[tomy]'+pick(45,235,Math.round(fx.skin*2.55))+'[so_y]','[so_cor][so_y]blend=all_mode=multiply,gblur=sigma=4[so_pele]',
+    '[lisa]bilateral=sigmaS=7:sigmaR=0.08:planes=1[alisada]','[alisada][so_pele]alphamerge[retoque]','[pele][retoque]overlay=format=auto,format=yuv420p[suave]');
+  return '[suave]';
+}
+
+function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers,textured,slow}) {
   const filters = [];
+  source = smoothSkin(parts,source,fx,horizontal);
   const shortEdge = fx.resolution === 'original' ? 1080 : Number(fx.resolution);
   const longEdge = Math.round(shortEdge*16/9);
   const width = horizontal ? longEdge : shortEdge, height = horizontal ? shortEdge : longEdge;
@@ -77,7 +90,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers,
   const [red,green,blue] = color.tint;
   if (red || green || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
   if (!textured) filters.push(...texture(fx));
-  if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed);
+  if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed+glide(slow,fx.speed,seconds));
   if (fx.fps !== 'original') filters.push('fps='+fx.fps);
   const wipe = ['wipeX','wipeY'].includes(fx.transition) && (fx.videoIn || fx.videoOut);
   if (wipe) {

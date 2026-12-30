@@ -3,7 +3,7 @@ const FX=require('./clip-effects'),R=require('./clip-render-effects'),S=require(
 const fx=extra=>FX.normalize(extra,{start:0,end:2}),src=name=>fs.readFileSync(name,'utf8').replace(/\r/g,'');
 test('revisão 0.12.0: luz piscando é corrigida por trecho, sem clarão no corte',noTool,()=>{
   const parts=R.steady(S.trimParts([{start:0,end:1},{start:1,end:2}]),fx({deflicker:true}));assert.equal(parts.filter(p=>/deflicker/.test(p)).length,2);
-  const px=execFileSync(ffmpeg,['-v','error','-f','lavfi','-i',"color=c=black:s=32x32:r=30:d=2,format=yuv420p,geq=lum='if(lt(T,1),40,200)':cb=128:cr=128",'-f','lavfi','-i','anullsrc=d=2','-filter_complex',parts.join(';').replaceAll('0:a','1:a')+';[ac]anullsink;[vc]scale=1:1,format=gray[o]','-map','[o]','-f','rawvideo','-']);
+  const px=execFileSync(ffmpeg,['-v','error','-f','lavfi','-i',"color=c=black:s=32x32:r=30:d=2,format=yuv420p,geq=lum='if(lt(T,1),40,200)':cb=128:cr=128",'-f','lavfi','-i','anullsrc=d=2','-filter_complex',parts.join(';').replaceAll('[0:a]','[1:a]')+';[ac]anullsink;[vc]scale=1:1,format=gray[o]','-map','[o]','-f','rawvideo','-']);
   assert.ok(Math.abs(px[2]-px[28])<4,`${px[2]} ${px[28]}`);assert.ok(px[33]-px[28]>120);
   assert.deepEqual(R.steady(['[0:v]trim=start=0[v0]'],fx({})),['[0:v]trim=start=0[v0]']);
 });

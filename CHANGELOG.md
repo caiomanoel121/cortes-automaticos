@@ -9,7 +9,11 @@
 - **Equalizador** com opções prontas: voz nítida, voz encorpada, mais grave, mais agudo e som de telefone.
 - Novos ajustes: tom frio ou quente, nitidez, granulado e redução de luz piscando.
 
-Nitidez, granulado, luz piscando e as melhorias de som aparecem em "Ver resultado", não na prévia ao vivo.
+- **Remover fundo**: recorta a pessoa e coloca atrás dela um desfoque, uma cor ou uma imagem sua. Funciona sem internet, com ou sem placa de vídeo, e mostra quanto tempo leva neste PC. Feito para pessoas; não funciona com a tela dividida.
+- **Câmera lenta suave**: cria quadros novos nos trechos lentos.
+- **Suavizar pele**: retoque com intensidade, em "Mais ajustes".
+
+Nitidez, granulado, luz piscando, fundo, câmera lenta suave, pele e as melhorias de som aparecem em "Ver resultado", não na prévia ao vivo.
 
 ## Antes de voltar para uma versão antiga
 A 0.11.0 e as anteriores ignoram estes ajustes.

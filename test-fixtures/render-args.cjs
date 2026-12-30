@@ -14,7 +14,7 @@ async function commands(clip,keep,{input={},media,reframe,fail,missing}={}){
     fs:{writeFileSync:(f,v)=>{written[path.basename(f)]=v},existsSync:f=>!missing?.test(f),copyFileSync(){},readFileSync:f=>written[path.basename(f)],rmSync(){}},
     composition:require(root+'/editor-layout'),editorEffects:require(root+'/clip-effects'),renderEffects:require(root+'/clip-render-effects'),
     transitions:require(root+'/transitions'),clipTime:require(root+'/clip-time'),clipSource:fs.existsSync(root+'/clip-source.js')?require(root+'/clip-source'):null,
-    voiceClean:fs.existsSync(root+'/voice-clean.js')?require(root+'/voice-clean'):null,learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
+    voiceClean:fs.existsSync(root+'/voice-clean.js')?require(root+'/voice-clean'):null,backdrop:{...require(root+'/backdrop'),available:()=>true,frameRate:async()=>({rate:'30/1',fps:30}),mask:async o=>{calls.push(['recorte','matte.cjs',o.picture]);return 'pasta/recorte.nut'}},learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
     tool:n=>n,TOOLS:'tools',EDITOR_ASSETS:'assets',processingPreferences:()=>({profile:'balanced',device:'auto'}),diag:null,lowMemory:()=>false,processingThreads:()=>4,
     speakerReframePython:()=>reframe?'python':null,createVideoEncoder:()=>{throw Error('largura')},wrapTitle:s=>s,WeakMap,
     encodeVideo:async(run,before,after)=>run([...before,'<codec>',...after],()=>{})};
@@ -22,7 +22,7 @@ async function commands(clip,keep,{input={},media,reframe,fail,missing}={}){
   vm.runInContext(['timecode','formatSrt','subtitleCues','writeSrt','subtitleFilter','localBounds','scaleSrt','stageClipLayers','editorAsset','exportFilter','concatSourceFilter','renderClip'].map(pick).join('')+';this.renderClip=renderClip',context);
   await context.renderClip({runVideo:async(exe,args)=>{calls.push([exe,...args]);if(fail?.test(exe))throw Error('falhou')},signal:new AbortController().signal,
     media:media||{file:'fonte.mp4',start:0,end:600,full:true},folder:'pasta',base:'base',mp4:'pasta/base.mp4',srt:'pasta/base.srt',c,keep,
-    captionSegments:[{start:c.start,end:c.end,text:'Uma fala de teste'}],projectId:'p',
+    captionSegments:[{start:c.start,end:c.end,text:'Uma fala de teste'}],projectId:'22222222-2222-4222-8222-222222222222',
     input:{horizontal:false,burnSubtitles:true,...input,enhancements:{framing:'center',...input.enhancements}}});
   return JSON.parse(JSON.stringify({calls,written}));
 }

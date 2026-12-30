@@ -8,13 +8,13 @@
     ['noir','Noir',{saturation:0,contrast:1.35,brightness:-.03}],['sepia','Sépia',{saturation:.35,tint:[.12,.03,-.12]}],['faded','Desbotado',{saturation:.8,contrast:.82,brightness:.04}],
     ['cinema','Cinema',{contrast:1.12,saturation:1.08,tint:[.06,-.01,-.05]}],['sunset','Fim de tarde',{saturation:1.15,tint:[.16,.02,-.12]}],['night','Noite',{saturation:.7,contrast:1.1,brightness:-.08,tint:[-.1,-.02,.14]}],['punch','Impacto',{saturation:1.2,contrast:1.25}]];
   const settings = {
-    lookAmount:[100,0,100], enhanceLight:[0,-15,15], warmth:[0,-100,100], sharpen:[0,0,100], grain:[0,0,100], speed:[1,.25,4], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
+    lookAmount:[100,0,100], enhanceLight:[0,-15,15], warmth:[0,-100,100], sharpen:[0,0,100], grain:[0,0,100], skin:[0,0,100], speed:[1,.25,4], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
     saturation:[100,0,200], zoom:[100,100,200], panX:[0,-100,100], panY:[0,-100,100], rotate:[0,0,270],
     videoIn:[0,0,5], videoOut:[0,0,5], audioIn:[0,0,5], audioOut:[0,0,5]
   };
-  const switches = ['flipX','flipY','mute','denoise','voice','normalizeAudio','stabilize','enhanceImage','enhanceAudio','deflicker'];
+  const switches = ['flipX','flipY','mute','denoise','voice','normalizeAudio','stabilize','enhanceImage','enhanceAudio','deflicker','smooth'];
   const eqs = [['flat','Sem equalizador'],['clear','Voz nítida'],['warm','Voz encorpada'],['bass','Mais grave'],['bright','Mais agudo'],['phone','Som de telefone']];
-  const choices = {eq:eqs.map(([id]) => id),transition:['fade','wipeX','wipeY'],audioCurve:['tri','qsin','qua'],look:looks.map(([id]) => id),resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
+  const choices = {eq:eqs.map(([id]) => id),backdrop:['none','blur','color','image'],transition:['fade','wipeX','wipeY'],audioCurve:['tri','qsin','qua'],look:looks.map(([id]) => id),resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
   const chromaColors = {green:'#00ff00',blue:'#0000ff'};
   const titleStyles = {
     plain:{label:'Texto simples',animation:'none',color:'#ffffff',box:'',size:5,x:50,y:50},
@@ -35,6 +35,11 @@
     for (const key of switches) result[key] = input[key] === true;
     for (const [key,values] of Object.entries(choices)) result[key] = values.includes(input[key]) ? input[key] : values[0];
     if (![0,90,180,270].includes(result.rotate)) result.rotate = 0;
+    result.backdropColor = /^#[a-f\d]{6}$/i.test(input.backdropColor) ? input.backdropColor : '#1f8f5f';
+    if (result.backdrop === 'image') {
+      if (assetId.test(input.backdropAsset || '')) result.backdropAsset = input.backdropAsset;
+      else result.backdrop = 'none';
+    }
     // Ajuste de uma versão mais nova: não faz efeito aqui, mas continua no projeto.
     for (const key of unknown(input)) result[key] = input[key];
     Object.assign(result,motion.normalize(input,'clip'));
@@ -56,7 +61,7 @@
   }
 
   function unknown(fx) {
-    return Object.keys(fx || {}).filter(key => key !== 'overlays' && key !== 'keys' && !Object.hasOwn(settings,key) && !switches.includes(key) && !Object.hasOwn(choices,key));
+    return Object.keys(fx || {}).filter(key => key !== 'overlays' && key !== 'keys' && key !== 'backdropColor' && key !== 'backdropAsset' && !Object.hasOwn(settings,key) && !switches.includes(key) && !Object.hasOwn(choices,key));
   }
 
   // O título de abertura entra antes de acelerar: conta no tempo do corte, não no tempo final.
@@ -99,7 +104,7 @@
     return {brightness:near(fx.brightness/100+brightness*k+better*(fx.enhanceLight || 0)/100),contrast:near(fx.contrast/100*(1+(contrast-1)*k)*(1+better*.06)),
       saturation:near(fx.saturation/100*(1+(saturation-1)*k)*(1+better*.08)),tint:tint.map((v,i) => near(v*k+[warm,0,-warm][i]))};
   }
-  const withoutEnhance = fx => ({...fx,stabilize:false,enhanceImage:false,enhanceAudio:false,denoise:false,voice:false,normalizeAudio:false,deflicker:false,sharpen:0,grain:0,eq:'flat'});
+  const withoutEnhance = fx => ({...fx,backdrop:'none',stabilize:false,enhanceImage:false,enhanceAudio:false,denoise:false,voice:false,normalizeAudio:false,deflicker:false,sharpen:0,grain:0,skin:0,eq:'flat'});
   // Quanto clarear ou escurecer, pela média do quadro. Perto do meio, não mexe.
   function autoLight(data) {
     let sum = 0, seen = 0;
@@ -115,7 +120,7 @@
 
   function hasVisual(fx) {
     if (fx?.keys?.zoom || fx?.keys?.panX || fx?.keys?.panY) return true;
-    return Boolean(fx && (fx.enhanceImage || fx.warmth || fx.sharpen || fx.grain || fx.deflicker || fx.brightness || fx.contrast !== 100 || fx.saturation !== 100 ||
+    return Boolean(fx && (fx.enhanceImage || fx.warmth || fx.sharpen || fx.grain || fx.skin || fx.deflicker || fx.brightness || fx.contrast !== 100 || fx.saturation !== 100 ||
       fx.zoom !== 100 || fx.rotate || fx.flipX || fx.flipY || fx.look !== 'original' ||
       fx.videoIn || fx.videoOut || fx.overlays.length));
   }
@@ -123,8 +128,11 @@
   function isEdited(fx) {
     if (fx?.keys) return true;
     return hasVisual(fx) || fx.speed !== 1 || fx.volume !== 100 || fx.mute || fx.audioIn || fx.audioOut ||
-      fx.enhanceAudio || (fx.eq || 'flat') !== 'flat' || fx.denoise || fx.voice || fx.normalizeAudio || fx.stabilize || fx.resolution !== 'original' || fx.fps !== 'original';
+      fx.enhanceAudio || (fx.eq || 'flat') !== 'flat' || fx.denoise || fx.voice || fx.normalizeAudio || fx.stabilize || fx.smooth || (fx.backdrop || 'none') !== 'none' || fx.resolution !== 'original' || fx.fps !== 'original';
   }
+
+  // Todas as imagens do projeto que estes ajustes usam.
+  const images = fx => [...(fx?.overlays || []).filter(layer => layer.kind === 'image').map(layer => layer.asset),...(fx?.backdropAsset ? [fx.backdropAsset] : [])];
 
   function fadeLength(value,duration) { return Math.min(value,duration/2); }
   function audioGain(progress,curve) {
@@ -179,5 +187,5 @@
     return style.animation === 'none' ? 0 : Math.min(duration/3,style.animation === 'pop' ? .28 : .42);
   }
 
-  return {eqs,withoutEnhance,autoLight,looks,unknown,titleVisible,gradePixels,normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
+  return {images,eqs,withoutEnhance,autoLight,looks,unknown,titleVisible,gradePixels,normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
 });

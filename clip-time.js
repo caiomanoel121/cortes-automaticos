@@ -130,6 +130,11 @@
   }
 
   const keep = (clip,kept = null) => spans(clip,kept).map(({pieceId,...range}) => range);
+  // Segundos do vídeo pronto que passam abaixo da velocidade normal.
+  const slowSeconds = clip => {
+    const speed = clip.effects?.speed || 1;
+    return round(spans(clip).reduce((sum,r) => sum+(!r.freeze && rateOf(r)*speed < 1-EPS ? lengthOf(r)/speed : 0),0));
+  };
   const duration = (clip,kept = null) => round(spans(clip,kept).reduce((sum,r) => sum+lengthOf(r),0));
 
   function toOutput(clip,time,kept = null) {
@@ -293,5 +298,5 @@
     return {clip:next,from};
   }
 
-  return {appear,cutEdge,pace,halves,setPace,freeze,lengthOf,rateOf,outAt,inAt,across,MAX_REVERSE,normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  return {slowSeconds,appear,cutEdge,pace,halves,setPace,freeze,lengthOf,rateOf,outAt,inAt,across,MAX_REVERSE,normalizeTransition,excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });

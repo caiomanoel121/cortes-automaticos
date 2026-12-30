@@ -49,7 +49,11 @@ function joinCurves(cuts) {
   }
   return result;
 }
-function trimParts(all,silentFor) {
+// Cria os quadros que faltam entre os que existem, até ficar fluido de novo.
+const glide = (slow,rate,seconds) => slow && rate < 1 && slow.source*rate < slow.fps-1 ?
+  ',tpad=stop_mode=clone:stop=6,minterpolate=fps='+slow.fps+':mi_mode=mci:mc_mode=obmc,trim=duration='+seconds.toFixed(6) : '';
+// slow: {source, fps} quando a câmera lenta suave está ligada.
+function trimParts(all,silentFor,slow) {
   const parts = [], cuts = joinCurves(all);
   cuts.forEach(({input = 0,start,end,ready,length,freeze,steps},i) => {
     const at = 'start='+start.toFixed(3)+':end='+end.toFixed(3);
@@ -62,7 +66,7 @@ function trimParts(all,silentFor) {
         clock += step === steps.at(-1) ? piece : 'if(lt(T,'+(step.end-start).toFixed(6)+'),'+piece+',';
         return step === steps.at(-1) ? '' : ')';
       }).join('');
-      parts.push('['+input+':v]trim='+at+",setpts=PTS-STARTPTS,setpts='("+clock+close+")/TB'[v"+i+']');
+      parts.push('['+input+':v]trim='+at+",setpts=PTS-STARTPTS,setpts='("+clock+close+")/TB'"+glide(slow,Math.min(...steps.map(step => (step.end-step.start)/step.length)),out)+'[v'+i+']');
       steps.forEach((step,n) => {
         const seconds = step.length.toFixed(6);
         parts.push((silentFor && !ready ? 'anullsrc=r=48000:cl=stereo:d='+silentFor.toFixed(6)+',' : '['+input+':a]')+'atrim=start='+step.start.toFixed(3)+':end='+step.end.toFixed(3)+
@@ -74,7 +78,7 @@ function trimParts(all,silentFor) {
     let picture = '', sound = '';
     if (length !== undefined) {
       const seconds = length.toFixed(6), rate = (end-start)/length;
-      picture = freeze ? ',loop=loop=-1:size=1,setpts=N/(30*TB),trim=duration='+seconds : ',setpts=PTS/'+rate.toFixed(6);
+      picture = freeze ? ',loop=loop=-1:size=1,setpts=N/(30*TB),trim=duration='+seconds : ',setpts=PTS/'+rate.toFixed(6)+glide(slow,rate,length);
       sound = (freeze ? ',volume=0' : ','+tempo(rate))+',apad,atrim=duration='+seconds;
     }
     parts.push('['+input+':v]trim='+at+',setpts=PTS-STARTPTS'+picture+'[v'+i+']',audio+'atrim='+at+',asetpts=PTS-STARTPTS'+sound+'[a'+i+']');
@@ -102,7 +106,7 @@ async function backwards(item,{part,ffmpeg,runVideo,threads,silentFor}) {
   return pieces;
 }
 
-async function prepare({file,clipStart,keep,folder,base,ffmpeg,runVideo,threads = 2,silentFor}) {
+async function prepare({file,clipStart,keep,folder,base,ffmpeg,runVideo,threads = 2,silentFor,slow}) {
   let items = [];
   for (const [index,run] of sourceRuns(keep).entries()) {
     const item = {file,start:clipStart+run.start,end:clipStart+run.end,ranges:run.ranges.map(r => ({...r,start:clipStart+r.start,end:clipStart+r.end}))};
@@ -115,7 +119,7 @@ async function prepare({file,clipStart,keep,folder,base,ffmpeg,runVideo,threads 
       const group = items.slice(i,i+MAX_INPUTS);
       if (group.length === 1) { next.push(group[0]); continue; }
       const {before,cuts} = open(group), part = path.join(folder,base+'_trechos_'+round+'_'+i+'.mkv');
-      await runVideo(ffmpeg,['-v','error','-y',...before,'-filter_complex',trimParts(cuts,silentFor).join(';'),'-map','[vc]','-map','[ac]',
+      await runVideo(ffmpeg,['-v','error','-y',...before,'-filter_complex',trimParts(cuts,silentFor,slow).join(';'),'-map','[vc]','-map','[ac]',
         '-c:v','libx264','-preset','veryfast','-crf','12','-threads',String(threads),'-c:a','pcm_s16le',part],() => {});
       const length = cuts.reduce((sum,cut) => sum+clipTime.lengthOf(cut),0);
       next.push({file:part,ready:true,start:0,end:length,ranges:[{start:0,end:length}]});
@@ -125,4 +129,4 @@ async function prepare({file,clipStart,keep,folder,base,ffmpeg,runVideo,threads 
   return open(items);
 }
 
-module.exports = {tempo,exportKeep,sourceRuns,trimParts,prepare,MAX_INPUTS};
+module.exports = {glide,tempo,exportKeep,sourceRuns,trimParts,prepare,MAX_INPUTS};

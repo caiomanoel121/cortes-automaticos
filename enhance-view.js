@@ -30,6 +30,11 @@
     const fx = clip()?.effects || {};
     image.setAttribute('aria-pressed',String(!!fx.enhanceImage));
     audio.setAttribute('aria-pressed',String(!!fx.enhanceAudio));
+    // Medido em 1080p: cerca de 6 segundos de trabalho por segundo lento.
+    const slow = fx.smooth ? window.cortesTime.slowSeconds(clip()) : 0, minutes = Math.ceil(slow*6/60);
+    $('#smooth-note').textContent = !fx.smooth ? 'Cria quadros novos nos trechos lentos.' :
+      !slow ? 'Este corte não tem trecho lento. Escolha uma velocidade abaixo de 1×.' :
+        'Aparece no vídeo pronto. Pode levar uns '+(minutes < 2 ? '1 a 2' : minutes+' a '+minutes*2)+' minutos a mais; em vídeo 4K, bem mais.';
   }
   cortesStore.subscribe(() => queueMicrotask(draw));
   draw();

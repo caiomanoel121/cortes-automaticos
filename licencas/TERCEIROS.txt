@@ -14,6 +14,10 @@ DeepFilterNet 0.5.6 (deep-filter.exe e o modelo embutido)
   Copyright (c) 2021 Hendrik Schröter. Licença MIT, abaixo (o projeto também aceita Apache 2.0).
   https://github.com/Rikorose/DeepFilterNet
 
+MODNet (face-assets/modnet.onnx, convertido por Xenova)
+  Copyright (c) Zhanghan Ke. Licença Apache 2.0, em face-assets/LICENSE-MODNet.
+  https://github.com/ZHKKKe/MODNet
+
 SDL2 (SDL2.dll)
   Copyright (C) Sam Lantinga. Licença zlib.
   https://github.com/libsdl-org/SDL/blob/SDL2/LICENSE.txt

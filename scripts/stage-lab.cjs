@@ -9,7 +9,7 @@ fs.cpSync('licencas',out+'/licencas',{recursive:true});
 copy('editorial.cjs');
 copy('desktop/target/'+(process.argv[2]||'debug')+'/speech.exe');
 fs.mkdirSync(out+'/face-assets',{recursive:true});
-for(const f of ['yunet.onnx','LICENSE-YuNet','LICENSE-ORT','runtime'])fs.cpSync('face-assets/'+f,out+'/face-assets/'+f,{recursive:true});
+for(const f of ['yunet.onnx','LICENSE-YuNet','LICENSE-ORT','modnet.onnx','LICENSE-MODNet','runtime'])fs.cpSync('face-assets/'+f,out+'/face-assets/'+f,{recursive:true});
 copy('desktop/target/'+(process.argv[2]||'debug')+'/selector.exe');
 copy('desktop/target/'+(process.argv[2]||'debug')+'/hardware.exe');
 copy('desktop/target/'+(process.argv[2]||'debug')+'/WebView2Loader.dll');

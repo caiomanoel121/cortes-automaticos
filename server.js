@@ -33,6 +33,7 @@ const editorEffects = require('./clip-effects');
 const clipTime = require('./clip-time');
 const clipSource = require('./clip-source');
 const voiceClean = require('./voice-clean');
+const backdrop = require('./backdrop');
 const transitions = require('./transitions');
 const motion = require('./motion');
 const renderEffects = require('./clip-render-effects');
@@ -75,7 +76,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','duck.js','caption-words.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','backdrop-view.js','duck.js','caption-words.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -1536,8 +1537,8 @@ async function sharedSilenceRanges(runVideo,video,clips,signal) {
   },signal);
   return output;
 }
-function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor, passages, fx = {}) {
-  const parts = renderEffects.steady(clipSource.trimParts(cuts,silentFor),fx), texture = renderEffects.texture(fx);
+function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor, passages, fx = {}, slow) {
+  const parts = renderEffects.steady(clipSource.trimParts(cuts,silentFor,slow),fx), texture = renderEffects.texture(fx);
   const source = passages?.length ? transitions.filters(parts,'[vc]',passages,passages[0].input) : '[vc]';
   const x = framing === 'left' ? '0' : framing === 'right' ? 'iw-ow' : '(iw-ow)/2';
   const picture = horizontal
@@ -1717,11 +1718,23 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
       try { fs.rmSync(staged,{force:true}); } catch {}
     }
   };
+  let cutout;
   const renderGraph = async (before,parts,picture,audio,maxDuration,textured) => {
     // As imagens vêm depois de todas as leituras do vídeo de origem.
     const first = before.filter(arg => arg === '-i').length;
     if (first > 1) for (const layer of layers) if (layer.input) layer.input += first-1;
-    if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers,textured});
+    if (backdrop.active(fx,layout)) {
+      if (!backdrop.available()) throw new Error('O recorte de pessoas não foi instalado. Reinstale o app ou desligue “Remover fundo”.');
+      const image = fx.backdrop === 'image' ? editorAsset(projectId,fx.backdropAsset) : null;
+      if (fx.backdrop === 'image' && !fs.existsSync(image)) throw new Error('A imagem de fundo deste corte está ausente. Escolha outra.');
+      const {rate,fps} = await backdrop.frameRate({runVideo,ffprobe:tool('ffprobe'),file:clipVideo,floor:slow && c.pieces?.length ? slow.fps : 0});
+      signal?.throwIfAborted();
+      cutout = await backdrop.mask({runVideo,ffmpeg,before,parts,picture,audio,rate,fps,seconds:duration,horizontal,folder,name:base,threads,signal,cwd:path.dirname(srt),onStatus:onReframe});
+      const input = first+inputs.filter(arg => arg === '-i').length;
+      inputs.push('-i',cutout,...(image ? ['-i',image] : []));
+      picture = backdrop.compose(parts,picture,fx,{input,rate,horizontal});
+    }
+    if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers,textured,slow});
     const subtitles = captionFilter ? captionFilter+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
     const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds,keep,c.start,cleaner ? 'before' : undefined) : '';
@@ -1741,9 +1754,12 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
       ...filters,'-map','[vout]','-map',audio],
       cleaner ? ['-c:a','pcm_s16le',staged] : ['-c:a','aac','-b:a','160k','-movflags','+faststart',mp4],path.dirname(srt));
     if (cleaner) await finishVoice(maxDuration);
+    if (cutout) fs.rmSync(cutout,{force:true});
   };
   const silentFor = input.silentSource ? clipEnd-clipStart : undefined;
-  const plan = c.pieces?.length ? await clipSource.prepare({file:clipVideo,clipStart,keep,folder,base,ffmpeg,runVideo,threads,silentFor}) : null;
+  // Vídeo de 60 quadros continua com 60 nos trechos em que a curva volta à velocidade normal.
+  const slow = fx.smooth ? await backdrop.frameRate({runVideo,ffprobe:tool('ffprobe'),file:clipVideo}).then(({fps}) => ({source:fps,fps:fps > 45 && c.pieces?.some(p => p.curve) ? 60 : 30})) : null;
+  const plan = c.pieces?.length ? await clipSource.prepare({file:clipVideo,clipStart,keep,folder,base,ffmpeg,runVideo,threads,silentFor,slow}) : null;
   // Aqui os tempos são os da saída antes da velocidade.
   const sourceInputs = plan ? plan.before.filter(arg => arg === '-i').length : 1;
   const passages = plan ? (await transitions.prepare(transitions.fromKeep(c,keep),{file:clipVideo,clipStart:clipStart-c.start,folder,base,ffmpeg,runVideo}))
@@ -1753,7 +1769,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   if (reframePython) {
     const useTalkNet = enhancements.speakerEngine === 'talknet';
     const wide=path.join(folder,`${base}_wide.mp4`), reframed=path.join(folder,`${base}_reframed.mp4`);
-    const joined=plan ? renderEffects.steady(clipSource.trimParts(plan.cuts,silentFor),fx) : [];
+    const joined=plan ? renderEffects.steady(clipSource.trimParts(plan.cuts,silentFor,slow),fx) : [];
     const sourceGraph=plan ? [...joined,transitions.filters(joined,'[vc]',passages,sourceInputs)+'format=yuv420p[vout]','[ac]anull[aout]'].join(';') : renderEffects.steady(concatSourceFilter(keep).split(';'),fx).join(';');
     await render(['-y',...(plan ? [...plan.before,...passageInputs,'-t',duration.toFixed(2)] : ['-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2)]),
       ...(fast ? ['-filter_complex_threads',String(threads)] : []),'-filter_complex',sourceGraph,'-map','[vout]','-map','[aout]',...(useTalkNet ? ['-r','25'] : [])],
@@ -1781,7 +1797,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   } else {
     const titleFile = layout?.title.text ? path.basename(srt,'.srt') + '.title.txt' : '';
     if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),wrapTitle(layout.title.text),'utf8');
-    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor,passages,fx);
+    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor,passages,fx,slow);
     await renderGraph(['-y',...(plan?.before || ['-ss',clipStart.toFixed(3),'-i',clipVideo]),...passageInputs],graph,'[picture]','[ac]',
       hasEffects ? seconds : plan ? duration : clipEnd-clipStart,true);
   }
@@ -2782,14 +2798,14 @@ function reopenForEditing(record,forceCopy=false) {
         }
       }
       clip.sourceVideo = keepSource(last?.sourceVideo || clip.sourceVideo);
-      for (const layer of clip.effects?.overlays || []) {
-        if (layer.kind !== 'image' || copied.has(layer.asset)) continue;
-        const source = editorAsset(previousId,layer.asset);
+      for (const asset of editorEffects.images(clip.effects)) {
+        if (copied.has(asset)) continue;
+        const source = editorAsset(previousId,asset);
         if (!source || !fs.existsSync(source)) throw Error('Imagem ausente em '+clip.title);
-        const dest = editorAsset(id,layer.asset);
+        const dest = editorAsset(id,asset);
         fs.mkdirSync(path.dirname(dest),{recursive:true});
         fs.copyFileSync(source,dest,fs.constants.COPYFILE_EXCL);
-        copied.add(layer.asset);
+        copied.add(asset);
       }
     }
     record.completed = [];
@@ -3715,11 +3731,7 @@ async function handleProjects(req,res,action,params) {
       if (effects !== undefined) {
         if (exported.has(clip.id)) throw new Error('Os efeitos podem ser editados antes de exportar.');
         const normalized = editorEffects.normalize(effects,clip);
-        for (const layer of normalized.overlays) {
-          if (layer.kind === 'image' && !fs.existsSync(editorAsset(record.id,layer.asset))) {
-            throw new Error('Uma imagem deste corte está ausente.');
-          }
-        }
+        if (editorEffects.images(normalized).some(asset => !fs.existsSync(editorAsset(record.id,asset)))) throw new Error('Uma imagem deste corte está ausente.');
         clip.effects = editorEffects.isEdited(normalized) ? normalized : null;
       }
       if (faceTrack !== undefined) {
@@ -4511,6 +4523,13 @@ const server = http.createServer(async (req,res) => {
       const file=studio5.resolve(job.record,url.searchParams.get('asset'));
       return streamVideo(req,res,file,fs.statSync(file).size,{'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin','Content-Type':studio5.type(file)},job.reviewSource?.streams);
     }catch{return json(res,404,{error:'Mídia de faixa indisponível.'})}
+  }
+  if (req.method === 'GET' && url.pathname === '/api/review/backdrop') {
+    if (!backdrop.available()) return json(res,404,{error:'O recorte de pessoas não foi instalado.'});
+    const task = {controller:new AbortController()};
+    const runVideo = (exe,args,onLine,env) => run(exe,args,onLine,env,task);
+    try { return json(res,200,await backdrop.measure({runVideo,fps:(await backdrop.frameRate({runVideo,ffprobe:tool('ffprobe'),file:job?.record?.video || ''})).fps,folder:os.tmpdir(),threads:processingThreads(processingPreferences())})); }
+    catch (error) { return json(res,502,{error:error.message}); }
   }
   if (url.pathname === '/api/review/overlay-image') {
     try {

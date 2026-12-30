@@ -145,7 +145,7 @@ Os modelos são baixados só por quem usa, com tamanho informado antes, conferê
 
 Antes de planejar esta parte, um teste curto escolhe cada modelo por licença, tamanho, velocidade e qualidade. O que não passar é apresentado ao dono, não retirado em silêncio.
 
-**Estado em 30/12/2026:** a parte sem modelo extra está pronta na 0.12.0. Separar voz, reduzir eco, aumentar resolução, remover fundo, câmera lenta suave e retoque de pele não foram feitos: dependem de baixar e testar modelos, e a escolha é do dono.
+**Estado em 30/12/2026:** limpar voz (DeepFilterNet), remover fundo (MODNet), câmera lenta suave e suavizar pele (filtros do FFmpeg) estão na 0.12.0. Testados e deixados de fora: RIFE, menos fiel que o FFmpeg nas medições; Real-ESRGAN, que deixa o rosto artificial. Separar voz da música em faixas ficou de fora pela licença do modelo; reduzir eco, porque o DeepFilterNet melhorou pouco.
 
 ## Dados do projeto
 

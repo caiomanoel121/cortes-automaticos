@@ -3,7 +3,7 @@ const src=name=>fs.readFileSync(name,'utf8').replace(/\r/g,'');
 test('revisão 0.11.0: a edição de um projeto exportado leva a narração e o som separado',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cortes-reabre-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const code=src('server.js'),at=code.indexOf('function reopenForEditing('),box={path,fs,mediaFileExists:f=>!!f&&fs.existsSync(f),randomUUID:()=>'novo',EDITOR_ASSETS:path.join(dir,'midias'),structuredClone,Error,Set,Map,Object,
-    fullVideo:()=>true,segmentVideo:()=>null,editorAsset:(id,a)=>path.join(dir,'midias',id,a+'.webp'),projects:{save(){}}};
+    editorEffects:require('./clip-effects'),fullVideo:()=>true,segmentVideo:()=>null,editorAsset:(id,a)=>path.join(dir,'midias',id,a+'.webp'),projects:{save(){}}};
   vm.runInNewContext(code.slice(at,code.indexOf('\n}\n',at)+2)+';out=reopenForEditing',box);
   const video=path.join(dir,'originais','v.mp4'),voice=path.join(dir,'midias','velho','narracao-1.m4a'),music=path.join(dir,'fora.mp3');
   for(const f of [video,voice,music]){fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,'x')}
