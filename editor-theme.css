@@ -110,13 +110,19 @@
 .clip-layer-box[aria-pressed="true"] { border:2px solid var(--ui-focus); }
 .clip-layer-box span { position:absolute; top:3px; left:3px; padding:2px 4px; border-radius:4px; background:var(--ui-panel); font:600 12px "Segoe UI",sans-serif; }
 #clip-overlay-handle { z-index:5; width:28px; height:28px; transform:translate(-50%,-50%); background:var(--ui-panel); cursor:move; }
-#clip-title-box,#clip-caption-box { height:28px; padding:2px 8px; background:var(--ui-panel); white-space:nowrap; font-size:12px; }
+#clip-title-box { height:28px; padding:2px 8px; background:var(--ui-panel); white-space:nowrap; font-size:12px; }
 .clip-size-handle { position:absolute; right:-2px; bottom:-2px; width:16px; height:16px; border:1px solid var(--ui-bg); border-radius:4px; background:var(--ui-focus); cursor:nwse-resize; }
 .clip-native-caption-frame { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:min(100cqw,177.778cqh); height:min(100cqh,56.25cqw); pointer-events:none; }
 .clip-caption-on-frame {
   position:absolute; inset:auto 4% var(--caption-bottom,10%) 4%; color:#fff; text-align:center; white-space:pre-wrap; overflow-wrap:anywhere; pointer-events:none;
-  text-shadow:0 1px 2px #000,1px 1px 2px #000,-1px -1px 2px #000; font:650 clamp(12px,1vw,16px)/1.22 "Segoe UI",sans-serif;
+  text-shadow:0 1px 2px #000,1px 1px 2px #000,-1px -1px 2px #000; font:400 16px/1.12 Arial,sans-serif;
 }
+.clip-caption-on-frame,.c5-overlay span { touch-action:none; user-select:none; }
+#app-shell .clip-caption-on-frame:not(.c5-muted) { cursor:move; }
+#app-shell .c5-overlay span { cursor:move; }
+#app-shell .clip-caption-on-frame.is-placed { inset:auto; width:max-content; margin:0; transform:translate(-50%,-50%); }
+.clip-player.is-centered::after { content:""; position:absolute; inset:0 auto 0 50%; border-left:1px dashed var(--ui-focus); pointer-events:none; }
+.editor-row { display:grid !important; grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); gap:6px !important; }
 .clip-transport { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 10px; border-top:1px solid var(--ui-line); }
 .clip-transport output { font-variant-numeric:tabular-nums; }
 .clip-transport .clip-toggle { margin-left:auto !important; }

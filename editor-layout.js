@@ -156,5 +156,17 @@
     return captionY === undefined ? (horizontal ? 32 : 130)/288 : 1-captionY;
   }
 
-  return {backgrounds,captionStyles,full,preset,normalize,rectangle,coverSource,layers,filters,clipFormat,captionBottom,faceZoom,normalizeFaceTrack,faceCenter,faceCropFilter};
+  // Lugar escolhido para a legenda: centro do texto, em fração do quadro.
+  function normalizeCaptionPos(pos) {
+    if (pos == null) return null;
+    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) throw new Error('Confira a posição da legenda.');
+    return {x:number(pos.x,.5,.2,.8),y:number(pos.y,.8,.05,.95)};
+  }
+  // A largura encolhe perto das bordas: o texto quebra a linha antes de sair do quadro.
+  function captionPlace(pos) {
+    const {x,y} = normalizeCaptionPos(pos);
+    return {x,y,width:number(2*Math.min(x,1-x),1)};
+  }
+
+  return {backgrounds,captionStyles,normalizeCaptionPos,captionPlace,full,preset,normalize,rectangle,coverSource,layers,filters,clipFormat,captionBottom,faceZoom,normalizeFaceTrack,faceCenter,faceCropFilter};
 });

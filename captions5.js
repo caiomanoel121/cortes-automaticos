@@ -43,11 +43,13 @@
   const legacyFrames=document.querySelectorAll('#clip-caption-on-frame,#clip-caption-on-video');
   legacyFrames.forEach(frame=>frame.addEventListener('click',()=>openAt(draftTime())));
 
+  const place = c => c.captionPos ? {x:Math.round(c.captionPos.x*100),y:Math.round(c.captionPos.y*100)}
+    : {y:Math.min(95,Math.round((c.layout?.captionY??.8)*100))};
   function rows(c) {
     if(c.customCaptions) return c.customCaptions.map((row,i)=>i===selected?{...row}:row);
     const edits=new Map(c.captionEdits||[]);
     return previewCues.map(cue=>({...defaults,start:cue.start,end:cue.end,
-      text:edits.get(cue.id)??cue.original,y:Math.min(95,Math.round((c.layout?.captionY??.8)*100)),
+      text:edits.get(cue.id)??cue.original,...place(c),
       background:c.captionStyle==='box',color:c.captionStyle==='gold'?'#ffdf75':'#ffffff'}));
   }
   function save(items,rebuild=true) {
@@ -161,8 +163,10 @@
 
       const span=document.createElement('span');
       span.textContent=item.text;
-      const size=Math.min(item.size*unit,Math.sqrt(.65*w*h/Array.from(item.text).length));
-      Object.assign(span.style,{fontFamily:item.font,fontSize:size+'px',color:item.color,
+      span.dataset.index=index;
+      const at=window.cortesComposition.captionPlace({x:(item.x??50)/100,y:item.y/100}), room=w*at.width;
+      const size=Math.min(item.size*unit,Math.sqrt(.65*room*h/Array.from(item.text).length));
+      Object.assign(span.style,{left:at.x*100+'%',maxWidth:at.width*90+'%',fontFamily:item.font,fontSize:size+'px',color:item.color,
         webkitTextStroke:2*item.outline*unit/10+'px black',background:item.background?'black':'transparent'});
       span.onclick=e=>{e.stopPropagation();choose(index);};
       overlay.append(span);
@@ -176,8 +180,9 @@
     if(!c||c.exported)return;
     const items=rows(c);
     const start=Math.max(c.start,Math.min(draftTime(),c.end-.1));
-    selected=items.length;
-    items.push({...defaults,text:'Nova legenda',start,end:Math.min(c.end,start+2)});
+    const at=items.length;
+    items.push({...defaults,...(items[selected]||{}),text:'Nova legenda',start,end:Math.min(c.end,start+2)});
+    selected=at;
     save(items);
     choose(selected);
     text.select();

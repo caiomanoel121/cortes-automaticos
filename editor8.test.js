@@ -479,3 +479,42 @@ test('desfazer mostra o nome da ação que a operação devolveu',()=>{
   store.edit('Título',p=>{p.clips[0].title='c';});
   assert.equal(store.undoLabel,'Título');
 });
+test('lugar da legenda: limites, quebra de linha e texto igual ao de hoje sem escolha',()=>{
+  const {captionPlace,normalizeCaptionPos}=require('./editor-layout'),{toAss,placedAss}=require('./subtitle-highlight');
+  assert.deepEqual(captionPlace({x:.5,y:.4}),{x:.5,y:.4,width:1});
+  assert.deepEqual(captionPlace({x:.3,y:2}),{x:.3,y:.95,width:.6});
+  assert.deepEqual(captionPlace({x:0,y:0}),{x:.2,y:.05,width:.4});
+  assert.equal(normalizeCaptionPos(null),null);
+  assert.throws(()=>normalizeCaptionPos({x:'a',y:1}),/legenda/);
+  const srt='1\n00:00:01,000 --> 00:00:02,000\nOlha {isso} aqui\n',words=[];
+  const vertical=placedAss(srt,{horizontal:false,captionPos:{x:.3,y:.25}});
+  assert.match(vertical,/PlayResX: 384\nPlayResY: 288/);
+  assert.match(vertical,/\\an5\\pos\(115\.2,72\)\}Olha \(isso\) aqui/);
+  assert.match(vertical,/Dialogue: 0,0:00:01\.00,0:00:02\.00/);
+  assert.match(vertical,/,5,88,88,0,1/,'margens deixam 60% × 90% da largura');
+  const pink=toAss(srt,words,{horizontal:false,captionY:.42,captionPos:{x:.7,y:.5}});
+  assert.match(pink,/\\pos\(756,960\)/);assert.match(pink,/WrapStyle: 0/);
+  assert.match(toAss(srt,words,{horizontal:false}),/WrapStyle: 2/);
+});
+test('legenda personalizada aceita posição na largura; sem ela, nada muda',async t=>{
+  const {normalize,script}=require('./captions-render'),row={text:'oi',start:1,end:2};
+  assert.equal('x' in normalize([row])[0],false);
+  assert.equal(normalize([{...row,x:30}])[0].x,30);
+  for(const x of [10,90,'a'])assert.throws(()=>normalize([{...row,x}]),/legenda 1/);
+  assert.match(script(normalize([row]),1080,1920),/pos\(540,1536\)/);
+  assert.equal(script(normalize([row]),1080,1920),script(normalize([{...row,x:50}]),1080,1920));
+  const left=script(normalize([{...row,x:30}]),1080,1920);
+  assert.match(left,/pos\(324,1536\)/);assert.match(left,/,5,248,248,0,1/);
+});
+test('mover legenda: só esta, todas, outros cortes e voltar ao padrão',()=>{
+  const A=require('./editor-actions');
+  const auto={id:1},own={id:2,customCaptions:[{text:'a',y:80},{text:'b',y:80}]},done={id:3,exported:true};
+  A.placeCaption(auto,{x:.912,y:.2},{});assert.deepEqual(auto.captionPos,{x:.8,y:.2});
+  A.placeCaption(own,{x:.4,y:.3},{index:1});assert.deepEqual(own.customCaptions.map(c=>[c.x,c.y]),[[undefined,80],[40,30]]);
+  A.placeCaption(own,{x:.5,y:.6},{});assert.deepEqual(own.customCaptions.map(c=>[c.x,c.y]),[[50,60],[50,60]]);
+  assert.deepEqual(A.captionPlaceOf(own,1),{x:.5,y:.6});
+  A.spreadCaption({clips:[auto,own,done]},auto);
+  assert.deepEqual([own.customCaptions[0].x,own.customCaptions[0].y,done.captionPos],[80,20,undefined]);
+  A.placeCaption(auto,null,{});assert.equal('captionPos' in auto,false);
+  A.placeCaption(own,null,{});assert.deepEqual(own.customCaptions.map(c=>['x' in c,c.y]),[[false,80],[false,80]]);
+});

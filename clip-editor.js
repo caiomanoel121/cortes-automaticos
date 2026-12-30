@@ -244,7 +244,6 @@
   function currentLayer() {
     const key = activeLayer.value;
     if (key === 'title') return clip.layout?.title;
-    if (key === 'captions') return {y:clip.layout?.captionY ?? .9};
     return clip.layout?.[key][sourceMode ? 'source' : 'box'];
   }
 
@@ -272,13 +271,11 @@
     if (titleField.value !== layout.title.text) titleField.value = layout.title.text;
     $('#clip-background').value = layout.background;
     $('#clip-width-label').hidden = $('#clip-height-label').hidden = !videoLayer;
-    $('#clip-x-label').hidden = layer === 'captions';
     const value = currentLayer();
-    controls.y.min = layer === 'captions' ? '18' : '0';
     for (const [field,input] of Object.entries(controls)) {
       if (!Number.isFinite(value?.[field])) continue;
       if (field === 'x') input.max = String(videoLayer ? 100-value.w*100 : 100);
-      if (field === 'y') input.max = String(videoLayer ? 100-value.h*100 : layer === 'captions' ? 99 : 95);
+      if (field === 'y') input.max = String(videoLayer ? 100-value.h*100 : 95);
       input.value = String(Math.round(value[field]*100));
     }
     updateBoxes();
@@ -304,12 +301,9 @@
         box.hidden = sourceMode ? !selected : !layer.visible;
         const {x,y,w,h} = layer[sourceMode ? 'source' : 'box'];
         Object.assign(box.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%',transform:''});
-      } else if (key === 'title') {
+      } else {
         box.hidden = sourceMode || key !== activeLayer.value || !layout.title.text;
         Object.assign(box.style,{left:layout.title.x*100+'%',top:layout.title.y*100+'%',transform:'translateX(-50%)'});
-      } else {
-        box.hidden = sourceMode || key !== activeLayer.value;
-        Object.assign(box.style,{left:'50%',top:layout.captionY*100+'%',transform:'translate(-50%, -50%)'});
       }
     }
   }
@@ -762,20 +756,16 @@
   };
 
   function setPosition(key,x,y) {
-    if (key === 'captions') clip.layout.captionY = y;
-    else Object.assign(currentLayer(),{x,y});
+    Object.assign(currentLayer(),{x,y});
   }
 
   for (const [field,input] of Object.entries(controls)) input.oninput = () => {
     const value = Number(input.value)/100;
     const layer = activeLayer.value;
-    if (layer === 'captions') clip.layout.captionY = value;
-    else {
-      const dimensions = currentLayer();
-      dimensions[field] = value;
-      if (field === 'w') dimensions.x = Math.min(dimensions.x,1-value);
-      if (field === 'h') dimensions.y = Math.min(dimensions.y,1-value);
-    }
+    const dimensions = currentLayer();
+    dimensions[field] = value;
+    if (field === 'w') dimensions.x = Math.min(dimensions.x,1-value);
+    if (field === 'h') dimensions.y = Math.min(dimensions.y,1-value);
     changed(true);
   };
 
@@ -974,6 +964,17 @@
         }
         element.dataset.style = clip?.captionStyle || 'clean';
         element.style.setProperty('--caption-bottom',(pink ? 1-pinkY : bottom)*100 + '%');
+        // Mesmo tamanho e mesmo lugar do vídeo pronto.
+        const height = element.parentElement.clientHeight, style = model.captionStyles[clip?.captionStyle] || model.captionStyles.clean;
+        element.style.fontSize = height*(pink ? (horizontal ? 68/1080 : 58/1920) : style.size/288)/1.12+'px';
+        const place = clip?.captionPos && model.captionPlace(clip.captionPos);
+        element.classList.toggle('is-placed',!!place);
+        element.style.left = place ? place.x*100+'%' : '';
+        element.style.maxWidth = place ? place.width*90+'%' : '';
+        if (place && !element.hidden) {
+          const half = Math.min(.5,element.offsetHeight/2/height);
+          element.style.top = Math.max(half,Math.min(1-half,place.y))*100+'%';
+        } else element.style.top = '';
       }
     }
   };

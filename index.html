@@ -294,7 +294,6 @@
                       <button id="clip-gameplay-box" type="button" class="clip-layer-box" data-layer="gameplay" aria-label="Arrastar gameplay"><span>Gameplay</span><i class="clip-size-handle" aria-hidden="true"></i></button>
                       <button id="clip-webcam-box" type="button" class="clip-layer-box" data-layer="webcam" aria-label="Arrastar webcam"><span>Webcam</span><i class="clip-size-handle" aria-hidden="true"></i></button>
                       <button id="clip-title-box" type="button" class="clip-layer-box" data-layer="title" aria-label="Arrastar título">Mover título</button>
-                      <button id="clip-caption-box" type="button" class="clip-layer-box" data-layer="captions" aria-label="Arrastar posição das legendas">Mover legendas</button>
                       <span id="clip-caption-on-frame" class="clip-caption-on-frame" hidden></span>
                     </div>
                   </div>
@@ -334,7 +333,7 @@
                           <label>Camada para ajustar
                             <select id="clip-active-layer">
                               <option value="gameplay">Gameplay</option><option value="webcam">Webcam</option>
-                              <option value="title">Título</option><option value="captions">Legendas</option>
+                              <option value="title">Título</option>
                             </select>
                           </label>
                           <button id="clip-edit-source" type="button" class="secondary" aria-pressed="false">Marcar área no original</button>
@@ -401,6 +400,13 @@
                     <div data-tool="caption-text" id="captions5"></div>
                     <div data-tool="caption-style" id="caption-style-row"><label for="draft-caption-style">Estilo</label>
                       <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa</option><option value="box">Branca com fundo escuro</option></select></div>
+                    <div data-tool="caption-place"><fieldset id="caption-place"><span>Lugar da legenda</span>
+                      <label>Mover<select id="caption-place-scope"><option value="all">Todas as frases do corte</option><option value="one">Só esta frase</option></select></label>
+                      <div class="editor-row"><button type="button" data-caption-y=".12">Em cima</button><button type="button" data-caption-y=".5">Meio</button><button type="button" data-caption-y=".85">Embaixo</button></div>
+                      <button type="button" id="caption-nudge" aria-describedby="caption-place-hint">Mover com as setas</button>
+                      <small id="caption-place-hint">Ou arraste a legenda na prévia. Shift anda mais; Alt solta do centro.</small>
+                      <div class="editor-row"><button type="button" id="caption-place-reset">Voltar ao padrão</button><button type="button" id="caption-place-all">Usar em todos os cortes</button></div>
+                      <small id="caption-place-status" role="status"></small></fieldset></div>
                     <div data-tool="caption-burn"><label class="editor-check"><input type="checkbox" id="draft-caption-burn"> Gravar legenda no MP4</label></div>
                     <div data-tool="caption-look" id="captions5-look"></div>
                     <div data-tool="caption-words"><details id="draft-caption-panel" class="review-subtitles">
@@ -820,5 +826,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/caption-move.js"></script></body>
 </html>

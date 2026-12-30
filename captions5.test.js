@@ -44,7 +44,7 @@ test('FFmpeg grava pixels e SRT segue gancho, pausa e velocidade',{skip:!fs.exis
 test('editor enquadra 1:1, abre pelo texto e volta edições pelo desfazer único',async()=>{
   const controls=new Map();
   function element(){
-    return {style:{},children:[],value:'',offsetHeight:20,
+    return {style:{},dataset:{},children:[],value:'',offsetHeight:20,
       querySelector:get,querySelectorAll:()=>[],addEventListener(){},click(){},select(){},focus(){},
       setAttribute(){},append(node){this.children.push(node);},
       replaceChildren(...nodes){this.children=this.options=nodes;},
@@ -62,7 +62,7 @@ test('editor enquadra 1:1, abre pelo texto e volta edições pelo desfazer únic
   store.open({id:1,clips:[clip]});
   const step=async side=>{assert.equal(await store[side](),true);ctx.window.captionStudio.refresh();};
   const ctx={document:{querySelector:get,querySelectorAll:()=>[],createElement:element,createDocumentFragment:element},
-    window:{trackStudio:{close(){closed=true;}}},draftProject:{clips:[clip]},draftIndex:0,
+    window:{cortesComposition:require('./editor-layout'),trackStudio:{close(){closed=true;}}},draftProject:{clips:[clip]},draftIndex:0,
     draftCaptionPanel:{},draftCaptionBurn:{},draftSubmitting:false,draftEnd:null,
     draftVideo:{pause(){paused=true;}},draftMediaBounds:()=>clip,draftTime:()=>12,
     previewCues:[],seekDraftTime(){},resetDraftRange(){},queueEditorSave(group){store.commit('Legenda',{group});},refreshDraftCaptions(){},

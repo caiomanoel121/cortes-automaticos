@@ -52,6 +52,7 @@
       "editor-timeline.js",
       "editor-keys.js",
       "editor-screen.js",
+      "caption-move.js",
       "editor-theme.css",
       "clip-effects.js",
       "clip-render-effects.js",

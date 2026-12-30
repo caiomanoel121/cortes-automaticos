@@ -8,7 +8,7 @@
     clip:{title:'Corte',main:['format','square','layers','background'],more:['title','copy-layout','find-webcam','bounds']},
     piece:{title:'Vídeo',main:['volume','speed','follow'],
       more:['look','zoom','rotate','fades','stabilize','cleanup','sound-fades','resolution','copy-effects']},
-    caption:{title:'Legenda',main:['caption-text','caption-style','caption-burn'],more:['caption-look','caption-words']},
+    caption:{title:'Legenda',main:['caption-text','caption-place','caption-style','caption-burn'],more:['caption-look','caption-words']},
     text:{title:'Texto',main:['overlay-text','overlay-style','overlay-color','overlay-size'],
       more:['overlay-time','overlay-place','overlay-motion','overlay-order','overlay-opacity']},
     media:{title:'Imagem ou forma',main:['overlay-size','overlay-color','overlay-file'],

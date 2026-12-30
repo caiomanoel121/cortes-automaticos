@@ -14,7 +14,7 @@ const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue,refusal} = require('./project-queue');
 const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
-const {toAss:highlightCaptions} = require('./subtitle-highlight');
+const {toAss:highlightCaptions,placedAss:placedCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, moveSelection, writeAtomicJson } = require('./project-store');
 const {relatedClips,cleanTranscript,filterRecognitionLoops,groundClip,reviewTitle,spokenSentences,matchedSpeech} = require('./video-analysis');
@@ -71,7 +71,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -1339,11 +1339,11 @@ async function rankContextClips(segments, range, count, ai, onProgress, heatmap,
   return selectRankedClips(candidates,count,heatmap,0,ai,signal);
 }
 
-function subtitleFilter(file,horizontal,captionY,captionStyle,words=[]) {
+function subtitleFilter(file,horizontal,captionY,captionStyle,words=[],captionPos=null) {
   if (captionStyle === 'pink') {
     const ass = file.replace(/\.srt$/i,'.ass');
     const y = captionY === .9 ? undefined : captionY;
-    fs.writeFileSync(ass,highlightCaptions(fs.readFileSync(file,'utf8'),words,{horizontal,captionY:y}),'utf8');
+    fs.writeFileSync(ass,highlightCaptions(fs.readFileSync(file,'utf8'),words,{horizontal,captionY:y,captionPos}),'utf8');
     return "subtitles='" + path.basename(ass) + "'";
   }
   // O FFmpeg abre a legenda na pasta de trabalho. O nome do arquivo é gerado pelo app.
@@ -1351,6 +1351,11 @@ function subtitleFilter(file,horizontal,captionY,captionStyle,words=[]) {
   const margin = Math.round(288*composition.captionBottom(horizontal,captionY));
   const styles = composition.captionStyles;
   const style = Object.hasOwn(styles,captionStyle) ? styles[captionStyle].ass : styles.clean.ass;
+  if (captionPos) {
+    const ass = file.replace(/\.srt$/i,'.ass');
+    fs.writeFileSync(ass,placedCaptions(fs.readFileSync(file,'utf8'),{captionPos}),'utf8');
+    return "subtitles='" + path.basename(ass) + "':force_style='FontName=Arial," + style + "'";
+  }
   return "subtitles='" + name + "':force_style='FontName=Arial," + style + ",Alignment=2,MarginV=" + margin + "'";
 }
 function subtitleCues(segments, clip, keepRanges = null, wordCaptions = false, splitAtSilence = false) {
@@ -1678,7 +1683,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
     return end > start ? [{text:word.text,start:(range.outputStart+start-range.start)/fx.speed,
       end:(range.outputStart+end-range.start)/fx.speed}] : [];
   })).sort((a,b)=>a.start-b.start) : [];
-  const captionFilter = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle,words) : null;
+  const captionFilter = burn ? subtitleFilter(srt,horizontal,layout?.captionY,c.captionStyle,words,c.captionPos) : null;
   const ffmpeg = tool('ffmpeg');
   const preferences = processingPreferences();
   const encoder=preferences.profile==='custom'?preferences.encoder:(diag?.plan().encoder||'auto');
@@ -3549,6 +3554,11 @@ async function handleProjects(req,res,action,params) {
         if(clip.pieces)Object.assign(clip,{start:Math.min(...clip.pieces.map(p=>p.start)),end:Math.max(...clip.pieces.map(p=>p.end)),manualBounds:true});
         if(clip.end>record.sourceDuration+.001)throw new Error('Os trechos deste corte passam do fim do vídeo.');
         if(changes.customCaptions!==undefined)clip.customCaptions=require('./captions-render').normalize(changes.customCaptions);
+        if(changes.captionPos!==undefined){
+          const pos=composition.normalizeCaptionPos(changes.captionPos);
+          if(pos)clip.captionPos=pos;
+          else delete clip.captionPos;
+        }
         if(typeof changes.square==='boolean')clip.square=changes.square;
       }
       const media = whole || segmentVideo(record,clip);
@@ -3903,7 +3913,7 @@ async function handleReviewAdjustment(req,res,action) {
     stage = await fs.promises.mkdtemp(path.join(scratch,'ajuste-'));
     const base = clip.name.replace(/(?:_ajuste_[a-f0-9]{8})?\.mp4$/,'') + '_ajuste_' + randomUUID().slice(0,8);
     const mp4 = path.join(stage,base + '.mp4'), srt = path.join(stage,base + '.srt');
-    const c = {start,end,tracks:clip.tracks,square:clip.square,customCaptions:clip.customCaptions,format:clip.format,layout:clip.layout,captionStyle:clip.captionStyle,
+    const c = {start,end,tracks:clip.tracks,square:clip.square,customCaptions:clip.customCaptions,format:clip.format,layout:clip.layout,captionStyle:clip.captionStyle,captionPos:clip.captionPos,
       captionTimes:clip.captionTimes,faceTrack:clip.faceTrack,effects:clip.effects};
     const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,task,cwd);
     const originalProposal = project.record.proposals?.find(proposal => proposal.id === clip.proposalId);
@@ -4057,7 +4067,7 @@ async function handleSubtitleReview(req, res, action) {
 
     const rendered = path.join(stage,'legendado.mp4');
     const horizontal = composition.clipFormat(clip,project.result.format === 'horizontal') === 'horizontal';
-    const filter = subtitleFilter(stagedSrt,horizontal,horizontal || clip.faceTrack ? undefined : clip.layout?.captionY,clip.captionStyle);
+    const filter = subtitleFilter(stagedSrt,horizontal,horizontal || clip.faceTrack ? undefined : clip.layout?.captionY,clip.captionStyle,[],clip.captionPos);
     update('Gravando a legenda revisada em um novo MP4…');
     const fast = processingPreferences().profile === 'fast';
     await encodeVideo(args => runTool(tool('ffmpeg'),args,null,stage),

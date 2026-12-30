@@ -386,7 +386,8 @@ cortesStore.subscribe((type,detail) => {
   if(type==='restore' && draftProject){
     const time=draftTime(), current=draftProject.clips[draftIndex]?.id;
     if(detail.replaced)draftProject=cortesStore.project;
-    const index=draftProject.clips.findIndex(clip => clip.id===(detail.clipId ?? current));
+    const changed=detail.clipIds||[], stay=!changed.length||changed.includes(current);
+    const index=draftProject.clips.findIndex(clip => clip.id===(stay ? current : changed[0]));
     draftIndex=Math.max(0,index>=0 ? index : Math.min(draftIndex,draftProject.clips.length-1));
     loadDraftClip();
     renderDraftCuts();

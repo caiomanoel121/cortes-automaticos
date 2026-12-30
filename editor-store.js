@@ -145,7 +145,7 @@
       base = capture(project);
       queue();
       const other = new Map((side === 'before' ? entry.after : entry.before).clips);
-      emit('restore',{entry,clipId:target.clips.find(([id,state]) => other.get(id) !== state)?.[0],replaced:!!entry.cuts});
+      emit('restore',{entry,clipIds:target.clips.filter(([id,state]) => other.get(id) !== state).map(([id]) => id),replaced:!!entry.cuts});
       return true;
     }
 

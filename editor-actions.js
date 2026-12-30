@@ -43,6 +43,30 @@
     return 'Dividir trecho';
   }
 
+  // Lugar da legenda, em fração do quadro. Sem posição, volta ao padrão. Sem índice, vale para todas do corte.
+  const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
+  function placeCaption(clip,pos,{index} = {}) {
+    const place = pos && {x:round(clamp(pos.x,.2,.8)),y:round(clamp(pos.y,.05,.95))};
+    if (!clip.customCaptions) {
+      if (place) clip.captionPos = place; else delete clip.captionPos;
+      return;
+    }
+    clip.customCaptions = clip.customCaptions.map((item,i) => {
+      if (index !== undefined && i !== index) return item;
+      const {x,...rest} = item;
+      return place ? {...rest,x:round(place.x*100),y:round(place.y*100)} : {...rest,y:80};
+    });
+  }
+  function captionPlaceOf(clip,index = 0) {
+    const item = clip.customCaptions?.[index];
+    return item ? {x:(item.x ?? 50)/100,y:item.y/100} : clip.customCaptions ? null : clip.captionPos || null;
+  }
+  function spreadCaption(project,clip,index) {
+    const place = captionPlaceOf(clip,index);
+    for (const other of project.clips) if (other !== clip && !other.exported) placeCaption(other,place);
+    if (clip.customCaptions) placeCaption(clip,place);
+  }
+
   function remove(ctx) {
     const {clip,selection:{kind,ids}} = ctx;
     if (kind === 'piece') { apply(clip,time.remove(clip,ids)); return 'Apagar trecho'; }
@@ -154,5 +178,5 @@
     return 'Marcador';
   }
 
-  return {apply,split,remove,cutSide,mark,copy,paste,marker};
+  return {placeCaption,captionPlaceOf,spreadCaption,apply,split,remove,cutSide,mark,copy,paste,marker};
 });
