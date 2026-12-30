@@ -3,13 +3,16 @@
 Base: 0.12.1 publicada. Público: quem baixa pelo GitHub e nunca editou vídeo.
 
 ## Decisões do dono
-- Ordem: bugs e qualidade primeiro.
+- Tudo sai em uma versão só, a 0.13.0. Ordem do trabalho: bugs, qualidade, interface e envio, velocidade. Um instalador de teste no PC do dono ao fim da etapa 3.
 - O que incomoda: escolhe momento fraco; começa ou acaba mal.
 - Títulos chamativos e fiéis: só prometem o que é dito no corte.
 - Se faltam momentos bons, entregar menos cortes e dizer o motivo.
 - PC sem placa: a pessoa escolhe entre "Mais rápido" e "Mais preciso".
 - Testes podem gerar cortes no PC do dono, com um vídeo curto de amostra. Nunca com vídeos do dono sem pedir.
 - Envio sem conta de desenvolvedor: abrir a página oficial com tudo pronto.
+- Interface: roxo e logo atuais, mais ousada: capas grandes, botões grandes, mais cor e animação, menos texto. O dono viu o desenho das três telas e pediu a mesma organização com mais ousadia.
+- **Editor** entra no menu do topo e abre uma tela de escolha.
+- Legendas: seis estilos virais novos, amostra em movimento e ajuste de cor, tamanho e lugar já na tela Criar.
 - Economizar tokens. Publicar cada versão só com aprovação.
 
 ## Regras de execução
@@ -18,7 +21,7 @@ Base: 0.12.1 publicada. Público: quem baixa pelo GitHub e nunca editou vídeo.
 - Cada agente recebe só a tarefa, os arquivos e o teste, e responde em até 200 palavras. Uma revisão por etapa.
 - Suíte completa e prévia no fim de cada etapa. Nomes de modelos e ferramentas não aparecem na tela.
 
-## Etapa 1: bugs (0.13.0)
+## Etapa 1: bugs
 | # | Problema | Correção | Arquivos | Pronto quando |
 |---|---|---|---|---|
 | 1.1 | "Mover componentes" e "Reparar" falham na versão do GitHub: os códigos de verificação de Node e FFmpeg são os do PC do dono (conferido no pacote publicado) | Gerar `tool-manifest` no empacotamento, a partir dos arquivos que vão no pacote | `scripts/`, `tool-manifest.js`, `maintenance.js`, validador | validador compara o manifesto com o pacote e barra diferença |
@@ -28,7 +31,7 @@ Base: 0.12.1 publicada. Público: quem baixa pelo GitHub e nunca editou vídeo.
 | 1.5 | Edição feita durante um processamento pode constar como salva sem ter sido gravada (provável) | Reproduzir; manter pendente e gravar depois | `project-review.js`, `editor-store.js` | teste com gravação bloqueada |
 | 1.6 | Clicar em Gerar sem link vira notificação "Pendente" | Erro de preenchimento fica só na tela | `pilot-ui.js` | nenhum aviso criado |
 
-## Etapa 2: qualidade dos cortes e textos (0.13.0)
+## Etapa 2: qualidade dos cortes e textos
 Primeiro a régua: 12 transcrições inventadas (conversa, jogo, aula, entrevista), com momentos bons, começo e fim marcados. Guardar o resultado atual antes de mudar.
 
 | # | Problema | Correção |
@@ -45,17 +48,24 @@ Primeiro a régua: 12 transcrições inventadas (conversa, jogo, aula, entrevist
 Metas contra a régua, iguais ou melhores em todas: momento certo (sobreposição ≥ 50%), começo e fim completos ≥ 90%, zero repetidos, zero "Trecho da live", zero nome ou número inventado, tempo de IA até 15% maior.
 Mudança que não melhorar a régua não entra.
 
-## Etapa 3: interface e envio (0.14.0)
-| # | Mudança |
-|---|---|
-| 3.1 | **Meus cortes** em cartões: miniatura, estado, um botão principal, "Apagar" discreto |
-| 3.2 | **Espera**: "Faltam cerca de X min", "Pode minimizar", falha com frase simples e "Tentar de novo" |
-| 3.3 | **Exportar**: uma única opção de legenda, igual à prévia (confirmar antes no app real) |
-| 3.4 | **Título, descrição e hashtags** no Exportar e em cada corte pronto |
-| 3.5 | **Enviar**: a página oficial já abre hoje, mas copia o caminho do arquivo. Passa a abrir a pasta com o vídeo selecionado e a ter "Copiar título" e "Copiar descrição" da rede escolhida |
-| 3.6 | Editor em janela pequena sem rolagem na barra; botões com nome da ação; aviso de formato correto; sem "TalkNet", "WhisperX" ou nome de modelo |
+## Etapa 3: interface e envio
+| # | Tela | Mudança | Pronto quando |
+|---|---|---|---|
+| 3.1 | Criar, legendas | Hoje é uma fileira de nomes. Passa a ser uma grade de amostras em movimento, com a legenda sobre uma imagem em pé. A amostra usa as mesmas medidas do vídeo final | cada amostra igual ao quadro exportado |
+| 3.2 | Criar, legendas | Seis estilos novos com contorno forte e animação, além dos cinco atuais e de "Sem legenda"; todos disponíveis no editor | prévia e exportação iguais nos três formatos |
+| 3.3 | Criar, legendas | Abaixo da grade: cor, tamanho e lugar (em cima, meio, embaixo), aplicados à amostra na hora e lembrados na próxima vez | a escolha chega a todos os cortes gerados |
+| 3.4 | Criar | Formato com figuras maiores; qualidade, quantidade, duração e conteúdo em "Mais opções" | tudo cabe em 1280×800 sem rolar antes de "Mais opções" |
+| 3.5 | Topo | **Editor** no menu, com a tela "O que vamos editar?": projetos recentes com capa, ou um vídeo do PC, sem IA. "Editar um vídeo sem IA" sai de Criar | sem projetos, mostra só o vídeo do PC |
+| 3.6 | Meus cortes | Um cartão grande por vídeo: capa, nome, quantos cortes, quantos exportados, progresso com tempo restante. Um botão principal; apagar e abrir pasta em "…" | projeto antigo sem capa ganha uma do vídeo; vídeo ausente avisa |
+| 3.7 | Cortes para escolher | Ao abrir um vídeo ou terminar de gerar: capa grande que toca, título e descrição editáveis, duração, nota em palavras, e Exportar, Editar, Trocar capa e Descartar com desfazer. Setas e teclado passam ao próximo; faixa de capas embaixo | funciona com 1 e com 30 cortes, só pelo teclado também |
+| 3.8 | Espera | "Faltam cerca de X min", "Pode minimizar"; falha com frase simples e "Tentar de novo" | nenhuma mensagem técnica na tela |
+| 3.9 | Exportar | Uma única opção de legenda, igual à prévia | o vídeo sai como a prévia |
+| 3.10 | Enviar | A página oficial já abre hoje, mas copia o caminho do arquivo. Passa a abrir a pasta com o vídeo selecionado e a ter "Copiar título" e "Copiar descrição" de cada rede | testado nas três redes até a página abrir |
+| 3.11 | Editor | Barra sem rolagem em janela pequena; botões com o nome da ação; aviso de formato correto; sem nome de modelo ou ferramenta | 900×720 e 1280×800 |
 
+Animações curtas, desligadas para quem reduz movimento no Windows, sem pesar em PC fraco. Contraste e foco visíveis.
 O app não entra no site, não lê a conta e não clica em publicar pela pessoa.
+Antes do código: um desenho mais ousado de 3.1, 3.6 e 3.7 para o dono aprovar.
 
 ### Envio direto: fora deste plano
 - YouTube: possível só com cadastro no Google; as regras proíbem embutir credencial em projeto de código aberto, e há teto de envios por dia no projeto.
@@ -63,7 +73,7 @@ O app não entra no site, não lê a conta e não clica em publicar pela pessoa.
 - TikTok: sem auditoria, só publica como privado; as regras recusam apps que copiam conteúdo de outras plataformas.
 - Rever se o dono criar os cadastros. YouTube seria o primeiro.
 
-## Etapa 4: velocidade (0.15.0)
+## Etapa 4: velocidade
 Medir antes e depois, com a mesma amostra; ganhos abaixo são estimativas.
 
 | # | Mudança | Ganho esperado |
