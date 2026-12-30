@@ -206,3 +206,77 @@ test('a tela não guarda mais históricos próprios',()=>{
   for(const f of ['project-review.js','tracks-ui.js','captions5.js','server.js'])
     assert.doesNotMatch(fs.readFileSync(require.resolve('./'+f),'utf8'),/trimHistory|studioActions|histories|undo-cut/,f);
 });
+
+const R=require('./test-fixtures/render-args.cjs');
+let Src;try{Src=require('./clip-source')}catch{Src={}}
+const inputs=args=>args.flatMap((a,i)=>a==='-i'?[[args[i-4]==='-ss'?args[i-3]:args[i-1],args[i-2]==='-t'?args[i-1]:'']]:[]);
+test('projeto sem trechos gera os mesmos comandos do FFmpeg da 0.7.0',async()=>{
+  const before=require('./test-fixtures/ffmpeg-070.json');
+  assert.equal(Object.keys(R.cases).length,10);
+  for(const [name,args] of Object.entries(R.cases))assert.deepEqual(await R.commands(...args),before[name],name);
+});
+test('em ordem usa uma entrada; fora de ordem, repetido ou com intervalo longo abre outra',()=>{
+  const ranges=list=>list.map(([start,end])=>({start,end}));
+  const starts=list=>Src.sourceRuns(ranges(list)).map(r=>[r.start,r.end,r.ranges.length]);
+  assert.deepEqual(starts([[0,5],[7,10]]),[[0,10,2]]);
+  assert.deepEqual(starts([[0,5],[5,10]]),[[0,10,1]]);
+  assert.deepEqual(starts([[20,30],[0,5],[0,5]]),[[20,30,1],[0,5,1],[0,5,1]]);
+  assert.deepEqual(starts([[0,5],[600,605]]),[[0,5,1],[600,605,1]]);
+});
+test('o corte com trechos busca só o necessário, na ordem, e dura a soma das partes',async()=>{
+  const clip={id:1,start:20,end:50,manualBounds:true,pieces:[{id:'c',start:40,end:50},{id:'a',start:20,end:25},{id:'d',start:40,end:50}]};
+  const {calls,written}=await R.commands(clip,T.keep(clip));
+  assert.equal(calls.length,1);
+  const args=calls[0];
+  assert.deepEqual(inputs(args).map(x=>x[0]),['40.000','20.000','40.000']);
+  assert.equal(args[args.indexOf('-filter_complex')-1],'25.000000');
+  assert.match(args[args.indexOf('-filter_complex')+1],/\[1:v\]trim=start=0\.000:end=5\.000/);
+  assert.match(written['base.srt'],/00:00:00,000 --> 00:00:10,000[\s\S]*00:00:10,000 --> 00:00:15,000[\s\S]*00:00:15,000 --> 00:00:25,000/);
+});
+test('vinte sequências nunca abrem mais de oito entradas por vez',async()=>{
+  const pieces=Array.from({length:20},(_,i)=>({id:'p'+i,start:200-i*5,end:203-i*5}));
+  const clip={id:1,start:105,end:203,manualBounds:true,pieces};
+  const {calls}=await R.commands(clip,T.keep(clip));
+  assert.ok(calls.length>1);
+  assert.ok(calls.every(args=>args.filter(a=>a==='-i').length<=8));
+  const last=calls.at(-1);assert.equal(last[last.indexOf('-filter_complex')-1],'60.000000');
+});
+test('com trechos, pausas e duração mínima não trazem de volta a parte apagada',()=>{
+  const clip={start:10,end:40,manualBounds:true,pieces:[{id:'a',start:10,end:12},{id:'b',start:38,end:40}]},full=[{start:0,end:30,outputStart:0}];
+  for(const options of [{minimum:20},{fixed:true},{}])assert.equal(T.duration(clip),Src.exportKeep(clip,full,options).reduce((s,r)=>s+r.end-r.start,0));
+  assert.deepEqual(Src.exportKeep(c,[{start:0,end:5,outputStart:0}],{minimum:20}),full);
+  assert.deepEqual(Src.exportKeep(c,[{start:0,end:25,outputStart:0}],{minimum:20}),[{start:0,end:25,outputStart:0}]);
+  const hook={...c,teaser:{start:25,end:30}};
+  assert.deepEqual(Src.exportKeep(hook,full,{}),require('./pilot').ranges(hook,hook.teaser));
+});
+test('faixa presa acompanha cada aparição do trecho; faixa solta fica no tempo final',()=>{
+  const clip={start:10,end:40,pieces:[{id:'b',start:30,end:40},{id:'a',start:10,end:20},{id:'b2',start:30,end:40}]},keep=T.keep(clip);
+  const {segments}=require('./tracks5');
+  assert.deepEqual(segments({start:21,end:23,offset:0,linked:true},30,keep,1).map(s=>[s.start,s.length]),[[1,2],[21,2]]);
+  assert.deepEqual(segments({start:21,end:23,offset:0,linked:false},30,keep,1).map(s=>[s.start,s.length]),[[21,2]]);
+});
+test('texto e rosto seguem o tempo certo depois de reordenar',async()=>{
+  const clip={id:1,start:20,end:50,manualBounds:true,pieces:[{id:'b',start:40,end:50},{id:'a',start:20,end:30}],faceTrack:[[20,.2,.5],[50,.8,.5]],
+    effects:{overlays:[{kind:'text',text:'Oi',start:41,end:43,x:50,y:50,size:5,color:'#ffffff',opacity:100,style:'plain'}]}};
+  const graph=(await R.commands(clip,T.keep(clip))).calls[0].find(a=>a.includes('drawtext'));
+  assert.match(graph,/if\(lt\(t,10\.000000\),t\*1\+40\.000000,t\*1\+10\.000000\)/);
+  assert.match(graph,/between\([^']*,41,43\)/);
+  assert.match(graph,/crop=1080:1920/);
+});
+const tools={ffmpeg:path.join(__dirname,'tools','ffmpeg.exe')};
+test('FFmpeg de verdade: vídeo sintético sai na ordem dos trechos',{skip:!fs.existsSync(tools.ffmpeg)},async t=>{
+  const {execFileSync}=require('node:child_process'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'cortes-trechos-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const ff=args=>execFileSync(tools.ffmpeg,args,{windowsHide:true,cwd:dir,maxBuffer:1e8});
+  ff(['-v','error','-f','lavfi','-i','color=red:64x64:r=10:d=1','-f','lavfi','-i','color=lime:64x64:r=10:d=1','-f','lavfi','-i','color=blue:64x64:r=10:d=1','-f','lavfi','-i','sine=frequency=500:duration=3',
+    '-filter_complex','[0][1][2]concat=n=3[v]','-map','[v]','-map','3:a','-c:v','libx264','-c:a','aac','fonte.mp4']);
+  for(const count of [3,10]){
+    const order=Array.from({length:count},(_,i)=>2-i%3),keep=order.map((n,i)=>({start:n+.2,end:n+.6,outputStart:i*.4}));
+    const plan=await Src.prepare({file:'fonte.mp4',clipStart:0,keep,folder:dir,base:'x'+count,ffmpeg:tools.ffmpeg,runVideo:async(_,args)=>ff(args)});
+    ff(['-v','error',...plan.before,'-filter_complex',Src.trimParts(plan.cuts).join(';'),'-map','[vc]','-map','[ac]','-c:v','libx264','-c:a','aac','saida'+count+'.mp4']);
+    order.forEach((n,i)=>{
+      const pixel=ff(['-v','error','-ss',(i*.4+.15).toFixed(2),'-i','saida'+count+'.mp4','-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-']);
+      assert.equal([...pixel].indexOf(Math.max(...pixel)),n,'parte '+i+' de '+count);
+    });
+  }
+});

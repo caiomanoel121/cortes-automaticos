@@ -1,0 +1,322 @@
+{
+ "vertical": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=30.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=30.000,asetpts=PTS-STARTPTS[a0];[v0][a0]concat=n=1:v=1:a=1[vc][ac];[vc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)/2:0[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:30,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "horizontal": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=30.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=30.000,asetpts=PTS-STARTPTS[a0];[v0][a0]concat=n=1:v=1:a=1[vc][ac];[vc]scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=32',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:30,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "pausas": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=8.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=8.000,asetpts=PTS-STARTPTS[a0];[0:v]trim=start=12.000:end=30.000,setpts=PTS-STARTPTS[v1];[0:a]atrim=start=12.000:end=30.000,asetpts=PTS-STARTPTS[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[vc][ac];[vc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)/2:0[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:08,000\r\nUma fala de teste\r\n\r\n2\r\n00:00:08,000 --> 00:00:26,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "efeitos": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "17.333333",
+    "-filter_complex_threads",
+    "2",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=8.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=8.000,asetpts=PTS-STARTPTS[a0];[0:v]trim=start=12.000:end=30.000,setpts=PTS-STARTPTS[v1];[0:a]atrim=start=12.000:end=30.000,asetpts=PTS-STARTPTS[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[vc][ac];[vc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)/2:0[picture];[picture]colorbalance=rm=0.09:gm=0:bm=-0.08,setpts=(PTS-STARTPTS)/1.5,fade=t=in:st=0:d=1.000000:color=black,setsar=1[filtered];[filtered]drawtext=font=Arial:textfile='base.layer-0.txt':expansion=none:fontsize=54:fontcolor=0xffffff@1:line_spacing=8:text_align=C:borderw=2:bordercolor=black:x='w*0.5-tw/2':y='h*0.5-th/2':enable='between(if(lt(t,5.333333),t*1.5+20.000000,t*1.5+24.000000),22,30)'[layer0];[layer0]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout];[ac]atempo=1.5,volume=1.5[aout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[aout]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:05,333\r\nUma fala de teste\r\n\r\n2\r\n00:00:05,333 --> 00:00:17,333\r\nUma fala de teste\r\n",
+   "base.layer-0.txt": "Oi"
+  }
+ },
+ "abertura": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=10.000:end=15.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=10.000:end=15.000,asetpts=PTS-STARTPTS[a0];[0:v]trim=start=0.000:end=10.000,setpts=PTS-STARTPTS[v1];[0:a]atrim=start=0.000:end=10.000,asetpts=PTS-STARTPTS[a1];[0:v]trim=start=15.000:end=30.000,setpts=PTS-STARTPTS[v2];[0:a]atrim=start=15.000:end=30.000,asetpts=PTS-STARTPTS[a2];[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vc][ac];[vc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)/2:0[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:05,000\r\nUma fala de teste\r\n\r\n2\r\n00:00:05,000 --> 00:00:15,000\r\nUma fala de teste\r\n\r\n3\r\n00:00:15,000 --> 00:00:30,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "enquadramento": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex_threads",
+    "2",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=30.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=30.000,asetpts=PTS-STARTPTS[a0];[v0][a0]concat=n=1:v=1:a=1[vc][ac];[vc]split=3[framebase][framesrc0][framesrc1];[framebase]scale=2:2,setsar=1,pad=1080:1920:0:0:color=0x111827,drawbox=0:0:2:2:color=0x111827:t=fill[framebg];[framesrc0]crop='max(2,trunc(iw*1/2)*2)':'max(2,trunc(ih*1/2)*2)':trunc(iw*0/2)*2:trunc(ih*0/2)*2,scale=1080:1268:force_original_aspect_ratio=increase:force_divisible_by=2:reset_sar=1,crop=1080:1268,setsar=1[framelayer0];[framebg][framelayer0]overlay=0:652:shortest=1[frameout0];[framesrc1]crop='max(2,trunc(iw*0.25/2)*2)':'max(2,trunc(ih*0.25/2)*2)':trunc(iw*0/2)*2:trunc(ih*0/2)*2,scale=1080:652:force_original_aspect_ratio=increase:force_divisible_by=2:reset_sar=1,crop=1080:652,setsar=1[framelayer1];[frameout0][framelayer1]overlay=0:0:shortest=1[frameout1];[frameout1]drawtext=font=Arial:textfile='base.title.txt':expansion=none:fontsize=42:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=12:x=max(12\\,min(w-tw-12\\,w*0.5-tw/2)):y=max(12\\,min(h-th-12\\,h*0.06)):enable='lt(t,4)',format=yuv420p[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=29',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:30,000\r\nUma fala de teste\r\n",
+   "base.title.txt": "Título"
+  }
+ },
+ "rosto": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=8.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=8.000,asetpts=PTS-STARTPTS[a0];[0:v]trim=start=12.000:end=30.000,setpts=PTS-STARTPTS[v1];[0:a]atrim=start=12.000:end=30.000,asetpts=PTS-STARTPTS[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[vc][ac];[vc]scale=1242:2208:force_original_aspect_ratio=increase:force_divisible_by=2:reset_sar=1,crop=1080:1920:'clip(iw*(if(lt(t,8.000000),0.300000+(0.106667)*clip((t-0.000000)/8.000000,0,1),0.460000+(0.240000)*clip((t-8.000000)/18.000000,0,1)))-ow/2,0,iw-ow)':'clip(ih*(if(lt(t,8.000000),0.500000,0.500000))-oh/2,0,ih-oh)'[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:08,000\r\nUma fala de teste\r\n\r\n2\r\n00:00:08,000 --> 00:00:26,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "trecho": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "8.000",
+    "-i",
+    "parte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=30.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=30.000,asetpts=PTS-STARTPTS[a0];[v0][a0]concat=n=1:v=1:a=1[vc][ac];[vc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)/2:0[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:30,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "mudo": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.000",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.000000",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=30.000,setpts=PTS-STARTPTS[v0];anullsrc=r=48000:cl=stereo:d=30.000000,atrim=start=0.000:end=30.000,asetpts=PTS-STARTPTS[a0];[v0][a0]concat=n=1:v=1:a=1[vc][ac];[vc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)/2:0[picture];[picture]subtitles='base.srt':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=130',format=yuv420p[vout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[ac]",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "pasta/base.mp4"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:30,000\r\nUma fala de teste\r\n"
+  }
+ },
+ "quemFala": {
+  "calls": [
+   [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "20.00",
+    "-i",
+    "fonte.mp4",
+    "-t",
+    "30.00",
+    "-filter_complex",
+    "[0:v]trim=start=0.000:end=8.000,setpts=PTS-STARTPTS[v0];[0:a]atrim=start=0.000:end=8.000,asetpts=PTS-STARTPTS[a0];[0:v]trim=start=12.000:end=30.000,setpts=PTS-STARTPTS[v1];[0:a]atrim=start=12.000:end=30.000,asetpts=PTS-STARTPTS[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[vout][aout]",
+    "-map",
+    "[vout]",
+    "-map",
+    "[aout]",
+    "-r",
+    "25",
+    "<codec>",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "pasta\\base_wide.mp4"
+   ],
+   [
+    "ffmpeg",
+    "<codec>"
+   ]
+  ],
+  "written": {
+   "base.srt": "1\r\n00:00:00,000 --> 00:00:08,000\r\nUma fala de teste\r\n\r\n2\r\n00:00:08,000 --> 00:00:26,000\r\nUma fala de teste\r\n"
+  }
+ }
+}

@@ -30,6 +30,7 @@ const {subtitleMemory} = require('./subtitle-memory');
 const composition = require('./editor-layout');
 const editorEffects = require('./clip-effects');
 const clipTime = require('./clip-time');
+const clipSource = require('./clip-source');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
@@ -1362,7 +1363,7 @@ function subtitleCues(segments, clip, keepRanges = null, wordCaptions = false, s
     parts.forEach((text,i)=>{const end=i===parts.length-1?b-clip.start:cursor+(b-a)*weights[i]/total;words.push({start:cursor,end,text});cursor=end;});
   }
   let mapped=words;
-  if(keepRanges?.length){mapped=[];for(const word of words)for(const range of keepRanges){const a=Math.max(word.start,range.start),b=Math.min(word.end,range.end);if(b>a)mapped.push({start:range.outputStart+a-range.start,end:range.outputStart+b-range.start,text:word.text});}}
+  if(keepRanges?.length){mapped=[];for(const word of words)for(const range of keepRanges){const a=Math.max(word.start,range.start),b=Math.min(word.end,range.end);if(b>a)mapped.push({start:range.outputStart+a-range.start,end:range.outputStart+b-range.start,text:word.text});}mapped.sort((a,b)=>a.start-b.start);}
   if(!wordCaptions)return mapped;
   const cues=[];let group=[];
   function flush() {
@@ -1470,7 +1471,7 @@ function exportDraftCaptions(record,clip,keep) {
     return end > start && !(record.captionTiming === 2 && fragment)
       ? [{start:range.outputStart+start-range.start,end:range.outputStart+end-range.start,text:cue.text}] : [];
   }));
-  return formatSrt(output);
+  return formatSrt(output.sort((a,b) => a.start-b.start));
 }
 
 async function silenceInRange(runVideo,video,{start,end}) {
@@ -1529,14 +1530,8 @@ async function sharedSilenceRanges(runVideo,video,clips,signal) {
   },signal);
   return output;
 }
-function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart) {
-  const parts = [];
-  keep.forEach((range, i) => {
-    const start = range.start.toFixed(3), end = range.end.toFixed(3);
-    parts.push('[0:v]trim=start=' + start + ':end=' + end + ',setpts=PTS-STARTPTS[v' + i + ']');
-    parts.push('[0:a]atrim=start=' + start + ':end=' + end + ',asetpts=PTS-STARTPTS[a' + i + ']');
-  });
-  parts.push(keep.map((_, i) => '[v' + i + '][a' + i + ']').join('') + 'concat=n=' + keep.length + ':v=1:a=1[vc][ac]');
+function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor) {
+  const parts = clipSource.trimParts(cuts,silentFor);
   const x = framing === 'left' ? '0' : framing === 'right' ? 'iw-ow' : '(iw-ow)/2';
   const picture = horizontal
     ? 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad=1920:1080:(ow-iw)/2:(oh-ih)/2'
@@ -1714,12 +1709,14 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
       ...filters,'-map','[vout]','-map',audio],
       ['-c:a','aac','-b:a','160k','-movflags','+faststart',mp4],path.dirname(srt));
   };
+  const silentFor = input.silentSource ? clipEnd-clipStart : undefined;
+  const plan = c.pieces?.length ? await clipSource.prepare({file:clipVideo,clipStart,keep,folder,base,ffmpeg,runVideo,threads,silentFor}) : null;
   const reframePython = !horizontal && enhancements.speakerReframe && !layout && !faceTrack && c.faceTrack !== null && speakerReframePython(enhancements);
   if (reframePython) {
     const useTalkNet = enhancements.speakerEngine === 'talknet';
     const wide=path.join(folder,`${base}_wide.mp4`), reframed=path.join(folder,`${base}_reframed.mp4`);
-    const sourceGraph=concatSourceFilter(keep);
-    await render(['-y','-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2),
+    const sourceGraph=plan ? [...clipSource.trimParts(plan.cuts,silentFor),'[vc]null[vout]','[ac]anull[aout]'].join(';') : concatSourceFilter(keep);
+    await render(['-y',...(plan ? [...plan.before,'-t',duration.toFixed(2)] : ['-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2)]),
       ...(fast ? ['-filter_complex_threads',String(threads)] : []),'-filter_complex',sourceGraph,'-map','[vout]','-map','[aout]',...(useTalkNet ? ['-r','25'] : [])],
       ['-c:a','aac','-b:a','160k',wide]);
     onReframe?.();
@@ -1745,14 +1742,15 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   } else {
     const titleFile = layout?.title.text ? path.basename(srt,'.srt') + '.title.txt' : '';
     if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),wrapTitle(layout.title.text),'utf8');
-    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start);
-    if(input.silentSource) for(let i=0;i<graph.length;i++) graph[i]=graph[i].replace('[0:a]','anullsrc=r=48000:cl=stereo:d='+(clipEnd-clipStart).toFixed(6)+',');
-    await renderGraph(['-y','-ss',clipStart.toFixed(3),'-i',clipVideo],graph,'[picture]','[ac]',hasEffects ? seconds : clipEnd-clipStart);
+    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor);
+    await renderGraph(['-y',...(plan?.before || ['-ss',clipStart.toFixed(3),'-i',clipVideo])],graph,'[picture]','[ac]',
+      hasEffects ? seconds : plan ? duration : clipEnd-clipStart);
   }
   return Boolean(burn);
 }
 
 function clipTranscript(segments, clip, long) {
+  if (clip.pieces?.length) return clip.pieces.map(({start,end}) => clipTranscript(segments,{start,end},long && end-start >= 600)).join(' ').slice(0,4000);
   return long ? sampleClipSpeech(segments,clip.start,clip.end,850)
     : timeline.overlap(segments,clip.start,clip.end)
       .map(segment => segment.text).join(' ').slice(0,4000);
@@ -2226,9 +2224,9 @@ async function executeJob(input, videoJob, youtubeSession) {
       update('export','Exportando corte ' + (index + 1) + ' de ' + selected.length + '…',85 + Math.round(index / selected.length * 14));
       const full = [{start:0,end:c.end-c.start,outputStart:0}];
       const trimmed = silenceByClip.get(c.id) || full;
-      const hookRanges=!c.manualBounds&&!c.faceTrack&&pilot.ranges(c,c.teaser);
-      const keep = hookRanges || (input.fixed || range && trimmed.reduce((total,item) => total + item.end - item.start,0) < range.min ? full : trimmed);
-      const reviewedSrt = hookRanges || record.captionTiming === 2 || captionEdits || c.captionTimes || captionAlternative || burnCaptions !== undefined
+      const reordered = Boolean(c.pieces?.length || clipTime.openingRanges(c));
+      const keep = clipSource.exportKeep(c,trimmed,{minimum:range?.min,fixed:input.fixed});
+      const reviewedSrt = reordered || record.captionTiming === 2 || captionEdits || c.captionTimes || captionAlternative || burnCaptions !== undefined
         ? exportDraftCaptions(record,{...c,captionEdits,captionAlternative},keep) : undefined;
       const renderStarted = performance.now();
       let burnSubtitles = await renderClip({runVideo:runBatchVideo,signal,width,media:mediaByClip.get(c.id),folder,base,mp4,srt,c,keep,captionSegments,reviewedSrt,
@@ -2258,7 +2256,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         const excerpt = clipTranscript(segments,c,longClip);
         record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:base + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
           captionEngine:alignedCaptions ? 'Large-v3' : proposal.captionEngine,
-          captionTimeline:enhancements.trimPauses || hookRanges ? keep : undefined,
+          captionTimeline:enhancements.trimPauses || reordered ? keep : undefined,
           text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
         projects.save(record);
       };
@@ -3457,7 +3455,7 @@ async function handleProjects(req,res,action,params) {
       const task={controller:new AbortController()};
       res.once('close',()=>{if(!res.writableEnded){task.controller.abort();stopVideoProcess(task.child)}});
       const keep=await detectSilenceRanges((exe,args,cb)=>run(exe,args,cb,null,task),media.file,localBounds({start,end},media));
-      const min=record.input.contextRange?.min||0;
+      const min=body.pieces===true ? 0 : record.input.contextRange?.min||0;
       return json(res,200,{keep:keep.reduce((s,r)=>s+r.end-r.start,0)<min?[{start:0,end:end-start,outputStart:0}]:keep});
     }
     if(action === 'waveform') return await readWaveform(res,record,body.from,body.to,body.clipId);
@@ -3888,6 +3886,7 @@ async function handleReviewAdjustment(req,res,action) {
     return json(res,409,{error:'Aguarde a operação atual da revisão terminar.'});
   }
   const record = project.record;
+  if (clip.pieces?.length) return json(res,409,{error:'Este corte tem vários trechos. Abra uma cópia no editor para mudar os limites.'});
   const media = project.reviewSource && (fullVideo(record) || segmentVideo(record,clip));
   if (!media) return json(res,409,{error:'O vídeo ou trecho original não está disponível para ajustar este corte.'});
   const {start,end} = body;

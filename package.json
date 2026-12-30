@@ -47,6 +47,7 @@
       "editor-layout.js",
       "clip-editor.js",
       "clip-time.js",
+      "clip-source.js",
       "editor-store.js",
       "clip-effects.js",
       "clip-render-effects.js",

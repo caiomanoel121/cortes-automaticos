@@ -112,4 +112,4 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
     for(const ext of ['.txt','.mp4']) fs.rmSync(temp+ext,{force:true});
   }
 }
-module.exports = {normalize,render};
+module.exports = {segments,normalize,render};
