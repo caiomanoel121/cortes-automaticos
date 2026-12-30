@@ -15,7 +15,8 @@ try {
     if (-not (Test-Path $mark)) { throw 'A interface não abriu em 180 segundos.' }
     Start-Sleep 5
     if ($app.HasExited) { throw 'O aplicativo fechou logo depois de abrir.' }
-    if ((Get-Content $config -Raw | ConvertFrom-Json).model -ne 'qwen4:35b-a3b-q4_K_M') { throw 'O modelo escolhido na 0.5.0 mudou.' }
+    # Since 0.7.0 the model goes back to the automatic choice on purpose; the provider must stay.
+    if ((Get-Content $config -Raw | ConvertFrom-Json).aiProvider -ne 'ollama') { throw 'O provedor de IA escolhido na 0.5.0 mudou.' }
     Write-Host 'O aplicativo abriu e manteve os ajustes da 0.5.0.'
 } catch {
     # The job page shows this line even without access to the full log.
