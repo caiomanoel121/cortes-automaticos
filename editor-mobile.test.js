@@ -50,3 +50,22 @@ test('quadros do vídeo: poucos, dentro do corte e sem repetir',()=>{
   assert.ok(times([{start:0,end:7200}]).length<=24);assert.equal(times([{start:5,end:6}]).length,1);
   assert.equal(nearest([10,20,30],24),20);assert.equal(nearest([],3),undefined);
 });
+test('YouTube pediu login: usa a sessão salva uma vez, sem insistir',()=>{
+  const app=read('app.js'),from=app.indexOf('function retryWithSession('),code=app.slice(from,app.indexOf('\n}\n',from)+3);
+  assert.ok(from>0);
+  const run=(over={})=>{
+    const sent=[],box={checked:false,...over.box};
+    const context=vm.createContext({sentLink:'https://youtu.be/a',youtubeSessionSource:'browser',useYoutubeSession:box,urlInput:{value:'https://youtu.be/a'},usingLocalVideo:false,
+      toast(){},setTimeout:f=>f(),$:()=>({requestSubmit:()=>sent.push(box.checked)}),...over});
+    const again=()=>vm.runInContext('retryWithSession({youtubeLoginRequired:true})',context);
+    vm.runInContext(code,context);
+    return {first:again(),second:again(),sent};
+  };
+  assert.deepEqual(run(),{first:true,second:false,sent:[true]});
+  for(const over of [{youtubeSessionSource:null},{sentLink:null},{urlInput:{value:'https://youtu.be/b'}},{usingLocalVideo:true},{box:{checked:true}}])assert.deepEqual(run(over).sent,[],JSON.stringify(over));
+  assert.match(app,/if \(retryWithSession\(job\)\) return;/);
+});
+test('o botão do erro abre o login direto',()=>{
+  assert.match(read('create-ui.js'),/code === 'youtube'[^\n]*cortesYoutubeLogin/);
+  assert.match(read('app.js'),/window\.cortesYoutubeLogin = /);
+});

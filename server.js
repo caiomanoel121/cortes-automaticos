@@ -2362,7 +2362,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       update('error', 'Feche a janela de login aberta pelo app e tente de novo. Se a sessão expirou, entre no YouTube outra vez.', videoJob.percent);
     } else if (/\[youtube\].*(?:sign in to confirm|confirm you.re not a bot|login required|cookies.*(?:expired|no longer valid))/i.test(err.message)) {
       videoJob.youtubeLoginRequired = true;
-      let message = 'O YouTube pediu login. Abra “Sessão do YouTube” e clique em “Entrar no YouTube”.';
+      let message = 'O YouTube pediu login para baixar este vídeo. Clique em “Entrar no YouTube”.';
       if (cookieFile) message = 'O YouTube ainda exige login. Importe cookies recentes ou use um vídeo do PC.';
       if (input.youtubeSessionSource === 'browser') message = 'O YouTube ainda exige login. Entre novamente pelo app, feche a janela de login e tente de novo. Você também pode usar um vídeo do PC.';
       update('error', message, videoJob.percent);

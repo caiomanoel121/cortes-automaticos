@@ -322,6 +322,17 @@ async function loadAISettings() {
     toast(`Não consegui carregar a configuração de IA: ${error.message}`);
   }
 }
+// Link da última geração pedida nesta janela.
+let sentLink = null;
+// O YouTube pediu login e já existe uma sessão salva neste app: tenta mais uma vez com ela.
+function retryWithSession(job) {
+  if (!job.youtubeLoginRequired || !sentLink || usingLocalVideo || !youtubeSessionSource || useYoutubeSession.checked || urlInput.value.trim() !== sentLink) return false;
+  sentLink = null;
+  useYoutubeSession.checked = true;
+  toast('O YouTube pediu login. Tentando de novo com a sua sessão salva…');
+  setTimeout(() => $('#create-form').requestSubmit());
+  return true;
+}
 function renderJob(job) {
   if (!job) return;
   renderDiagnostics(job.diagnostics,true);
@@ -335,6 +346,7 @@ function renderJob(job) {
     stopPolling(); showIdle(); refreshStoredProjects();
     if (job.diagnostics && Object.keys(job.diagnostics).length) setProjectStatusVisible(true);
     if (job.phase === 'error') {
+      if (retryWithSession(job)) return;
       if (job.youtubeLoginRequired) {
         window.cortesLayout.showPage('create');
         window.cortesCreate.showError(job.message, 'youtube');
@@ -1128,6 +1140,7 @@ $('#create-form').addEventListener('submit', async event => {
     await flushCaptionDrafts();
     const direct=autoExport.checked;
     const started = await api('/api/generate', { ...source,...projectOptions(), standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
+    sentLink = usingLocalVideo ? null : link;
     if (started.notice) toast(started.notice);
     window.cortesLayout.showPage('review',{focus:true});
     $('#idle').classList.add('hidden');
@@ -1240,6 +1253,11 @@ async function changeYoutubeSession(action) {
   catch (error) { youtubeSessionStatus.textContent = error.message; }
   finally { changingYoutubeSession = false; updateYoutubeSessionControls(); }
 }
+// Abre o login a partir do erro da tela Criar e diz ali mesmo o que fazer depois.
+window.cortesYoutubeLogin = async () => {
+  await changeYoutubeSession('openYoutubeInBrowser');
+  window.cortesCreate.showError(youtubeSessionStatus.textContent, 'youtube');
+};
 urlInput.addEventListener('input', updateYoutubeSessionControls);
 openYoutubeInBrowser.addEventListener('click', () => changeYoutubeSession('openYoutubeInBrowser'));
 importYoutubeSession.addEventListener('click', async () => {

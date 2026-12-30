@@ -60,7 +60,7 @@
     errorButton.hidden = !help;
     if (!help) return;
     errorButton.textContent = help.label;
-    errorButton.onclick = () => window.cortesLayout.showPage('settings', {target: help.target, focus: true});
+    errorButton.onclick = () => code === 'youtube' && window.cortesYoutubeLogin ? window.cortesYoutubeLogin() : window.cortesLayout.showPage('settings', {target: help.target, focus: true});
   }
   window.cortesCreate = {showError};
   $('#video-url').addEventListener('input', () => showError());

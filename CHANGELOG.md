@@ -8,6 +8,7 @@
 - **Quadrado (1:1)** entrou na lista de formatos.
 - Os avisos mostram só o que precisa de atenção. A nota da análise continua em "Falas".
 - Corrigido: um tempo inválido em "Começo" ou "Fim" travava o editor. Agora o tempo anterior volta sozinho.
+- Quando o YouTube pede login, o app usa sozinho a sessão que você já salvou. Sem sessão, o botão do erro abre o login direto.
 
 ## Melhorar áudio e imagem
 
