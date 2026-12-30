@@ -1,4 +1,32 @@
 const effects = require('./clip-effects');
+const motion = require('./motion');
+const FRAMES = 30;
+
+// Instante da gravação em cada quadro da saída, para uma velocidade.
+function sourceClock(ranges,clipStart,speed) {
+  let time = 't*'+speed+'+'+(clipStart+ranges.at(-1).start-ranges.at(-1).outputStart).toFixed(6);
+  for (const range of ranges.slice(0,-1).reverse()) {
+    const until = ((range.outputStart+range.end-range.start)/speed).toFixed(6);
+    const offset = (clipStart+range.start-range.outputStart).toFixed(6);
+    time = 'if(lt(t,'+until+'),t*'+speed+'+'+offset+','+time+')';
+  }
+  return time;
+}
+const inSendcmd = time => time.replace(/\bt\b/g,'T');
+
+// Gira e muda o tamanho de uma imagem já com `loop`, quadro a quadro. `most` é a maior escala.
+function moveFilters(nodes,time,most) {
+  const filters = [];
+  if (!nodes.rotate.fixed || nodes.rotate.f()) filters.push("rotate=a='"+(nodes.rotate.fixed ? (nodes.rotate.f()*Math.PI/180).toFixed(6) :
+    motion.bind(nodes.rotate,time).replace(';',';PI/180*'))+"':c=none:ow='2*ceil(hypot(iw,ih)/2)':oh=ow");
+  filters.push(motion.opacityFilter(nodes.opacity,inSendcmd(time)));
+  if (!nodes.scale.fixed) {
+    const factor = motion.bind(nodes.scale,time).replace(';',';'+(1/most).toFixed(6)+'*');
+    const [set,value] = [factor.slice(0,factor.indexOf(';')+1),factor.slice(factor.indexOf(';')+1)];
+    filters.push("scale=w='"+set+"max(2,2*trunc(iw*"+value+"/2))':h='"+set+"max(2,2*trunc(ih*"+value+"/2))':eval=frame");
+  }
+  return filters;
+}
 
 function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}) {
   const filters = [];
@@ -14,7 +42,16 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
     filters.push('scale='+width+':'+height+':force_original_aspect_ratio=decrease:force_divisible_by=2',
       'pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2','setsar=1');
   }
-  if (fx.zoom !== 100) {
+  const keys = fx.keys || {}, camera = keys.zoom || keys.panX || keys.panY;
+  if (camera) {
+    const {zoom,panX,panY} = motion.clipNodes(fx), time = sourceClock(ranges,clipStart,1);
+    const at = (node,run) => { const s = motion.bind(node,time), i = s.indexOf(';')+1; return "'"+s.slice(0,i)+run(s.slice(i))+"'"; };
+    parts.push(source+[...filters,'split'].join(',')+'[zoombase][zoomin]','[zoombase]drawbox=c=black:t=fill[zoomback]',
+      '[zoomin]scale=w='+at(zoom,z => 'max('+width+',2*trunc('+width+'*'+z+'/200))')+':h='+at(zoom,z => 'max('+height+',2*trunc('+height+'*'+z+'/200))')+':eval=frame[zoomed]',
+      '[zoomback][zoomed]overlay=x='+at(panX,p => '(W-w)*('+p+'+100)/200')+':y='+at(panY,p => '(H-h)*('+p+'+100)/200')+':eval=frame[camera]');
+    source = '[camera]';
+    filters.length = 0;
+  } else if (fx.zoom !== 100) {
     filters.push('scale=trunc(iw*'+fx.zoom/100+'/2)*2:trunc(ih*'+fx.zoom/100+'/2)*2','crop='+width+':'+height+':(iw-ow)*'+(fx.panX+100)/200+':(ih-oh)*'+(fx.panY+100)/200);
   }
   const color = effects.color(fx);
@@ -39,12 +76,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   }
 
   // Map the compacted output clock back to the original, including after speed changes.
-  let sourceTime = 't*'+fx.speed+'+'+(clipStart+ranges.at(-1).start-ranges.at(-1).outputStart).toFixed(6);
-  for (const range of ranges.slice(0,-1).reverse()) {
-    const until = ((range.outputStart+range.end-range.start)/fx.speed).toFixed(6);
-    const offset = (clipStart+range.start-range.outputStart).toFixed(6);
-    sourceTime = 'if(lt(t,'+until+'),t*'+fx.speed+'+'+offset+','+sourceTime+')';
-  }
+  const sourceTime = sourceClock(ranges,clipStart,fx.speed);
   let previous = '[filtered]';
   for (const [index,entry] of layers.entries()) {
     const {layer} = entry;
@@ -55,11 +87,34 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
     const center = (key,last) => layer.animate ? '('+layer[key]+'+'+(layer[last]-layer[key])+'*'+progress+')/100' : layer[key]/100;
     const x = center('x','toX'), y = center('y','toY');
     const next = '[layer'+index+']';
+    const moving = motion.isMoving(layer,'overlay'), local = '('+sourceTime+')-'+start;
+    const nodes = moving && motion.nodes(layer,'overlay',end-start);
+    const place = nodes && {x:motion.bind(nodes.x,local),y:motion.bind(nodes.y,local)};
+    const from = (expression,run) => { const i = expression.indexOf(';')+1; return expression.slice(0,i)+run(expression.slice(i)); };
+    const turns = nodes && (!nodes.rotate.fixed || nodes.rotate.f());
+    const cover = nodes && previous+'[moved'+index+"]overlay=x='"+from(place.x,x => 'W*'+x+'-w/2')+"':y='"+from(place.y,y => 'H*'+y+'-h/2')+"':eval=frame:eof_action=pass:enable='"+time+"'"+next;
     if (kind === 'text') {
       const style = effects.titleStyles[layer.style];
-      const motion = effects.titleAnimation(end-start,style);
-      const progress = motion ? 'clip(('+sourceTime+'-'+start+')/'+motion+',0,1)' : '1';
+      const enter = effects.titleAnimation(end-start,style);
+      const progress = enter ? 'clip(('+sourceTime+'-'+start+')/'+enter+',0,1)' : '1';
       const naturalSize = Math.max(2,Math.round(shortEdge*size/100));
+      if (moving) {
+        // Sem animação escolhida, vale a entrada do estilo.
+        const own = layer.anim?.in ? {} : {[style.animation]:true}, p = progress;
+        const size = "'"+from(motion.bind(nodes.scale,local),s => naturalSize+'*'+s+(own.pop ? '*(0.72+0.28*'+p+')' : ''))+"'";
+        const alpha = "'"+from(motion.bind(nodes.opacity,local),s => s+(own.fade ? '*'+p : ''))+"'";
+        const slide = own.slide ? '-tw*0.3*(1-'+p+')' : '';
+        const draw = (x,y) => "drawtext=font=Arial:textfile='"+entry.file+"':expansion=none:fontsize="+size+':fontcolor=0x'+color.slice(1)+
+          (style.box ? ':box=1:boxcolor=0x'+style.box.slice(1)+':boxborderw='+Math.round(shortEdge*.011) : '')+':alpha='+alpha+':line_spacing='+Math.round(shortEdge*.007)+
+          ":text_align=C:borderw=2:bordercolor=black:x='"+x+slide+"':y='"+y+"'";
+        if (!turns) parts.push(previous+draw(from(place.x,x => 'w*'+x+'-tw/2'),from(place.y,y => 'h*'+y+'-th/2'))+":enable='"+time+"'"+next);
+        else {
+          const angle = nodes.rotate.fixed ? (nodes.rotate.f()*Math.PI/180).toFixed(6) : from(motion.bind(nodes.rotate,local),s => 'PI/180*'+s);
+          parts.push('color=c=black@0:s='+longEdge+'x'+longEdge+':r='+FRAMES+':d='+seconds.toFixed(6)+',format=rgba,'+draw('(w-tw)/2','(h-th)/2')+",rotate=a='"+angle+"':c=none[moved"+index+']',cover);
+        }
+        previous = next;
+        continue;
+      }
       const pop = style.animation === 'pop' ? "'"+naturalSize+"*(0.72+0.28*"+progress+")'" : naturalSize;
       const slide = style.animation === 'slide' ? '-w*0.3*(1-'+progress+')' : '';
       const alpha = style.animation === 'fade' ? ":alpha='"+progress+"'" : '';
@@ -69,17 +124,19 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
         pop+":fontcolor=0x"+color.slice(1)+"@"+opacity/100+box+alpha+
         ":line_spacing="+Math.round(shortEdge*.007)+":text_align=C:borderw=2:bordercolor=black:x='w*"+x+"-tw/2"+slide+"':y='h*"+y+"-th/2':enable='"+time+"'"+next);
     } else {
-      const w = Math.max(2,Math.round(width*size/200)*2);
+      const most = nodes ? motion.peak(nodes.scale,0,end-start) : 1;
+      const w = Math.max(2,Math.round(width*size*most/200)*2);
       const h = Math.max(2,Math.round(w/4)*2);
       const layerInput = '[asset'+index+']';
       if (kind === 'image') {
         const key = effects.chromaColors[layer.chroma];
         const chroma = key ? ',colorkey=0x'+key.slice(1)+':0.20:0.08' : '';
-        parts.push('['+entry.input+":v]scale="+w+":-2,format=rgba"+chroma+",colorchannelmixer=aa="+opacity/100+layerInput);
+        parts.push('['+entry.input+":v]scale="+w+":-2,format=rgba"+chroma+(moving ? '' : ",colorchannelmixer=aa="+opacity/100)+layerInput);
       } else {
-        parts.push('color=c=0x'+color.slice(1)+'@'+opacity/100+':s='+w+'x'+h+':d=1,format=rgba'+layerInput);
+        parts.push('color=c=0x'+color.slice(1)+'@'+(moving ? 1 : opacity/100)+':s='+w+'x'+h+':d=1,format=rgba'+layerInput);
       }
-      parts.push(previous+layerInput+"overlay=x='W*"+x+"-w/2':y='H*"+y+"-h/2':enable='"+time+"'"+next);
+      if (moving) parts.push(layerInput+'loop=loop=-1:size=1,setpts=N/('+FRAMES+'*TB),trim=duration='+seconds.toFixed(6)+','+moveFilters(nodes,local,most).join(',')+'[moved'+index+']',cover);
+      else parts.push(previous+layerInput+"overlay=x='W*"+x+"-w/2':y='H*"+y+"-h/2':enable='"+time+"'"+next);
     }
     previous = next;
   }
@@ -92,16 +149,19 @@ function addFades(filters,name,from,to,seconds,extra = '') {
   if (fadeOut) filters.push(name+'=t=out:st='+(seconds-fadeOut).toFixed(6)+':d='+fadeOut.toFixed(6)+extra);
 }
 
-function audioGraph(fx,seconds) {
+function audioGraph(fx,seconds,ranges,clipStart) {
   const filters = [];
   if (fx.speed !== 1) filters.push('atempo='+fx.speed);
   if (fx.denoise) filters.push('afftdn=nf=-30');
   if (fx.voice) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
   if (fx.normalizeAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');
-  if (fx.mute || fx.volume !== 100) filters.push('volume='+(fx.mute ? 0 : fx.volume/100));
+  if (!fx.mute && fx.keys?.volume) {
+    const s = motion.bind(motion.clipNodes(fx).volume,sourceClock(ranges,clipStart,fx.speed)), i = s.indexOf(';')+1;
+    filters.push("volume='"+s.slice(0,i)+'0.01*'+s.slice(i)+"':eval=frame");
+  } else if (fx.mute || fx.volume !== 100) filters.push('volume='+(fx.mute ? 0 : fx.volume/100));
   const curve = ['qsin','qua'].includes(fx.audioCurve) ? ':curve='+fx.audioCurve : '';
   addFades(filters,'afade',fx.audioIn,fx.audioOut,seconds,curve);
   return filters.join(',');
 }
 
-module.exports = {videoGraph,audioGraph};
+module.exports = {videoGraph,audioGraph,moveFilters};

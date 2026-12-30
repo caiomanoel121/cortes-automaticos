@@ -18,6 +18,7 @@ const {toAss:highlightCaptions,placedAss:placedCaptions} = require('./subtitle-h
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, moveSelection, writeAtomicJson } = require('./project-store');
 const {relatedClips,cleanTranscript,filterRecognitionLoops,groundClip,reviewTitle,spokenSentences,matchedSpeech} = require('./video-analysis');
+const {isDeepStrictEqual} = require('node:util');
 const {runTool,stopVideoProcess,createVideoEncoder} = require('./video-process');
 const {frameSchema,scenePrompt,describeScenes} = require('./publication-context');
 const {performanceMonitor} = require('./performance-monitor');
@@ -71,7 +72,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -1697,7 +1698,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
     if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
     const subtitles = captionFilter ? captionFilter+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
-    const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds) : '';
+    const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds,keep,c.start) : '';
     if (audioFilters) {
       parts.push(audio+audioFilters+'[aout]');
       audio = '[aout]';
@@ -2798,17 +2799,18 @@ function rememberCutFeedbackSafely(record,clips) {
 }
 
 // "Ver resultado": até 10 s do corte com os mesmos filtros da exportação. Não grava nada no projeto.
-let resultTask = null;
-const resultFolder = id => path.join(WORK,'previa-'+id);
+let resultTask = null, lastResult = null;
+const resultFolder = base => path.join(WORK,'previa-'+base);
 function cancelResultPreview() {
   if (!resultTask) return;
   resultTask.controller.abort(new Error('Resultado cancelado.'));
   stopVideoProcess(resultTask.child);
 }
-function dropResultPreview(id) {
+function dropResultPreview() {
   cancelResultPreview();
   // Um arquivo ainda aberto na tela sai na próxima limpeza.
-  if (id) fs.rm(resultFolder(id),{recursive:true,force:true,maxRetries:5,retryDelay:200},() => {});
+  if (lastResult) fs.rm(resultFolder(lastResult.base),{recursive:true,force:true,maxRetries:5,retryDelay:200},() => {});
+  lastResult = null;
 }
 function clearResultPreviews(except) {
   if (!fs.existsSync(WORK)) return;
@@ -2829,14 +2831,15 @@ async function previewResult(res,project,{clipId,at,kept}) {
   task.done = new Promise(resolve => { finish = resolve; });
   resultTask = task;
   res.once('close',() => { if (!res.writableEnded && resultTask === task) cancelResultPreview(); });
-  const folder = resultFolder(record.id), base = randomUUID();
+  const base = randomUUID(), folder = resultFolder(base);
   const mp4 = path.join(folder,base+'.mp4'), srt = path.join(folder,base+'.srt');
   try {
     await before;
     signal.throwIfAborted();
     const {clip,from} = clipTime.excerpt(saved,at,10,kept), keep = clipTime.keep(clip);
     const {captionEdits,burnCaptions,captionAlternative,...c} = clip, burn = burnCaptions ?? record.input.burnSubtitles;
-    try { clearResultPreviews(record.id); } catch {}
+    try { clearResultPreviews(base); } catch {}
+    lastResult = {id:record.id,base};
     await fs.promises.mkdir(folder,{recursive:true});
     const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,task,cwd);
     await renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,captionSegments:record.captionSegments,
@@ -3721,7 +3724,13 @@ async function handleProjects(req,res,action,params) {
       if(exported.size)return json(res,409,{error:'Reabra uma cópia para editar os cortes exportados.'});
       const restored=cutStates.get(body.state);
       if(!restored)return json(res,409,{error:'Este passo não está mais disponível para desfazer.'});
-      next.proposals=structuredClone(restored);
+      // A transcrição refeita depois deste passo continua valendo.
+      const live=new Map(proposals.map(c=>[c.id,c]));
+      next.proposals=structuredClone(restored).map(c=>{
+        const now=live.get(c.id);
+        return !now||isDeepStrictEqual(now.captionAlternative,c.captionAlternative)?c
+          :{...c,captionAlternative:now.captionAlternative,captionEdits:now.captionEdits,captionTimes:now.captionTimes};
+      });
       if(next.comparison)next.comparison.variants[next.comparison.active]=next.proposals;
       projects.save(next);
       previous.record=next;
@@ -4420,8 +4429,8 @@ const server = http.createServer(async (req,res) => {
     return streamReviewSource(req,res,job,url.searchParams.get('clip'));
   }
   if (['GET','HEAD'].includes(req.method) && url.pathname === '/api/review/result') {
-    const id = url.searchParams.get('id'), name = url.searchParams.get('file') || '', file = path.join(resultFolder(id),name+'.mp4');
-    if (job?.phase !== 'review' || job.record.id !== id || !/^[a-f0-9-]{36}$/.test(name) || !fs.existsSync(file)) return json(res,404,{error:'Resultado indisponível.'});
+    const id = url.searchParams.get('id'), name = url.searchParams.get('file') || '', file = lastResult?.id === id && lastResult.base === name ? path.join(resultFolder(name),name+'.mp4') : '';
+    if (job?.phase !== 'review' || job.record.id !== id || !file || !fs.existsSync(file)) return json(res,404,{error:'Resultado indisponível.'});
     return streamVideo(req,res,file,fs.statSync(file).size,{'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin','Content-Type':'video/mp4'},job.reviewSource?.streams);
   }
   if(['GET','HEAD'].includes(req.method)&&url.pathname==='/api/review/track'){

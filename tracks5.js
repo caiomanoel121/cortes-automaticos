@@ -2,6 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
+const motion = require('./motion');
+const {moveFilters} = require('./clip-render-effects');
 
 function normalize(tracks = []) {
   if (!Array.isArray(tracks)) throw new Error('Lista de faixas inválida.');
@@ -20,7 +22,7 @@ function normalize(tracks = []) {
       ...(typeof t.hasAudio==='boolean'?{hasAudio:t.hasAudio}:{}),offset:number('offset',0),x:number('x',0,0,1),y:number('y',0,0,1),
       w:number('w',1,.0001,1),h:number('h',1,.0001,1),
       volume:number('volume',1,0,2),opacity:number('opacity',1,0,1),
-      muted:!!t.muted,hidden:!!t.hidden,locked:!!t.locked,linked:!!t.linked};
+      muted:!!t.muted,hidden:!!t.hidden,locked:!!t.locked,linked:!!t.linked,...motion.normalize(t,'track')};
   });
 }
 
@@ -76,7 +78,19 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
     for (const {start,length,rate,offset} of segments(t,duration,keep,speed)){
       const id = ++count;
       const trim = 'trim=start='+offset.toFixed(6)+':duration='+(length*rate).toFixed(6);
-      if (t.kind==='video' && !t.hidden && t.opacity){
+      // Relógio dos pontos: o tempo da própria mídia.
+      const moving = motion.isMoving(t,'track'), nodes = moving && motion.nodes(t,'track',t.end-t.start,t.offset);
+      const media = offset.toFixed(6)+'+(t-'+start.toFixed(6)+')*'+rate;
+      if (moving && t.kind==='video' && !t.hidden){
+        const most = motion.peak(nodes.scale,t.offset,t.end-t.start);
+        const w = Math.max(2,Math.round(width*t.w*most/2)*2), h = Math.max(2,Math.round(height*t.h*most/2)*2);
+        const at = (node,size,own) => { const s = motion.bind(node,media), i = s.indexOf(';')+1; return s.slice(0,i)+size+'*'+s.slice(i)+'-'+own+'/2'; };
+        graph.push(`[${source.index}:v]${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`+
+          `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,format=rgba,`+moveFilters(nodes,media,most).join(',')+`[v${id}]`);
+        graph.push(`${picture}[v${id}]overlay=x='${at(nodes.x,'W','w')}':y='${at(nodes.y,'H','h')}':eval=frame:eof_action=pass:`+
+          `enable='gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})'[out${id}]`);
+        picture = '[out'+id+']';
+      } else if (t.kind==='video' && !t.hidden && t.opacity){
         const w = Math.max(2,Math.round(width*t.w/2)*2), h = Math.max(2,Math.round(height*t.h/2)*2);
         const x = Math.round(width*t.x), y = Math.round(height*t.y);
         graph.push(`[${source.index}:v]${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`+
@@ -86,11 +100,12 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
           `enable='gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})'[out${id}]`);
         picture = '[out'+id+']';
       }
-      if (!t.muted && t.volume && source.streams.has('audio')){
+      const loud = nodes && nodes.volume;
+      if (!t.muted && (t.volume || loud && !loud.fixed) && source.streams.has('audio')){
         const tempo = rate===1 ? '' : rate<.5 || rate>2 ?
           `atempo=${Math.sqrt(rate)},atempo=${Math.sqrt(rate)},` : `atempo=${rate},`;
         graph.push(`[${source.index}:a]a${trim},asetpts=PTS-STARTPTS,${tempo}atrim=duration=${length.toFixed(6)},`+
-          `volume=${t.volume},aresample=48000,adelay=${Math.round(start*48000)}S:all=1[a${id}]`);
+          `volume=${loud && !loud.fixed ? "'"+motion.bind(loud,offset.toFixed(6)+'+t*'+rate)+"':eval=frame" : t.volume},aresample=48000,adelay=${Math.round(start*48000)}S:all=1[a${id}]`);
         audio.push('[a'+id+']');
       }
     }

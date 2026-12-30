@@ -10,11 +10,12 @@
   const empty = project => ({manualBounds:false,pieces:null,markers:[],captionPos:null,captionEdits:[],captionTimes:[],
     captionStyle:'clean',burnCaptions:!!project.burnSubtitles,tracks:[],customCaptions:null,square:false,layout:null,
     format:project.horizontal ? 'horizontal' : 'vertical',faceTrack:null,effects:null});
-  const blank = value => value == null || value === false || Array.isArray(value) && !value.length;
+  // Lista vazia de legendas próprias quer dizer "sem legenda"; sem lista, vale a automática.
+  const blank = (value,key) => value == null || value === false || key !== 'customCaptions' && Array.isArray(value) && !value.length;
 
   function clipState(clip) {
     const state = {};
-    for (const key of KEYS) if (!blank(clip[key]) || key === 'selected' || key === 'burnCaptions' && clip[key] === false) state[key] = clip[key];
+    for (const key of KEYS) if (!blank(clip[key],key) || key === 'selected' || key === 'burnCaptions' && clip[key] === false) state[key] = clip[key];
     return JSON.stringify(state);
   }
   const capture = project => ({clips:project.clips.map(clip => [clip.id,clipState(clip)]),
@@ -30,7 +31,7 @@
       const fields = JSON.parse(next), title = clip.title;
       for (const key of KEYS) {
         if (Object.hasOwn(fields,key)) clip[key] = fields[key];
-        else if (clip[key] === undefined || blank(clip[key]) && key !== 'burnCaptions') continue;
+        else if (clip[key] === undefined || blank(clip[key],key) && key !== 'burnCaptions') continue;
         else if (Object.hasOwn(defaults,key)) clip[key] = structuredClone(defaults[key]);
         else delete clip[key];
       }
@@ -76,7 +77,10 @@
         while (pending) {
           const current = pending;
           pending = null;
-          try { await save(payload(current),current); }
+          // No meio de um arraste, grava o que valia antes dele.
+          let view = current;
+          if (dragging && current === project) { view = structuredClone(current); apply(view,base); }
+          try { await save(payload(view),current); }
           catch (error) {
             // Um projeto que já foi fechado não volta para a fila do que está aberto.
             if (current === project && !pending) pending = current;
@@ -163,6 +167,19 @@
       },
       close() { project = base = dragging = null; past = []; future = []; emit('open'); },
       commit,edit,flush,queue,
+      // Estes campos passam a valer como estão agora em todo o histórico deste corte.
+      forget(clipId,keys) {
+        const live = project?.clips.find(clip => clip.id === clipId);
+        if (!live) return;
+        const now = JSON.parse(clipState(live));
+        for (const state of new Set([base,...[...past,...future].flatMap(entry => [entry.before,entry.after])]))
+          state.clips = state.clips.map(([id,text]) => {
+            if (id !== clipId) return [id,text];
+            const fields = JSON.parse(text), next = {};
+            for (const key of KEYS) { const from = keys.includes(key) ? now : fields; if (Object.hasOwn(from,key)) next[key] = from[key]; }
+            return [id,JSON.stringify(next)];
+          });
+      },
       begin(label) { commit(); dragging = {label}; },
       preview(change) { if (!dragging) return; apply(project,base); change(project); emit('preview'); },
       end() { if (!dragging) return false; const {label} = dragging; dragging = null; guard(); return commit(label); },

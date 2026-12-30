@@ -554,3 +554,50 @@ test('Ver resultado: recorta até 10 s em volta do cursor sem mudar o corte',()=
   // Pausas tiradas também somem do resultado.
   assert.deepEqual(T.keep(T.excerpt({id:3,start:10,end:20},1,10,[{start:0,end:2},{start:5,end:10}]).clip).map(r=>[r.start,r.end]),[[0,2],[5,10]]);
 });
+test('revisão 0.8.0: arraste cancelado não fica gravado, e nada pendente se perde',async()=>{
+  const calls=[],project={id:'p',clips:[{id:1,start:10,end:20,selected:true}]};
+  const store=S.createStore({save:async p=>{calls.push(p.clips[0].end)},setTimer(){},clearTimer(){}});store.open(project);
+  store.edit('x',p=>{p.clips[0].end=21});store.begin('Aparar');store.preview(p=>{p.clips[0].end=15});
+  await store.flush();assert.deepEqual(calls,[21]);assert.equal(project.clips[0].end,15);
+  store.cancel();assert.equal(project.clips[0].end,21);
+});
+test('revisão 0.8.0: transcrição nova não recebe correções antigas ao desfazer',async()=>{
+  const project={id:'p',clips:[{id:1,start:10,end:20,selected:true,captionEdits:[[3,'velho']]},{id:2,start:1,end:9,captionEdits:[[7,'fica']]}]};
+  const store=S.createStore({save:async()=>{},setTimer(){},clearTimer(){}});store.open(project);
+  store.edit('x',p=>{p.clips[0].end=21});
+  project.clips[0].captionEdits=[];store.forget(1,['captionEdits','captionTimes']);
+  await store.undo();assert.equal(project.clips[0].end,20);assert.deepEqual(project.clips[0].captionEdits,[]);assert.deepEqual(project.clips[1].captionEdits,[[7,'fica']]);
+  assert.match(fs.readFileSync('server.js','utf8'),/action==='restore-cuts'[\s\S]{0,700}captionAlternative/);
+});
+test('revisão 0.8.0: lista de legendas vazia é diferente de legenda automática',async()=>{
+  const project={id:'p',clips:[{id:1,start:10,end:20,customCaptions:[{start:11,end:12,text:'a',y:80}]}]};
+  const store=S.createStore({save:async()=>{},setTimer(){},clearTimer(){}});store.open(project);
+  store.edit('x',p=>{p.clips[0].customCaptions=[]});await store.undo();assert.equal(project.clips[0].customCaptions.length,1);
+  await store.redo();assert.deepEqual(project.clips[0].customCaptions,[]);
+});
+test('revisão 0.8.0: juntar e separar mantêm a abertura, e não perdem ajustes',()=>{
+  const P=require('./project-store'),clip={id:1,start:10,end:40,teaser:{start:25,end:30}};
+  assert.ok(T.openingRanges(clip));
+  assert.deepEqual(spans(P.joinSelections(clip,{id:2,start:40,end:50}).pieces),[[25,30],[10,25],[30,40],[40,50]]);
+  const [a,b]=P.splitSelection(clip,27,9,'0');
+  assert.deepEqual([spans(T.pieces(a)),spans(T.pieces(b))],[[[25,27]],[[27,30],[10,25],[30,40]]]);
+  const plain={id:1,start:10,end:20};
+  assert.throws(()=>P.joinSelections(plain,{id:2,start:20,end:30,captionPos:{x:.5,y:.1}}),/mesmos/);
+  assert.throws(()=>P.joinSelections({...plain,square:true},{id:2,start:20,end:30}),/mesmos/);
+  assert.deepEqual(P.joinSelections({...plain,square:false,captionEdits:[]},{id:2,start:20,end:30,markers:[{id:'m',time:21}]}).markers,[{id:'m',time:21}]);
+});
+test('revisão 0.8.0: trecho curto repetido pode ser salvo',()=>{
+  const P=require('./project-store'),pieces=[{id:'a',start:1,end:1.6},{id:'b',start:1,end:1.6}];
+  assert.equal(P.prepareSelections([{id:1,start:1,end:9}],[{id:1,selected:true,start:1,end:1.6,pieces}],10)[0].end,1.6);
+  assert.throws(()=>P.prepareSelections([{id:1,start:1,end:9}],[{id:1,selected:true,start:1,end:1.6}],10));
+});
+test('revisão 0.8.0: Ver resultado logo depois de mexer num campo não se cancela',async()=>{
+  const nodes={},el=()=>({hidden:true,textContent:'',addEventListener(){},pause(){},removeAttribute(){},load(){},focus(){},play:async()=>{}});
+  let notify,sent=[],dirty=true;const c={id:1,effects:{}};
+  const box={window:{cortesEffects:require('./clip-effects')},$:id=>nodes[id]??=el(),draftProject:{id:'p',clips:[c]},draftIndex:0,draftVideo:{pause(){}},draftOutput:()=>0,draftKept:()=>null,encodeURIComponent,
+    api:async(url)=>{sent.push(url.split('/').pop());return {file:'f'}},flushCaptionDrafts:async()=>{},flushEditorSave(){if(dirty){dirty=false;notify('change')}return Promise.resolve()},cortesStore:{subscribe(fn){notify=fn}}};
+  require('node:vm').runInNewContext(fs.readFileSync('result-view.js','utf8'),box);
+  await nodes['#result-open'].onclick();assert.deepEqual(sent,['preview-result']);assert.equal(nodes['#result-view'].hidden,false);
+  const run=nodes['#result-open'].onclick();notify('change');await run;
+  assert.equal(nodes['#draft-message'].textContent,'');assert.equal(nodes['#result-view'].hidden,true);assert.equal(sent.filter(x=>x==='preview-result').length,1);
+});

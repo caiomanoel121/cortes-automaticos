@@ -164,6 +164,7 @@
     try {
       await flushCaptionDrafts();
       await api('/api/projects/align-captions',{...selection,recognize:true});
+      cortesStore.forget(clip.id,['captionEdits','captionTimes']);
       if (draftProject?.id !== selection.id || clip !== selectedDraft()) return;
       await refreshDraftCaptions();
       progress.textContent = 'Tempos recalculados com Large-v3.';
@@ -191,6 +192,7 @@
       await api('/api/projects/apply-caption-model',selection);
       clip.captionEdits = [];
       clip.captionTimes = [];
+      cortesStore.forget(clip.id,['captionEdits','captionTimes']);
       candidate = null;
       comparison.hidden = true;
       await refreshDraftCaptions();

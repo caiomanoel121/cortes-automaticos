@@ -17,6 +17,7 @@
   }
   function close(cancel = true) {
     request++;
+    if (working) $('#draft-message').textContent = '';
     if (cancel && draftProject && (working || !view.hidden)) api('/api/projects/cancel-result',{id:draftProject.id}).catch(() => {});
     working = false;
     video.pause();
@@ -26,15 +27,18 @@
     refresh();
   }
   button.onclick = async () => {
-    if (working) { close(); $('#draft-message').textContent = ''; return; }
+    if (working) { close(); return; }
     const c = clip(), id = draftProject.id, mine = ++request;
     draftVideo.pause();
+    // O campo que ainda estava em edição entra no corte antes de começar.
+    const saved = flushEditorSave();
     working = true;
     refresh();
     $('#draft-message').textContent = 'Preparando o resultado de até 10 segundos…';
     try {
-      await flushEditorSave();
+      await saved;
       await flushCaptionDrafts();
+      if (mine !== request) return;
       const {file} = await api('/api/projects/preview-result',{id,clipId:c.id,at:draftOutput(c),kept:draftKept(c)});
       if (mine !== request) return;
       $('#draft-message').textContent = '';

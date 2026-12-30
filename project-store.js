@@ -112,7 +112,7 @@ function prepareSelections(proposals, edits, duration) {
   return proposals.map((proposal,index) => {
     const edit = edits[index];
     if (edit?.id !== proposal.id || typeof edit.selected !== 'boolean' || !Number.isFinite(edit.start) ||
-        !Number.isFinite(edit.end) || edit.start < 0 || edit.end - edit.start < 1 || edit.end > duration + 0.001) {
+        !Number.isFinite(edit.end) || edit.start < 0 || edit.end - edit.start < (Array.isArray(edit.pieces) ? .1-1e-6 : 1) || edit.end > duration + 0.001) {
       throw new Error('Cada corte deve ter pelo menos um segundo e ficar dentro do vídeo.');
     }
     if (edit.discardReason && (typeof edit.discardReason !== 'string' || !Object.hasOwn(discardReasons,edit.discardReason))) throw new Error('Escolha um motivo de descarte válido.');
@@ -127,6 +127,8 @@ function prepareSelections(proposals, edits, duration) {
 function splitSelection(clip,at,nextId,pieceId) {
   if (!Number.isFinite(at)) throw new Error('Posicione o cursor dentro do corte.');
   const time = Math.round(at*1000)/1000;
+  // A abertura do corte também é uma ordem de trechos.
+  if (!clip.pieces && pieceId !== undefined && Time.openingRanges(clip)) clip = {...clip,pieces:Time.pieces(clip)};
   if (clip.pieces) {
     const name = String(clip.title || 'Corte').slice(0,78), bare = {...clip,tracks:undefined}, id = randomUUID();
     const {pieces} = Time.split(bare,pieceId,time,id), middle = pieces.findIndex(p => p.id === id);
@@ -149,16 +151,18 @@ function splitSelection(clip,at,nextId,pieceId) {
 function joinSelections(first,second) {
   if (!second) throw new Error('Não há um próximo corte para juntar.');
   const properties = ['format','layout','faceTrack','effects','captionStyle','burnCaptions',
-    'captionAlternative','captionEdits','captionTimes'];
-  if (properties.some(key => !isDeepStrictEqual(first[key] ?? null,second[key] ?? null))) {
+    'captionAlternative','captionEdits','captionTimes','captionPos','square'];
+  const plain = value => value === false || Array.isArray(value) && !value.length ? null : value ?? null;
+  if (properties.some(key => !isDeepStrictEqual(plain(first[key]),plain(second[key])))) {
     throw new Error('Os dois trechos precisam ter os mesmos efeitos, enquadramento e configurações de legenda.');
   }
   const selected = first.selected || second.selected;
   const joined = {...first,end:second.end,suggestedEnd:second.end,manualBounds:true,selected,
     discardReason:selected ? undefined : first.discardReason,title:first.title?.replace(/ · Parte 1$/,'')};
-  if (!first.pieces && !second.pieces && Math.abs(first.end-second.start) <= .001) return joined;
+  if (second.markers?.length) joined.markers = [...first.markers || [],...second.markers];
+  if (![first,second].some(clip => clip.pieces || Time.openingRanges(clip)) && Math.abs(first.end-second.start) <= .001) return joined;
   const pieces = [...Time.pieces(first),...Time.pieces(second)].map(({start,end}) => ({id:randomUUID(),start,end}));
-  Object.assign(joined,Time.withPieces({...first,tracks:undefined},pieces),{pieces,tracks:first.tracks});
+  Object.assign(joined,Time.withPieces({...first,tracks:undefined},pieces),{...(joined.markers ? {markers:joined.markers} : {}),pieces,tracks:first.tracks});
   return {...joined,suggestedStart:joined.start,suggestedEnd:joined.end};
 }
 

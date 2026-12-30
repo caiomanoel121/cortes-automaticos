@@ -1,8 +1,8 @@
 (function (factory) {
-  const api = factory();
+  const api = factory(typeof module !== 'undefined' && module.exports ? require('./motion') : window.cortesMotion);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.cortesEffects = api;
-})(function () {
+})(function (motion) {
   const settings = {
     speed:[1,.5,2], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
     saturation:[100,0,200], zoom:[100,100,200], panX:[0,-100,100], panY:[0,-100,100], rotate:[0,0,270],
@@ -32,6 +32,7 @@
     if (![0,90,180,270].includes(result.rotate)) result.rotate = 0;
     // Ajuste de uma versão mais nova: não faz efeito aqui, mas continua no projeto.
     for (const key of unknown(input)) result[key] = input[key];
+    Object.assign(result,motion.normalize(input,'clip'));
     result.overlays = (Array.isArray(input.overlays) ? input.overlays : []).slice(0,12).flatMap(layer => {
       if (!layer || !['text','box','image'].includes(layer.kind)) return [];
       if (layer.kind === 'image' && !assetId.test(layer.asset || '')) return [];
@@ -44,13 +45,13 @@
         toX:number(layer.toX,50,0,100), toY:number(layer.toY,50,0,100), animate:layer.animate === true,
         start,end:Math.max(start+.05,end),size:number(layer.size,layer.kind === 'text' ? 5 : 25,1,100),
         color:/^#[a-f\d]{6}$/i.test(layer.color) ? layer.color : '#ffffff',
-        opacity:number(layer.opacity,100,0,100),chroma:layer.kind === 'image' && Object.hasOwn(chromaColors,layer.chroma) ? layer.chroma : 'none'}];
+        opacity:number(layer.opacity,100,0,100),chroma:layer.kind === 'image' && Object.hasOwn(chromaColors,layer.chroma) ? layer.chroma : 'none',...motion.normalize(layer,'overlay')}];
     });
     return result;
   }
 
   function unknown(fx) {
-    return Object.keys(fx || {}).filter(key => key !== 'overlays' && !Object.hasOwn(settings,key) && !switches.includes(key) && !Object.hasOwn(choices,key));
+    return Object.keys(fx || {}).filter(key => key !== 'overlays' && key !== 'keys' && !Object.hasOwn(settings,key) && !switches.includes(key) && !Object.hasOwn(choices,key));
   }
 
   // O título de abertura entra antes de acelerar: conta no tempo do corte, não no tempo final.
