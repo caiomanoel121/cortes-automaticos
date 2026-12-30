@@ -53,7 +53,7 @@ test('missing source ends sequence without waiting for metadata',()=>{
   assert.equal(state.active,false);
 });
 test('paused overlay catches up after dragging during a pending seek',()=>{
-  const state={draftVideo:{paused:true},draftProject:{id:1},layer:{},el:()=>({style:{}}),
+  const state={motion:require('./motion'),draftVideo:{paused:true},draftProject:{id:1},layer:{},el:()=>({style:{}}),
     panel:{},active:false,clip:()=>({start:0,end:10}),
     timing:()=>({source:3,local:3}),frame:null,cancelAnimationFrame(){},cache:new Map(),global:false,selected:null};
   vm.runInNewContext(section('tracks-ui.js','function mediaFor','function refresh()'),state);

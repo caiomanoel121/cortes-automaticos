@@ -103,7 +103,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
         const own = layer.anim?.in ? {} : {[style.animation]:true}, p = progress;
         const size = "'"+from(motion.bind(nodes.scale,local),s => naturalSize+'*'+s+(own.pop ? '*(0.72+0.28*'+p+')' : ''))+"'";
         const alpha = "'"+from(motion.bind(nodes.opacity,local),s => s+(own.fade ? '*'+p : ''))+"'";
-        const slide = own.slide ? '-tw*0.3*(1-'+p+')' : '';
+        const slide = own.slide ? '-w*0.3*(1-'+p+')' : '';
         const draw = (x,y) => "drawtext=font=Arial:textfile='"+entry.file+"':expansion=none:fontsize="+size+':fontcolor=0x'+color.slice(1)+
           (style.box ? ':box=1:boxcolor=0x'+style.box.slice(1)+':boxborderw='+Math.round(shortEdge*.011) : '')+':alpha='+alpha+':line_spacing='+Math.round(shortEdge*.007)+
           ":text_align=C:borderw=2:bordercolor=black:x='"+x+slide+"':y='"+y+"'";

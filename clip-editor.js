@@ -1,7 +1,7 @@
 /* The preview and the FFmpeg renderer use the same normalized source and output rectangles. */
 (() => {
   const model = window.cortesComposition;
-  const effects = window.cortesEffects;
+  const effects = window.cortesEffects, motion = window.cortesMotion;
   const stage = $('#clip-stage');
   const area = $('#clip-canvas-area');
   const canvas = $('#clip-canvas');
@@ -76,17 +76,21 @@
 
   function paintOverlays(ctx,width,height,projectId,layers,time,repaint) {
     for (const layer of layers) {
-      if (time < layer.start || time > layer.end || !layer.opacity) continue;
-      const [x,y] = effects.position(layer,time);
+      const moving = motion.isMoving(layer,'overlay');
+      if (time < layer.start || time > layer.end || !layer.opacity && !moving) continue;
+      const nodes = moving && motion.nodes(layer,'overlay',layer.end-layer.start), local = time-layer.start;
+      const [x,y] = moving ? [nodes.x.f(local)*100,nodes.y.f(local)*100] : effects.position(layer,time);
+      const zoom = moving ? nodes.scale.f(local) : 1;
       ctx.save();
       ctx.translate(x*width/100,y*height/100);
-      ctx.globalAlpha = layer.opacity/100;
+      if (moving) ctx.rotate(nodes.rotate.f(local)*Math.PI/180);
+      ctx.globalAlpha = moving ? Math.max(0,Math.min(1,nodes.opacity.f(local))) : layer.opacity/100;
       ctx.fillStyle = layer.color;
       if (layer.kind === 'text' && layer.text) {
         const style = effects.titleStyles[layer.style];
-        const motion = effects.titleAnimation(layer.end-layer.start,style);
-        const progress = motion ? Math.min(1,(time-layer.start)/motion) : 1;
-        const size = Math.min(width,height)*layer.size/100*(style.animation === 'pop' ? .72+.28*progress : 1);
+        const enter = layer.anim?.in ? 0 : effects.titleAnimation(layer.end-layer.start,style);
+        const progress = enter ? Math.min(1,(time-layer.start)/enter) : 1;
+        const size = Math.min(width,height)*layer.size/100*zoom*(style.animation === 'pop' ? .72+.28*progress : 1);
         const lines = effects.titleLines(layer,width > height);
         const lineHeight = size+Math.min(width,height)*.007;
         const heightText = lineHeight*lines.length;
@@ -110,7 +114,7 @@
           ctx.fillText(line,0,lineY);
         }
       } else if (layer.kind === 'box') {
-        const w = width*layer.size/100;
+        const w = width*layer.size/100*zoom;
         ctx.fillRect(-w/2,-w/4,w,w/2);
       } else if (layer.kind === 'image') {
         const key = projectId+':'+layer.asset;
@@ -122,7 +126,7 @@
           overlayImages.set(key,image);
         }
         if (image.naturalWidth) {
-          const w = width*layer.size/100, h = w*image.naturalHeight/image.naturalWidth;
+          const w = width*layer.size/100*zoom, h = w*image.naturalHeight/image.naturalWidth;
           ctx.drawImage(imageWithChroma(image,layer.chroma),-w/2,-h/2,w,h);
         }
       }
@@ -140,6 +144,7 @@
     ctx.fillStyle = model.backgrounds[layout?.background || 'black'];
     ctx.fillRect(0,0,width,height);
     const fx = item.effects ? effects.normalize(item.effects,item) : null;
+    if (fx?.keys) { const nodes = motion.clipNodes(fx); for (const key of ['zoom','panX','panY']) fx[key] = nodes[key].f(time); }
     const transform = fx && !raw && !layoutEditing;
     ctx.save();
     if (transform) {
@@ -333,7 +338,8 @@
     overlayHandle.hidden = raw || !['text','media'].includes(itemKind()) ||
       !canEditEffects() || !overlay || at < overlay.start || at > overlay.end;
     if (!overlayHandle.hidden) {
-      const [x,y] = effects.position(overlay,at);
+      const nodes = motion.isMoving(overlay,'overlay') && motion.nodes(overlay,'overlay',overlay.end-overlay.start);
+      const [x,y] = nodes ? [nodes.x.f(at-overlay.start)*100,nodes.y.f(at-overlay.start)*100] : effects.position(overlay,at);
       overlayHandle.style.left = x+'%';
       overlayHandle.style.top = y+'%';
     }
@@ -451,19 +457,19 @@
     const speed = fx?.speed || 1;
     const key = project.id+':'+clip.id+':'+draftPreviewMode.value+':'+(fx?.volume ?? 100)+':'+Boolean(fx?.mute);
     if (draftVideo.playbackRate !== speed) draftVideo.playbackRate = speed;
-    if (previewAudioKey !== key || fx?.audioIn || fx?.audioOut) {
+    if (previewAudioKey !== key || fx?.audioIn || fx?.audioOut || fx?.keys?.volume) {
       previewAudioKey = key;
       const duration = draftLength(clip), elapsed = draftOutput(clip,time)/speed;
       const from = effects.fadeLength(fx?.audioIn || 0,duration), to = effects.fadeLength(fx?.audioOut || 0,duration);
       const gain = effects.audioGain(Math.min(from ? elapsed/from : 1,to ? (duration-elapsed)/to : 1),fx?.audioCurve);
-      setVolume(fx?.mute ? 0 : (fx?.volume ?? 100)/100*gain);
+      setVolume(fx?.mute ? 0 : (fx?.keys?.volume ? motion.valueAt(fx,'volume',time) : fx?.volume ?? 100)/100*gain);
     }
   }
 
   function loadEffectFields() {
     const fx = effects.normalize(clip.effects,clip);
     for (const input of fxInputs) {
-      const value = fx[input.dataset.effect];
+      const prop = input.dataset.effect, value = fx.keys?.[prop] ? Math.round(motion.valueAt(fx,prop,draftTime())) : fx[prop];
       if (input.type === 'checkbox') input.checked = value;
       else input.value = value;
       const output = input.closest('label').querySelector('output');
@@ -484,7 +490,7 @@
     $('#clip-overlay-suggested-title').hidden = layer.kind !== 'text' || !clip.title;
     $('#clip-overlay-end-position').hidden = !layer.animate;
     for (const input of overlayInputs) {
-      const value = layer[input.dataset.overlay];
+      const prop = input.dataset.overlay, value = layer.keys?.[prop] ? Math.round(motion.valueAt(layer,prop,draftTime()-layer.start)*10)/10 : layer[prop];
       if (input.type === 'checkbox') input.checked = value;
       else input.value = value ?? '';
     }
@@ -536,9 +542,10 @@
       if (!canEditEffects() || (input.type === 'number' && !input.checkValidity())) return;
       const value = input.type === 'checkbox' ? input.checked :
         ['look','resolution','fps','fadeColor','transition','audioCurve'].includes(key) ? input.value : Number(input.value);
-      clip.effects = effects.normalize({...clip.effects,[key]:value},clip);
+      if (clip.effects?.keys?.[key]) window.cortesMotionView.put(clip.effects,'clip',key,value,draftTime());
+      else clip.effects = effects.normalize({...clip.effects,[key]:value},clip);
       const output = input.closest('label').querySelector('output');
-      if (output) output.textContent = clip.effects[key];
+      if (output) output.textContent = value;
       editedEffects();
     };
     input.addEventListener(input.type === 'range' ? 'input' : 'change',change);
@@ -547,9 +554,11 @@
   $('#clip-effects-copy').onclick = () => {
     if (!canEditEffects() || !readDraftBounds()) return;
     const settings = effects.normalize(clip.effects,clip);
+    // Os pontos de zoom e volume marcam instantes deste corte; não servem para os outros.
+    delete settings.keys;
     for (const item of project.clips) {
       if (item === clip || item.exported || !item.selected) continue;
-      item.effects = {...settings,overlays:item.effects?.overlays || []};
+      item.effects = {...settings,...(item.effects?.keys ? {keys:item.effects.keys} : {}),overlays:item.effects?.overlays || []};
     }
     $('#draft-message').textContent = 'Efeitos e áudio aplicados aos cortes marcados.';
     renderDraftCuts();
@@ -560,13 +569,14 @@
     editedEffects(true);
   };
 
+  const at = () => draftTime();
   overlayHandle.onpointerdown = event => {
     if (event.button !== 0 || !canEditEffects()) return;
     const overlay = clip.effects?.overlays[selectedOverlay];
     if (!overlay) return;
     draftVideo.pause();
     const {width,height} = area.getBoundingClientRect();
-    overlayDrag = {overlay,clip,startX:event.clientX,startY:event.clientY,width,height,original:{...overlay}};
+    overlayDrag = {overlay,clip,startX:event.clientX,startY:event.clientY,width,height,original:{...overlay,x:motion.valueAt(overlay,'x',at()-overlay.start),y:motion.valueAt(overlay,'y',at()-overlay.start)}};
     overlayHandle.setPointerCapture(event.pointerId);
   };
   overlayHandle.onpointermove = event => {
@@ -574,8 +584,8 @@
     const {overlay,original,startX,startY,width,height} = overlayDrag;
     const dx = (event.clientX-startX)/width*100, dy = (event.clientY-startY)/height*100;
     const clamp = value => Math.round(Math.max(0,Math.min(100,value)));
-    overlay.x = clamp(original.x+dx);
-    overlay.y = clamp(original.y+dy);
+    window.cortesMotionView.put(overlay,'overlay','x',clamp(original.x+dx),at()-overlay.start);
+    window.cortesMotionView.put(overlay,'overlay','y',clamp(original.y+dy),at()-overlay.start);
     if (overlay.animate) {
       overlay.toX = clamp(original.toX+dx);
       overlay.toY = clamp(original.toY+dy);
@@ -640,7 +650,9 @@
           input.value = layer[key];
           return;
         }
-        layer[key] = value;
+        if (key === 'start') window.cortesActions.trimStart(layer,value);
+        else if (layer.keys?.[key]) window.cortesMotionView.put(layer,'overlay',key,value,at()-layer.start);
+        else layer[key] = value;
       } else layer[key] = input.type === 'checkbox' ? input.checked : input.value;
       if (key === 'style') {
         const preset = effects.titleStyles[layer.style];
@@ -669,7 +681,7 @@
         overlayStatus.textContent = 'Posicione o cursor dentro do corte e respeite a ordem de início e fim.';
         return;
       }
-      layer[key] = time;
+      if (key === 'start') window.cortesActions.trimStart(layer,time); else layer[key] = time;
       overlayStatus.textContent = '';
       editedEffects(true);
     };
@@ -940,7 +952,7 @@
 
   new ResizeObserver(draw).observe(stage);
 
-  window.cortesEditor = {load,updateMode,updateTimeline,thumbnail,repaint:draw,updateBoxes,
+  window.cortesEditor = {load,updateMode,updateTimeline,thumbnail,repaint:draw,reloadFields() { if (clip) { previewAudioKey = null; loadEffectFields(); draw(); } },updateBoxes,
     pickOverlay(index) { if (clip) { selectedOverlay = index; loadOverlayFields(); draw(); } },
     resetGallery:() => thumbnailObserver.disconnect(),
     updateCount(current) {

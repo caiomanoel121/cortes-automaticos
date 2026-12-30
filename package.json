@@ -54,6 +54,7 @@
       "editor-screen.js",
       "caption-move.js",
       "motion.js",
+      "motion-view.js",
       "result-view.js",
       "editor-theme.css",
       "clip-effects.js",

@@ -6,6 +6,7 @@
   const clip = () => draftProject?.clips[draftIndex];
   const speed = c => c.effects?.speed || 1;
   const length = draftLength;
+  const motion = window.cortesMotion;
   const clamp = (n,min,max) => Math.min(max, Math.max(min,n));
   const round = n => Math.round(n * 1000) / 1000;
   const pct = n => n * 100 + '%';
@@ -115,7 +116,9 @@
       input.onchange = () => {
         if (!Number.isFinite(input.valueAsNumber)) { input.value = round(t[key]*factor); return; }
         edit(() => {
-          t[key] = round(clamp(input.valueAsNumber,min,max)/factor);
+          const value = round(clamp(input.valueAsNumber,min,max)/factor);
+          if (t.keys?.[key]) window.cortesMotionView.put(t,'track',key,value,window.cortesActions.motionTime(window.cortesScreen.context(),'track',t).at);
+          else t[key] = value;
           t.x = Math.min(t.x,1-t.w);
           t.y = Math.min(t.y,1-t.h);
         });
@@ -236,10 +239,10 @@
     el(box,'i');
     return {box,media};
   }
-  function mix(entry,t) {
+  function mix(entry,t,volume) {
     const {media} = entry;
     media.muted = draftVideo.muted || t.muted;
-    if (t.volume > 1 && !entry.gain && window.AudioContext) {
+    if (volume > 1 && !entry.gain && window.AudioContext) {
       if (!context) {
         context = new AudioContext();
         bus = context.createDynamicsCompressor();
@@ -254,9 +257,9 @@
     }
     if (entry.gain) {
       media.volume = 1;
-      entry.gain.gain.value = t.volume;
+      entry.gain.gain.value = volume;
       if (!draftVideo.paused && context.state === 'suspended') context.resume().catch(()=>{});
-    } else media.volume = Math.min(1,t.volume);
+    } else media.volume = Math.max(0,Math.min(1,volume));
   }
   function sync() {
     cancelAnimationFrame(frame);
@@ -281,12 +284,15 @@
       if (!box.hidden) {
         box.classList.toggle('tr-edit',editable);
         box.classList.toggle('tr-selected',editable && t.id === selected);
-        Object.assign(box.style,{left:pct(t.x),top:pct(t.y),width:pct(t.w),height:pct(t.h)});
-        media.style.opacity = t.opacity;
+        const nodes = motion.isMoving(t,'track') && motion.nodes(t,'track',t.end-t.start,t.offset);
+        const size = nodes ? nodes.scale.f(pos) : 1, w = t.w*size, h = t.h*size;
+        Object.assign(box.style,{left:pct(nodes ? nodes.x.f(pos)-w/2 : t.x),top:pct(nodes ? nodes.y.f(pos)-h/2 : t.y),width:pct(w),height:pct(h),
+          transform:nodes ? 'rotate('+nodes.rotate.f(pos)+'deg)' : ''});
+        media.style.opacity = nodes ? Math.max(0,Math.min(1,nodes.opacity.f(pos))) : t.opacity;
       }
       if (!live || draftVideo.paused || draftVideo.seeking || draftVideo.readyState < 3) media.pause();
       if (!live || !media.readyState) continue;
-      mix(entry,t);
+      mix(entry,t,motion.valueAt(t,'volume',pos));
       media.playbackRate = t.linked ? speed(c) : 1;
       media.retrySeek = media.seeking;
       if (Math.abs(media.currentTime-pos) > (draftVideo.paused ? .012 : .065) && !media.seeking)
@@ -320,12 +326,15 @@
         drag(e,t,(dx,dy,old) => {
           dx /= layer.clientWidth;
           dy /= layer.clientHeight;
-          if (resize) {
+          const at = window.cortesActions.motionTime(window.cortesScreen.context(),'track',old).at, was = prop => motion.valueAt(old,prop,at);
+          const put = (prop,value) => window.cortesMotionView.put(t,'track',prop,value,at);
+          if (resize && t.keys?.size) put('size',clamp(was('size')+dx,.05,1));
+          else if (resize) {
             t.w = clamp(old.w+dx,.05,1-old.x);
             t.h = clamp(old.h+dy,.05,1-old.y);
           } else {
-            t.x = clamp(old.x+dx,0,1-old.w);
-            t.y = clamp(old.y+dy,0,1-old.h);
+            put('x',clamp(was('x')+dx,0,1-old.w));
+            put('y',clamp(was('y')+dy,0,1-old.h));
           }
         });
       };

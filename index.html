@@ -456,13 +456,14 @@
                     <fieldset data-tool="overlay-place" data-lock="fx"><div class="editor-fx-grid">
                       <label>Posição horizontal (%)<input data-overlay="x" type="number" min="0" max="100" step="1"></label>
                       <label>Posição vertical (%)<input data-overlay="y" type="number" min="0" max="100" step="1"></label></div></fieldset>
-                    <fieldset data-tool="overlay-motion" data-lock="fx"><label class="editor-check"><input data-overlay="animate" type="checkbox"> Animar posição</label>
+                    <fieldset data-tool="overlay-motion" data-lock="fx"><label class="editor-check"><input data-overlay="animate" type="checkbox"> Mover em linha reta do início ao fim</label>
                       <div class="editor-fx-grid" id="clip-overlay-end-position" hidden>
                         <label>Posição horizontal final (%)<input data-overlay="toX" type="number" min="0" max="100" step="1"></label>
                         <label>Posição vertical final (%)<input data-overlay="toY" type="number" min="0" max="100" step="1"></label></div></fieldset>
                     <fieldset data-tool="overlay-order" data-lock="fx"><div class="editor-fx-grid"><button id="clip-overlay-up" type="button" class="secondary">Trazer à frente</button><button id="clip-overlay-down" type="button" class="secondary">Enviar para trás</button></div></fieldset>
                     <fieldset data-tool="overlay-opacity" data-lock="fx"><label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label></fieldset>
 
+                    <div data-tool="motion"><details class="motion-tools"><summary>Movimento</summary><div id="motion-panel"></div></details></div>
                     <div data-tool="track-main" id="tracks-panel" class="track-tools"></div>
                     <div data-tool="track-more" id="tracks-more" class="track-tools"></div>
                     <div data-tool="cut"><p id="cut-summary"></p>
@@ -829,5 +830,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

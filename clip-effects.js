@@ -93,12 +93,14 @@
   }
 
   function hasVisual(fx) {
+    if (fx.keys?.zoom || fx.keys?.panX || fx.keys?.panY) return true;
     return Boolean(fx && (fx.brightness || fx.contrast !== 100 || fx.saturation !== 100 ||
       fx.zoom !== 100 || fx.rotate || fx.flipX || fx.flipY || fx.look !== 'original' ||
       fx.videoIn || fx.videoOut || fx.overlays.length));
   }
 
   function isEdited(fx) {
+    if (fx.keys) return true;
     return hasVisual(fx) || fx.speed !== 1 || fx.volume !== 100 || fx.mute || fx.audioIn || fx.audioOut ||
       fx.denoise || fx.voice || fx.normalizeAudio || fx.stabilize || fx.resolution !== 'original' || fx.fps !== 'original';
   }

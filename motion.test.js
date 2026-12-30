@@ -87,3 +87,33 @@ test('FFmpeg de verdade: faixa anda, some e muda de volume',noTool,async t=>{
   const loud=at=>{const b=ff(['-ss',String(at),'-t','0.2','-i','base.mp4','-vn','-ac','1','-f','s16le','-']),s=new Int16Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));return Math.max(...s)};
   assert.ok(loud(.4)<50&&loud(3.6)>loud(1.6)*2.5,[loud(.4),loud(1.6),loud(3.6)].join());
 });
+const A=require('./editor-actions'),fx=require('./clip-effects');
+const context=(clip,output,selection)=>({project:{clips:[clip],globalTracks:[]},clip,scope:'clip',output,kept:null,selection,newId:()=>'novo'});
+test('dividir e aparar um texto deixa os pontos no mesmo instante do vídeo',()=>{
+  const layer={kind:'text',text:'a',start:10,end:20,x:50,y:50,size:5,opacity:100,keys:{x:[{t:2,v:0,ease:'linear'},{t:8,v:60,ease:'linear'}]},anim:{in:{type:'fade',seconds:1},out:{type:'zoom',seconds:1},loop:'pulse'}};
+  const clip={start:0,end:30,effects:{speed:1,overlays:[layer]}},x=(o,t)=>+M.valueAt(o,'x',t-o.start).toFixed(3);
+  A.split(context(clip,15,{kind:'overlay',ids:['0']}));
+  const [a,b]=clip.effects.overlays;
+  for(const t of [10,13,14.9])assert.equal(x(a,t),x(layer,t));for(const t of [15,17,19.9])assert.equal(x(b,t),x(layer,t));
+  assert.deepEqual([a.anim,b.anim],[{in:layer.anim.in,loop:'pulse'},{out:layer.anim.out,loop:'pulse'}]);
+  A.cutSide(context(clip,13,{kind:'overlay',ids:['0']}),'left');assert.equal(clip.effects.overlays[0].start,13);assert.equal(x(clip.effects.overlays[0],14),x(layer,14));
+});
+test('o cursor no relógio de cada item, com velocidade',()=>{
+  const clip={start:10,end:30,effects:{speed:2,overlays:[]}},ctx=context(clip,8,{kind:'clip',ids:[]});
+  assert.deepEqual(A.motionTime(ctx,'overlay',{start:15,end:20}),{at:3,from:0,length:5});
+  assert.deepEqual(A.motionTime(ctx,'track',{start:1,end:9,offset:2,linked:true}),{at:9,from:2,length:8});
+  assert.deepEqual(A.motionTime(ctx,'track',{start:1,end:9,offset:2,linked:false}),{at:5,from:2,length:8});
+  assert.deepEqual(A.motionTime(ctx,'clip',clip),{at:18,from:10,length:20});
+});
+test('pontos de zoom e volume do vídeo são guardados e exportados',noTool,()=>{
+  const saved=fx.normalize({keys:{zoom:[{t:10,v:100},{t:14,v:200}],volume:[{t:10,v:0},{t:14,v:100}],x:[{t:1,v:2}]}},{start:10,end:14});
+  assert.deepEqual(Object.keys(saved.keys),['zoom','volume']);assert.ok(fx.isEdited(saved));assert.deepEqual(fx.unknown(saved),[]);
+  const render=require('./clip-render-effects'),ranges=[{start:0,end:4,outputStart:0}],parts=[];
+  const last=render.videoGraph(parts,'[0:v]',saved,{horizontal:true,seconds:4,clipStart:10,ranges,layers:[]});
+  // Quadrado branco no meio: com zoom de 200% ocupa o dobro da largura.
+  const graph=['color=black:1920x1080:r=5:d=4,drawbox=x=860:y=440:w=200:h=200:c=white:t=fill[in]',...parts].join(';').replace('[0:v]','[in]')+';'+last+'scale=320:180[z]';
+  const raw=execFileSync(ffmpeg,['-v','error','-filter_complex',graph,'-map','[z]','-f','rawvideo','-pix_fmt','gray','-'],{windowsHide:true,maxBuffer:3e8}),n=320*180;
+  const count=i=>raw.subarray(i*n,(i+1)*n).filter(v=>v>120).length;
+  assert.ok(Math.abs(count(10)/count(0)-2.25)<.35,[count(0),count(10),count(19)].join());assert.ok(count(19)/count(0)>3.3);
+  assert.match(render.audioGraph(saved,4,ranges,10),/^volume='st\(0,.*:eval=frame$/);
+});

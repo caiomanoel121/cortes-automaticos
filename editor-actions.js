@@ -1,10 +1,10 @@
 // Operações do editor sobre o corte aberto. Alteram o objeto recebido; o estado cuida do desfazer.
 (function (factory) {
   const common = typeof module !== 'undefined' && module.exports;
-  const api = factory(common ? require('./clip-time') : window.cortesTime);
+  const api = factory(common ? require('./clip-time') : window.cortesTime,common ? require('./motion') : window.cortesMotion);
   if (common) module.exports = api;
   else window.cortesActions = api;
-})(function (time) {
+})(function (time,motion) {
   const round = n => Math.round(n*1000)/1000;
   const speed = clip => clip.effects?.speed || 1;
   function apply(clip,next) {
@@ -18,6 +18,24 @@
     return track.linked ? round(source(ctx).time-ctx.clip.start) : round(ctx.output/speed(ctx.clip));
   }
   const source = ctx => time.toSource(ctx.clip,ctx.output,ctx.kept);
+  // Cursor no relógio dos pontos do item, e o pedaço desse relógio que o item ocupa.
+  function motionTime(ctx,kind,item) {
+    if (!item) return {at:0,from:0,length:0};
+    const length = item.end-item.start;
+    if (kind === 'clip') return {at:round(source(ctx).time),from:item.start,length};
+    if (kind === 'track') return {at:round((item.offset || 0)+trackTime(ctx,item)-item.start),from:item.offset || 0,length};
+    return {at:round(source(ctx).time-item.start),from:0,length};
+  }
+  // Apara o começo de um texto ou imagem sem tirar os pontos do lugar no vídeo.
+  function trimStart(item,at) {
+    motion.shift(item,item.start-at);
+    item.start = at;
+  }
+  function half(item,side) {
+    if (!item.anim) return item;
+    const {[side]:gone,...anim} = item.anim, {anim:old,...rest} = item;
+    return Object.keys(anim).length ? {...rest,anim} : rest;
+  }
   const outside = () => { throw new Error('Posicione o cursor dentro do item selecionado.'); };
   const single = ctx => ctx.selection.ids.length === 1 ? ctx.selection.kind : null;
 
@@ -28,14 +46,16 @@
       if (track.locked) throw new Error('Esta faixa está travada.');
       const at = trackTime(ctx,track);
       if (at-track.start < .05 || track.end-at < .05) outside();
-      list.splice(index,1,{...track,end:at},{...track,id:ctx.newId(),start:at,offset:round((track.offset || 0)+at-track.start)});
+      list.splice(index,1,half({...track,end:at},'out'),{...half(structuredClone(track),'in'),id:ctx.newId(),start:at,offset:round((track.offset || 0)+at-track.start)});
       return 'Dividir faixa';
     }
     const list = kind === 'overlay' ? clip.effects.overlays : kind === 'caption' && clip.customCaptions;
     if (list) {
       const item = list[Number(id)], at = source(ctx).time;
       if (at-item.start < .05 || item.end-at < .05) outside();
-      list.splice(Number(id),1,{...item,end:at},{...structuredClone(item),start:at});
+      const rest = half(structuredClone(item),'in');
+      if (kind === 'overlay') trimStart(rest,at); else rest.start = at;
+      list.splice(Number(id),1,half({...item,end:at},'out'),rest);
       return kind === 'overlay' ? 'Dividir elemento' : 'Dividir legenda';
     }
     const at = source(ctx);
@@ -113,7 +133,8 @@
     if (list) {
       const item = list[Number(id)];
       if (at.time-item.start < .05 || item.end-at.time < .05) outside();
-      item[side === 'left' ? 'start' : 'end'] = at.time;
+      if (side === 'left' && kind === 'overlay') trimStart(item,at.time);
+      else item[side === 'left' ? 'start' : 'end'] = at.time;
       return 'Aparar item';
     }
     apply(clip,time[side === 'left' ? 'cutLeft' : 'cutRight'](clip,at.pieceId,at.time));
@@ -178,5 +199,5 @@
     return 'Marcador';
   }
 
-  return {placeCaption,captionPlaceOf,spreadCaption,apply,split,remove,cutSide,mark,copy,paste,marker};
+  return {motionTime,trimStart,placeCaption,captionPlaceOf,spreadCaption,apply,split,remove,cutSide,mark,copy,paste,marker};
 });

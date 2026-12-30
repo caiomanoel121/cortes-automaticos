@@ -245,6 +245,7 @@
       grip.dataset.edge = edge;
       node.append(grip);
     }
+    marks(node,item);
     if (!drag) {
       if (item.kind === 'piece' && waves) wave(node,item);
       if (item.kind === 'track' && !item.part) {
@@ -253,6 +254,21 @@
       }
     }
     return node;
+  }
+  // Um ◆ em cada instante com ponto de movimento.
+  function marks(node,item) {
+    const c = clip();
+    let thing, from, to;
+    if (item.kind === 'piece') { thing = c.effects; from = item.start; to = item.end; }
+    else if (item.kind === 'overlay') { thing = c.effects.overlays[Number(item.id)]; from = 0; to = thing.end-thing.start; }
+    else if (item.kind === 'track') { thing = ((montage() ? draftProject.globalTracks : c.tracks) || []).find(t => t.id === item.id); from = thing?.offset || 0; to = from+(thing ? thing.end-thing.start : 0); }
+    if (!thing?.keys || item.part) return;
+    for (const t of new Set(Object.values(thing.keys).flat().map(k => k.t))) if (t >= from-.001 && t <= to+.001) {
+      const mark = document.createElement('b');
+      mark.className = 'timeline-key';
+      mark.style.left = (t-from)/(to-from)*100+'%';
+      node.append(mark);
+    }
   }
   const peaks = new Map();
   // O servidor lê uma onda por vez.
@@ -376,7 +392,7 @@
       else if (edge === 'start') {
         const at = round(Math.max(0,item.kind === 'track' ? it.start-(it.offset || 0) : 0,Math.min(it.end-.05,free ? it.start+delta : to(item.left,'start'))));
         if (item.kind === 'track') it.offset = round((it.offset || 0)+at-it.start);
-        it.start = at;
+        if (item.kind === 'overlay') A.trimStart(it,at); else it.start = at;
       } else {
         const by = Math.max(-it.start,shift);
         it.start = round(it.start+by);
@@ -556,5 +572,12 @@
   for (const type of ['play','pause','seeked','timeupdate']) draftVideo.addEventListener(type,follow);
   new ResizeObserver(() => { if (clip() && !drag) draw(); }).observe(scroll);
 
-  window.cortesScreen = {select,draw,refresh() { inspect(); draw(); },get kind() { return shown || 'clip'; }};
+  function seekItem(kind,item,t) {
+    const c = clip(), kept = draftKept(c);
+    if (kind === 'track' && (montage() || !item.linked)) return seek(item.start+t-(item.offset || 0));
+    const time = kind === 'clip' ? t : kind === 'track' ? c.start+item.start+t-(item.offset || 0) : item.start+t;
+    const out = T.toOutput(c,Math.max(c.start,Math.min(c.end,time)),kept)[0];
+    if (out !== undefined) seek(out/speed()+(montage() ? offset() : 0));
+  }
+  window.cortesScreen = {context,seekItem,select,draw,refresh() { inspect(); draw(); },get kind() { return shown || 'clip'; }};
 })();
