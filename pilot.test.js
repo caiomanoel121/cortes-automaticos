@@ -72,3 +72,11 @@ test('isola pastas estáveis e caminhos redirecionados',t=>{
    assert.throws(()=>separate(dir,[stable]));
  separate(other,[stable]);
 });
+
+test('reconhece a mesma pasta pelo nome curto do Windows',t=>{
+ const {sameFolder}=require('./engine-path');
+ assert.equal(sameFolder('C:\\Windows','c:\\windows\\'),true);
+ assert.equal(sameFolder('C:\\Windows','C:\\Users'),false);
+ if(!require('node:fs').existsSync('C:\\PROGRA~1'))return t.skip('Nomes curtos desativados.');
+ assert.equal(sameFolder('C:\\PROGRA~1','C:\\Program Files'),true);
+});

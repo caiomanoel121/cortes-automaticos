@@ -17,6 +17,12 @@ try {
     if ($app.HasExited) { throw 'O aplicativo fechou logo depois de abrir.' }
     if ((Get-Content $config -Raw | ConvertFrom-Json).model -ne 'qwen4:35b-a3b-q4_K_M') { throw 'O modelo escolhido na 0.5.0 mudou.' }
     Write-Host 'O aplicativo abriu e manteve os ajustes da 0.5.0.'
+} catch {
+    # The job page shows this line even without access to the full log.
+    $log = Get-ChildItem (Join-Path $data 'workspace\logs') -File -ErrorAction SilentlyContinue | Get-Content -Tail 3
+    $windows = Get-Process 'Cortes Automaticos' -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle
+    Write-Host "::error::$($_.Exception.Message) Janelas: $($windows -join '; '). Registro: $($log -join ' ')"
+    throw
 } finally {
     if (-not $app.HasExited) { taskkill /PID $app.Id /T /F | Out-Null }
 }

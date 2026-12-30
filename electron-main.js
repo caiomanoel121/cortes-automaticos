@@ -527,7 +527,7 @@ function createWindow(port) {
   });
   mainWindow.on('page-title-updated',event=>event.preventDefault());
   const bootMark=process.env.CORTES_BOOT_MARK;
-  if(bootMark && path.dirname(bootMark).toLowerCase()===app.getPath('temp').toLowerCase() && /^cortes-[0-9a-f]{32}[.]ready$/.test(path.basename(bootMark))){
+  if(bootMark && require('./engine-path').sameFolder(path.dirname(bootMark),app.getPath('temp')) && /^cortes-[0-9a-f]{32}[.]ready$/.test(path.basename(bootMark))){
     mainWindow.webContents.once('did-finish-load',async()=>{
       try {
         const ok=await mainWindow.webContents.executeJavaScript("Boolean(window.pilotUI && window.cortesEditor && document.getElementById('create-form'))");
@@ -742,10 +742,12 @@ app.whenReady().then(async () => {
   localServer.trashItem = file => shell.trashItem(file);
   localServer.once('listening', () => {
     createWindow(localServer.address().port);
-    const diagnostics = require('./diagnostics.cjs');
-    diagnostics.start(localServer);
-    diagnostics.watch(localServer);
     require('./maintenance').register({ipcMain,app,mainWindow,toolsDirectory,bundledTools,dialog,paths:readStorageSettings,dataRoot});
+    try {
+      const diagnostics = require('./diagnostics.cjs');
+      diagnostics.start(localServer);
+      diagnostics.watch(localServer);
+    } catch (error) { support.log('main',error); }
   });
   localServer.once('error', async error => {
     if(process.env.CORTES_BOOT_MARK)return app.exit(33);
