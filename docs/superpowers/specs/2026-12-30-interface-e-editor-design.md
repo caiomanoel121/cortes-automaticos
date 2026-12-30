@@ -111,6 +111,7 @@ Tudo salva sozinho, com um aviso discreto de "Salvo". Chaves e tokens são a exc
 - **Desfazer único** para tudo o que muda o corte, com pelo menos 80 passos na sessão, inclusive apagar um corte inteiro. Arrastar conta como um passo. Ele substitui os históricos atuais de cortes (que vive na memória do servidor), faixas, legendas e tempo. Reabrir o projeto começa um histórico vazio, como hoje.
 - **Atalhos:** Espaço reproduz, Ctrl+B divide, Q e W apagam à esquerda e à direita do cursor, Delete apaga, Ctrl+Z e Ctrl+Y, Ctrl+C e Ctrl+V, setas andam um quadro, I e O marcam início e fim. Não disparam ao digitar. S continua dividindo.
 - **Prévia fiel:** corrigir título (aparece só nos 4 segundos iniciais do MP4), volume acima de 100%, tom de cor e quadrado. O MP4 atual é a referência, para não mudar projetos antigos.
+- **Legenda livre** (pedido em 30/12/2026): arrastar a legenda para qualquer lugar da prévia, em todos os formatos, para um corte ou para todos, com o mesmo resultado no MP4.
 - **Ver resultado:** os efeitos atuais que o navegador não reproduz ao vivo (ruído, voz, volume igualado, estabilização) são conferidos num trecho de até 10 segundos em baixa resolução, feito com o mesmo grafo da exportação e guardado em pasta temporária. Efeitos novos das outras atualizações usam o mesmo recurso.
 
 ## Atualização 3: texto e movimento

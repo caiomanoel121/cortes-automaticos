@@ -257,7 +257,22 @@ test('rosto acompanhado, texto e título usam o tempo certo depois de reordenar'
 - [ ] **Step 4:** Mídia sumida: item com "Localizar arquivo", que troca o arquivo do item e mantém os ajustes; exportar com item sumido diz o nome dele. Efeito desconhecido: aviso "Este projeto usa um efeito que esta versão não conhece. Ele foi mantido."
 - [ ] **Step 5:** `npm test` → passa. Commit "Deixa a prévia igual ao vídeo final".
 
-### Task 10: Limpeza e fechamento da 0.8.0
+### Task 10: Legenda em qualquer lugar
+
+Pedido do dono em 30/12/2026: escolher onde a legenda fica e movê-la livremente no editor.
+
+**Files:** Modify `editor-layout.js`, `clip-editor.js`, `captions5.js`, `captions-render.js`, `subtitle-highlight.js`, `server.js` (`subtitleFilter` e gravação), `editor-inspector.js`, `editor8.test.js`.
+
+**Interfaces — Produces**
+- `clip.captionPos:{x,y}`, opcional, centro do texto em fração do quadro: `x` de 0,2 a 0,8 e `y` de 0,05 a 0,95. Vale em vertical, horizontal, quadrado e com rosto acompanhado. Sem o campo, a exportação fica como hoje.
+- `editor-layout.captionPlace(pos) -> {x,y,width}`: `width = 2*min(x,1-x)`, para o texto quebrar a linha antes de sair do quadro. A prévia e o MP4 usam a mesma função.
+- Legenda personalizada ganha `x` opcional (padrão 50), ao lado do `y` atual.
+
+- [ ] **Step 1: Testes:** sem `captionPos` o filtro sai idêntico ao de hoje nos quatro estilos; com ele, o ASS/SRT leva a posição e as margens de `captionPlace`, inclusive no estilo destacado; valores fora da faixa são ajustados; arrastar é um passo do desfazer; "Aplicar a todos os cortes" muda só os cortes não exportados e também é um passo; posições prontas (Em cima, Meio, Embaixo) e "Voltar ao padrão".
+- [ ] **Step 2:** Rodar → falha. **Step 3:** Implementar. Arrastar direto sobre a legenda na prévia, com encaixe no centro e nas margens (Alt desliga), setas movem 1% e Shift+setas 5%. Numa legenda personalizada selecionada, a escolha é "Só esta" ou "Todas".
+- [ ] **Step 4:** `npm test` → passa. Commit "Permite mover a legenda livremente".
+
+### Task 11: Limpeza e fechamento da 0.8.0
 
 **Files:** Modify os arquivos do editor, `workspace.css`, `clip-editor.css`, `studio.css`, `studio5.css`, `tracks-ui.css`, `captions5.css`, `package.json`, `package-lock.json`, `pilot.test.js`, `CHANGELOG.md`, `.ai/CURRENT_STATE.md`. Create `release-notes/0.8.0.md`, `.github/workflows/conferir-video.yml`, `scripts/conferir-video.cjs`.
 
