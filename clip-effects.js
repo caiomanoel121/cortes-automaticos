@@ -99,13 +99,18 @@
     return {brightness:near(fx.brightness/100+brightness*k+better*(fx.enhanceLight || 0)/100),contrast:near(fx.contrast/100*(1+(contrast-1)*k)*(1+better*.06)),
       saturation:near(fx.saturation/100*(1+(saturation-1)*k)*(1+better*.08)),tint:tint.map((v,i) => near(v*k+[warm,0,-warm][i]))};
   }
-  const withoutEnhance = fx => ({...fx,enhanceImage:false,enhanceAudio:false,denoise:false,voice:false,normalizeAudio:false,deflicker:false,sharpen:0,grain:0,eq:'flat'});
+  const withoutEnhance = fx => ({...fx,stabilize:false,enhanceImage:false,enhanceAudio:false,denoise:false,voice:false,normalizeAudio:false,deflicker:false,sharpen:0,grain:0,eq:'flat'});
   // Quanto clarear ou escurecer, pela média do quadro. Perto do meio, não mexe.
   function autoLight(data) {
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i]*.299+data[i+1]*.587+data[i+2]*.114;
-    const gap = 115-sum/(data.length/4);
-    return Math.abs(gap) < 15 ? 0 : Math.max(-15,Math.min(15,Math.round(gap*.15)));
+    let sum = 0, seen = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const luma = data[i]*.299+data[i+1]*.587+data[i+2]*.114;
+      if (luma >= 18) { sum += luma; seen++; }
+    }
+    // Tela quase toda preta (barras, começo escurecido) não diz nada sobre a luz.
+    if (seen < data.length/40) return 0;
+    const gap = 115-sum/seen;
+    return Math.abs(gap) < 15 ? 0 : Math.max(-10,Math.min(10,Math.round(gap*.13)));
   }
 
   function hasVisual(fx) {

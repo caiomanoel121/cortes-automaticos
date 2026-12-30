@@ -72,8 +72,11 @@ async function assemble({clips,output,downloadStage,runVideo,tool,signal,record}
   signal.throwIfAborted();
   if(record?.globalTracks?.length){
     const duration=Number(info.format.duration),speech=[];
-    if(record.globalTracks.some(t=>t.duck))for(let i=0,at=0;i<list.length;at+=await length(list[i++]))
-      speech.push(...require('./studio-model').speechOf(list[i].replace(/\.mp4$/i,'.srt')).map(([a,b])=>[at+a,at+b]));
+    if(record.globalTracks.some(t=>t.duck))for(let i=0,at=0;i<list.length;i++){
+      const seconds=await length(list[i]);
+      for(const [a,b] of [...require('./studio-model').speechOf(list[i].replace(/\.mp4$/i,'.srt')),...require('./duck').voices(clips[i].tracks,seconds)])speech.push([at+a,at+b]);
+      at+=seconds;
+    }
     await require('./tracks5').render({file:target,tracks:record.globalTracks,duration,speed:1,keep:[{start:0,end:duration,outputStart:0}],horizontal:clips[0].format==='horizontal',square:!!clips[0].square,signal,tool,runVideo,speech,resolve:a=>require('./studio-model').resolve(record,a)});
     signal.throwIfAborted();
   }

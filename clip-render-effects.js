@@ -36,12 +36,19 @@ function moveFilters(nodes,time,most) {
   return filters;
 }
 
-function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}) {
+// Nitidez e granulado mexem só no vídeo: entram antes do título de abertura e das barras.
+function texture(fx) {
+  const sharp = Math.min(100,(fx.sharpen || 0)+(fx.enhanceImage ? 30 : 0));
+  return [...(sharp ? ['unsharp=5:5:'+(sharp*.015).toFixed(3)+':5:5:0'] : []),...(fx.grain ? ['noise=c0s='+Math.round(fx.grain*.3)+':c0f=t'] : [])];
+}
+// Luz piscando: cada trecho sozinho, para a média não atravessar um corte.
+const steady = (parts,fx) => fx.deflicker ? parts.map(part => part.replace(/^(\[\d+:v\]trim=.*)(\[v\d+\])$/,'$1,deflicker=size=5:mode=pm$2')) : parts;
+
+function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers,textured}) {
   const filters = [];
   const shortEdge = fx.resolution === 'original' ? 1080 : Number(fx.resolution);
   const longEdge = Math.round(shortEdge*16/9);
   const width = horizontal ? longEdge : shortEdge, height = horizontal ? shortEdge : longEdge;
-  if (fx.deflicker) filters.push('deflicker=size=5:mode=pm');
   if (fx.stabilize) filters.push('deshake');
   if (fx.flipX) filters.push('hflip');
   if (fx.flipY) filters.push('vflip');
@@ -69,9 +76,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   }
   const [red,green,blue] = color.tint;
   if (red || green || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
-  const sharp = Math.min(100,(fx.sharpen || 0)+(fx.enhanceImage ? 30 : 0));
-  if (sharp) filters.push('unsharp=5:5:'+(sharp*.015).toFixed(3)+':5:5:0');
-  if (fx.grain) filters.push('noise=c0s='+Math.round(fx.grain*.3)+':c0f=t');
+  if (!textured) filters.push(...texture(fx));
   if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed);
   if (fx.fps !== 'original') filters.push('fps='+fx.fps);
   const wipe = ['wipeX','wipeY'].includes(fx.transition) && (fx.videoIn || fx.videoOut);
@@ -173,7 +178,7 @@ const equalizer = {
 function audioGraph(fx,seconds,ranges,clipStart) {
   const filters = [];
   if (fx.speed !== 1) filters.push(tempo(fx.speed));
-  if (fx.denoise || fx.enhanceAudio) filters.push('afftdn=nf=-30');
+  if (fx.denoise || fx.enhanceAudio) filters.push('aresample=48000,afftdn=nf=-30,apad=pad_len=1200,atrim=start_sample=1200,asetpts=PTS-STARTPTS');
   if (fx.voice || fx.enhanceAudio) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
   if (equalizer[fx.eq]) filters.push(equalizer[fx.eq],'alimiter=limit=0.95:level=0:latency=1');
   if (fx.normalizeAudio || fx.enhanceAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');
@@ -186,4 +191,4 @@ function audioGraph(fx,seconds,ranges,clipStart) {
   return filters.join(',');
 }
 
-module.exports = {sourceClock,videoGraph,audioGraph,moveFilters};
+module.exports = {texture,steady,sourceClock,videoGraph,audioGraph,moveFilters};

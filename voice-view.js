@@ -4,6 +4,7 @@
   const bar = $('#voice-bar'), status = $('#voice-status'), stop = $('#voice-stop'), cancel = $('#voice-cancel');
   let session = null;
   const say = text => { $('#draft-message').textContent = text; };
+  const open = s => draftProject?.id === s.project;
   const same = s => draftProject?.id === s.project && draftProject.clips[draftIndex]?.id === s.clip;
   const label = seconds => 'Gravando ' + String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(Math.floor(seconds%60)).padStart(2,'0');
 
@@ -17,6 +18,8 @@
     if (s.recorder?.state === 'recording') s.recorder.stop(); else close(s);
   }
   function close(s) {
+    clearTimeout(s.timer);
+    clearInterval(s.clock);
     s.stream?.getTracks().forEach(track => track.stop());
     if (s.recorder) { draftVideo.pause(); draftVideo.muted = s.muted; }
     bar.hidden = true;
@@ -25,14 +28,14 @@
   async function store(s) {
     const blob = new Blob(s.parts,{type:'audio/webm'});
     close(s);
-    if (!s.keep || !blob.size) return;
+    // Só o "Cancelar" descarta: se o microfone parar sozinho, o que foi gravado fica.
+    if (s.keep === false || !blob.size) return;
     say('Guardando a narração…');
     try {
       const media = await window.cortesSecure.saveNarration(s.project,new Uint8Array(await blob.arrayBuffer()));
       if (!media) throw Error('Não foi possível guardar a narração.');
-      if (!same(s)) return say('O corte mudou durante a gravação. Grave a narração de novo.');
-      window.trackStudio.put({asset:media.asset,name:media.name,kind:'audio',hasAudio:true,voice:true,linked:false},s.start,media.duration);
-      say('Narração adicionada.');
+      const added = open(s) && window.trackStudio.put({asset:media.asset,name:media.name,kind:'audio',hasAudio:true,voice:true,linked:false},s.start,media.duration,{clipId:s.clip});
+      say(!added ? 'A narração foi gravada, mas o projeto mudou antes de ela entrar no corte.' : same(s) ? 'Narração adicionada.' : 'Narração adicionada ao corte em que você estava gravando.');
     } catch (error) { say(error.message); }
   }
   async function record() {
@@ -53,6 +56,8 @@
     const count = n => {
       if (!same(s)) return finish(false);
       if (n) { status.textContent = 'Começa em ' + n; s.timer = setTimeout(count,1000,n-1); return; }
+      // No fim do corte, a gravação começa do início.
+      window.trackStudio.rewind();
       s.muted = draftVideo.muted;
       draftVideo.muted = true;
       s.recorder = new MediaRecorder(s.stream);
@@ -65,9 +70,10 @@
         stop.disabled = false;
         status.textContent = label(0);
         s.clock = setInterval(() => {
+          if (session !== s) return clearInterval(s.clock);
           const seconds = (performance.now()-began)/1000;
           status.textContent = label(seconds);
-          if (!same(s)) finish(false); else if (seconds >= 1200) finish(true);
+          if (!same(s) || seconds >= 1200) finish(true);
         },250);
         Promise.resolve(draftVideo.play()).catch(() => {});
       };
@@ -77,9 +83,20 @@
   }
   stop.onclick = () => finish(true);
   cancel.onclick = () => finish(false);
-  addEventListener('pagehide',() => finish(false));
+  // Fechar durante a gravação: guarda primeiro e pede para fechar de novo.
+  addEventListener('beforeunload',event => {
+    if (session?.recorder?.state !== 'recording') return;
+    event.preventDefault();
+    finish(true);
+  });
+  document.addEventListener('click',event => {
+    if (!session || !event.target.closest?.('#editor-export,#draft-export,#draft-export-montage')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    say('Pare a gravação antes de exportar.');
+  },true);
   // O vídeo acabou: a narração também.
-  draftVideo.addEventListener('pause',() => { if (session?.recorder?.state === 'recording' && performance.now()) finish(true); });
+  draftVideo.addEventListener('pause',() => { if (session?.recorder?.state === 'recording') finish(true); });
   $('#record-voice').onclick = () => { $('#media-menu').hidePopover?.(); record(); };
 
   $('#detach-audio').onclick = async event => {
@@ -89,8 +106,7 @@
     try {
       const {asset,offset} = await api('/api/projects/clip-audio',{id:project.id,clipId:c.id});
       if (draftProject !== project || project.clips[draftIndex] !== c) return;
-      window.trackStudio.detach({asset,offset});
-      say('O som do vídeo agora está em uma faixa. O volume do vídeo foi para zero.');
+      say(window.trackStudio.detach({asset,offset}) ? 'O som do vídeo agora está em uma faixa. Fades e limpeza de som do vídeo não valem para ela.' : 'O som deste corte já está em uma faixa.');
     } catch (error) { say(error.message); }
     finally { button.disabled = false; }
   };

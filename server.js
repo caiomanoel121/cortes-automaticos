@@ -1535,8 +1535,8 @@ async function sharedSilenceRanges(runVideo,video,clips,signal) {
   },signal);
   return output;
 }
-function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor, passages) {
-  const parts = clipSource.trimParts(cuts,silentFor);
+function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, clipStart, cuts = keep, silentFor, passages, fx = {}) {
+  const parts = renderEffects.steady(clipSource.trimParts(cuts,silentFor),fx), texture = renderEffects.texture(fx);
   const source = passages?.length ? transitions.filters(parts,'[vc]',passages,passages[0].input) : '[vc]';
   const x = framing === 'left' ? '0' : framing === 'right' ? 'iw-ow' : '(iw-ow)/2';
   const picture = horizontal
@@ -1553,9 +1553,10 @@ function exportFilter(keep, framing, horizontal, layout, titleFile, faceTrack, c
         "box=1:boxcolor=black@0.7:boxborderw=12:x=max(12\\,min(w-tw-12\\,w*" + x +
         "-tw/2)):y=max(12\\,min(h-th-12\\,h*" + y + ")):enable='lt(t,4)'");
     }
-    parts.push(canvas + [...effects,'format=yuv420p'].join(',') + '[picture]');
+    parts.push(canvas + [...texture,...effects,'format=yuv420p'].join(',') + '[picture]');
   } else {
-    parts.push(source + picture + '[picture]');
+    const bars = horizontal ? picture.indexOf(',pad=') : picture.length;
+    parts.push(source + picture.slice(0,bars) + texture.map(filter => ','+filter).join('') + picture.slice(bars) + '[picture]');
   }
   return parts;
 }
@@ -1695,11 +1696,11 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const render = (before,after,cwd) => encodeClip(
     (args,onLine) => runVideo(ffmpeg,args,onLine,null,cwd),before,after,{fast,encoder,device:preferences.device,threads,signal,onEncoder,limitCpu:true});
   const {inputs,layers} = stageClipLayers(fx,projectId,srt,horizontal);
-  const renderGraph = async (before,parts,picture,audio,maxDuration) => {
+  const renderGraph = async (before,parts,picture,audio,maxDuration,textured) => {
     // As imagens vêm depois de todas as leituras do vídeo de origem.
     const first = before.filter(arg => arg === '-i').length;
     if (first > 1) for (const layer of layers) if (layer.input) layer.input += first-1;
-    if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers});
+    if (hasEffects) picture = renderEffects.videoGraph(parts,picture,fx,{horizontal,seconds,ranges:keep,clipStart:c.start,layers,textured});
     const subtitles = captionFilter ? captionFilter+',' : '';
     parts.push(picture+subtitles+'format=yuv420p[vout]');
     const audioFilters = hasEffects ? renderEffects.audioGraph(fx,seconds,keep,c.start) : '';
@@ -1730,8 +1731,8 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   if (reframePython) {
     const useTalkNet = enhancements.speakerEngine === 'talknet';
     const wide=path.join(folder,`${base}_wide.mp4`), reframed=path.join(folder,`${base}_reframed.mp4`);
-    const joined=plan ? clipSource.trimParts(plan.cuts,silentFor) : [];
-    const sourceGraph=plan ? [...joined,transitions.filters(joined,'[vc]',passages,sourceInputs)+'format=yuv420p[vout]','[ac]anull[aout]'].join(';') : concatSourceFilter(keep);
+    const joined=plan ? renderEffects.steady(clipSource.trimParts(plan.cuts,silentFor),fx) : [];
+    const sourceGraph=plan ? [...joined,transitions.filters(joined,'[vc]',passages,sourceInputs)+'format=yuv420p[vout]','[ac]anull[aout]'].join(';') : renderEffects.steady(concatSourceFilter(keep).split(';'),fx).join(';');
     await render(['-y',...(plan ? [...plan.before,...passageInputs,'-t',duration.toFixed(2)] : ['-ss',clipStart.toFixed(2),'-i',clipVideo,'-t',(clipEnd-clipStart).toFixed(2)]),
       ...(fast ? ['-filter_complex_threads',String(threads)] : []),'-filter_complex',sourceGraph,'-map','[vout]','-map','[aout]',...(useTalkNet ? ['-r','25'] : [])],
       ['-c:a','aac','-b:a','160k',wide]);
@@ -1758,9 +1759,9 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   } else {
     const titleFile = layout?.title.text ? path.basename(srt,'.srt') + '.title.txt' : '';
     if (titleFile) fs.writeFileSync(path.join(path.dirname(srt),titleFile),wrapTitle(layout.title.text),'utf8');
-    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor,passages);
+    const graph = exportFilter(keep,enhancements.framing,horizontal,layout,titleFile,faceTrack,c.start,plan?.cuts,silentFor,passages,fx);
     await renderGraph(['-y',...(plan?.before || ['-ss',clipStart.toFixed(3),'-i',clipVideo]),...passageInputs],graph,'[picture]','[ac]',
-      hasEffects ? seconds : plan ? duration : clipEnd-clipStart);
+      hasEffects ? seconds : plan ? duration : clipEnd-clipStart,true);
   }
   return Boolean(burn);
 }
@@ -2251,7 +2252,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         onEncoder:name => { record.diagnostics.videoEncoder = name; },
         onReframe:message => { if (message) videoJob.message = message; }});
       signal.throwIfAborted();
-      const applied=await studio5.processClip({file:mp4,srt,clip:c,keep,runVideo:runBatchVideo,tool,record,signal,horizontal:composition.clipFormat(c,input.horizontal)==='horizontal',burn:burnCaptions??input.burnSubtitles});
+      const applied=await studio5.processClip({file:mp4,srt,clip:{...c,captionAlternative},keep,runVideo:runBatchVideo,tool,record,signal,horizontal:composition.clipFormat(c,input.horizontal)==='horizontal',burn:burnCaptions??input.burnSubtitles});
       if(c.customCaptions)burnSubtitles=applied;
       signal.throwIfAborted();
       record.diagnostics.renderClips = (record.diagnostics.renderClips || 0) + Math.round(performance.now()-renderStarted);
@@ -2713,7 +2714,7 @@ function reopenForEditing(record,forceCopy=false) {
   const originals = path.resolve(record.archive,'originais');
   const previousId = record.id;
   const copied = new Set();
-  const links = new Map();
+  const links = new Map(), voices = [];
   function keepSource(file) {
     if (!mediaFileExists(file)) return undefined;
     if (links.has(file)) return links.get(file);
@@ -2733,6 +2734,19 @@ function reopenForEditing(record,forceCopy=false) {
     record.input = {...record.input,reviewBeforeExport:true,trashOriginal:false};
     if (!record.input.localVideo) record.video = keepSource(record.video);
     record.audioFile = keepSource(record.audioFile);
+    // As narrações moram na pasta do projeto antigo; o som separado aponta para o vídeo dele.
+    const own = path.join(EDITOR_ASSETS,previousId)+path.sep;
+    for (const [asset,file] of Object.entries(record.trackSources || {})) {
+      if (!fs.existsSync(file)) continue;
+      let target = file;
+      if (path.resolve(file).startsWith(own)) {
+        target = path.join(EDITOR_ASSETS,id,path.basename(file));
+        fs.mkdirSync(path.dirname(target),{recursive:true});
+        fs.copyFileSync(file,target,fs.constants.COPYFILE_EXCL);
+        voices.push(target);
+      } else target = keepSource(file) || file;
+      record.trackSources = {...record.trackSources,[asset]:target};
+    }
     for (const clip of record.proposals) {
       const last = record.completed.find(item=>item.proposalId===clip.id);
       if (last) {
@@ -2765,7 +2779,7 @@ function reopenForEditing(record,forceCopy=false) {
     return record;
   } catch (error) {
     for (const asset of copied) fs.rmSync(editorAsset(id,asset),{force:true});
-    for (const target of links.values()) fs.rmSync(target,{force:true});
+    for (const target of [...links.values(),...voices]) fs.rmSync(target,{force:true});
     throw error;
   }
 }
@@ -2842,6 +2856,7 @@ async function previewResult(res,project,{clipId,at,kept,plain}) {
   resultTask = task;
   res.once('close',() => { if (!res.writableEnded && resultTask === task) cancelResultPreview(); });
   const base = randomUUID(), folder = resultFolder(base);
+  let done = false;
   const mp4 = path.join(folder,base+'.mp4'), srt = path.join(folder,base+'.srt');
   try {
     await before;
@@ -2850,20 +2865,23 @@ async function previewResult(res,project,{clipId,at,kept,plain}) {
     // Comparação: o mesmo pedaço sem as melhorias de som e imagem.
     if (plain && clip.effects) clip.effects = editorEffects.withoutEnhance(clip.effects);
     const {captionEdits,burnCaptions,captionAlternative,...c} = clip, burn = burnCaptions ?? record.input.burnSubtitles;
-    try { clearResultPreviews(base); } catch {}
-    lastResult = {id:record.id,base};
     await fs.promises.mkdir(folder,{recursive:true});
     const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,task,cwd);
     await renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,captionSegments:record.captionSegments,
       reviewedSrt:exportDraftCaptions(record,clip,keep),alignedWords:captionAlternative?.words,projectId:record.id,
       input:{...record.input,enhancements:{...record.input.enhancements,speakerReframe:false},burnSubtitles:c.customCaptions ? false : burn}});
-    await studio5.processClip({file:mp4,srt,clip:c,keep,runVideo,tool,record,signal,horizontal:composition.clipFormat(c,record.input.horizontal) === 'horizontal',burn});
+    await studio5.processClip({file:mp4,srt,clip:{...c,captionAlternative},keep,runVideo,tool,record,signal,horizontal:composition.clipFormat(c,record.input.horizontal) === 'horizontal',burn});
     signal.throwIfAborted();
     for (const name of await fs.promises.readdir(folder)) if (name !== base+'.mp4') await fs.promises.rm(path.join(folder,name),{force:true,recursive:true}).catch(() => {});
+    // O resultado anterior só sai quando o novo está pronto.
+    done = true;
+    try { clearResultPreviews(base); } catch {}
+    lastResult = {id:record.id,base};
     if (!res.destroyed) return json(res,200,{file:base,start:from,seconds:clipTime.duration(clip)/(clip.effects?.speed || 1)});
   } catch (error) {
     if (!res.destroyed) return json(res,signal.aborted ? 409 : 502,{error:error.message});
   } finally {
+    if (!done) await fs.promises.rm(folder,{recursive:true,force:true}).catch(() => {});
     if (resultTask === task) resultTask = null;
     finish();
   }
@@ -4037,7 +4055,7 @@ async function handleReviewAdjustment(req,res,action) {
     const keepBurnedSubtitles = Boolean(clip.captionedName || (clip.burnSubtitles ?? project.result.burnSubtitles));
     let burnSubtitles = await renderClip({runVideo,signal:task.controller.signal,media,folder:stage,base,mp4,srt,c,keep,reviewedSrt,projectId:record.id,
       captionSegments:record.captionSegments,input:{...record.input,burnSubtitles:c.customCaptions?false:keepBurnedSubtitles}});
-    const applied=await studio5.processClip({file:mp4,srt,clip:c,keep,runVideo,tool,record,signal:task.controller.signal,horizontal:c.format==='horizontal',burn:keepBurnedSubtitles});
+    const applied=await studio5.processClip({file:mp4,srt,clip:{...c,captionAlternative:originalProposal?.captionAlternative || clip.alignedCaptions},keep,runVideo,tool,record,signal:task.controller.signal,horizontal:c.format==='horizontal',burn:keepBurnedSubtitles});
     if(c.customCaptions)burnSubtitles=applied;
     task.controller.signal.throwIfAborted();
     const nextSrt = path.join(output,base + '.srt');

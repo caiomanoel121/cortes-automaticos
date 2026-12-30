@@ -34,12 +34,13 @@
   let talkKey, talk = [];
   function talking(scope,time) {
     const c = clip(), items = scope ? draftProject.globalTracks || [] : c.tracks || [], kept = draftKept(c);
-    const key = JSON.stringify([scope,c.id,c.start,time.offset,speed(c),kept,c.pieces,previewCues.length,previewCues[0]?.start,items.filter(t => t.voice)]);
+    const key = JSON.stringify([scope,c.id,c.start,time.offset,speed(c),kept,c.pieces,previewCues.length,previewCues[0]?.start,items.filter(t => t.voice),scope && c.tracks?.filter(t => t.voice)]);
     if (key !== talkKey) {
       talkKey = key;
       const shift = scope ? time.offset : 0;
       talk = window.cortesDuck.merge([
         ...window.cortesDuck.speech(previewCues,window.cortesTime.spans(c,kept),c.start,speed(c)).map(([a,b]) => [a+shift,b+shift]),
+        ...(scope ? window.cortesDuck.voices(c.tracks,length(c)).map(([a,b]) => [a+shift,b+shift]) : []),
         ...items.filter(t => t.voice && !t.muted).map(t => t.linked ? [toOutput(t.start),toOutput(t.end)] : [t.start,t.end])]);
     }
     return talk;
@@ -387,25 +388,34 @@
   }
   for (const event of ['play','pause','seeking','seeked','timeupdate','volumechange','ratechange','waiting'])
     draftVideo.addEventListener(event,sync);
-  function put(track,start,duration,also) {
+  function put(track,start,duration,{also,clipId = clip()?.id} = {}) {
+    const owner = draftProject?.clips.find(c => c.id === clipId);
+    if (!owner || owner.exported || draftSubmitting) return false;
     global = false;
     edit(() => {
       also?.();
       selected = crypto.randomUUID();
-      list().push({x:0,y:0,w:1,h:1,opacity:1,volume:1,offset:0,hidden:false,locked:false,muted:false,...track,id:selected,start:round(start),end:round(start+duration)});
+      (owner.tracks ??= []).push({x:0,y:0,w:1,h:1,opacity:1,volume:1,offset:0,hidden:false,locked:false,muted:false,...track,id:selected,start:round(start),end:round(start+duration)});
     });
-    show(false,selected);
+    if (owner === clip()) show(false,selected);
+    return true;
   }
+  // No fim do corte, volta ao começo.
+  const rewind = () => { if (timing().local >= length(clip())-.1) seekDraftOutput(0); };
   // O som do vídeo vira uma faixa presa à fala; o vídeo fica mudo.
   function detach({asset,offset}) {
     const c = clip(), fx = c.effects, loud = (fx?.volume ?? 100)/100;
-    put({asset,offset:round(offset),name:'Som do vídeo',kind:'audio',hasAudio:true,linked:true,volume:Math.min(2,loud || 1)},0,c.end-c.start,() => {
+    if (c.tracks?.some(t => t.kind === 'audio' && t.linked && t.asset === asset)) return false;
+    // Os pontos de volume vão junto, no tempo da mídia.
+    const keys = fx?.keys?.volume?.map(k => ({...k,t:round(k.t+offset-c.start),v:Math.min(2,k.v/100)}));
+    const done = put({asset,offset:round(offset),name:'Som do vídeo',kind:'audio',hasAudio:true,linked:true,muted:!!fx?.mute,volume:Math.min(2,loud),...(keys?.length ? {keys:{volume:keys}} : {})},0,c.end-c.start,{also:() => {
       c.effects = window.cortesEffects.normalize({...fx,volume:0},c);
       if (c.effects.keys?.volume) delete c.effects.keys.volume;
-    });
+    }});
     window.cortesEditor?.reloadFields();
+    return done;
   }
-  window.trackStudio = {put,detach,outputTime:() => timing().local,refresh,close,release,wave:waveform,
+  window.trackStudio = {put,rewind,detach,outputTime:() => timing().local,refresh,close,release,wave:waveform,
     add:scope => choose(undefined,scope),
     pick(scope,id) { global = scope; selected = id; active = true; refresh(); }};
 })();

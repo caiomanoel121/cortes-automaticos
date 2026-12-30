@@ -565,7 +565,8 @@
     delete settings.keys;
     for (const item of project.clips) {
       if (item === clip || item.exported || !item.selected) continue;
-      item.effects = {...settings,...(item.effects?.keys ? {keys:item.effects.keys} : {}),overlays:item.effects?.overlays || []};
+      // A luz foi medida neste corte; nos outros ela fica neutra.
+      item.effects = {...settings,enhanceLight:0,...(item.effects?.keys ? {keys:item.effects.keys} : {}),overlays:item.effects?.overlays || []};
     }
     $('#draft-message').textContent = 'Efeitos e áudio aplicados aos cortes marcados.';
     renderDraftCuts();

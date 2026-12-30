@@ -24,6 +24,8 @@
       return [[place.start/speed,place.end/speed]];
     })));
   }
+  // Narrações de um corte, limitadas à duração dele.
+  const voices = (tracks,duration) => (tracks || []).filter(t => t.voice && !t.muted && !t.linked && t.start < duration).map(t => [t.start,Math.min(t.end,duration)]);
   const level = (ranges,amount,time) => 1-amount*ranges.reduce((most,[a,b]) => Math.max(most,Math.min(1,(time-a+RAMP)/RAMP,(b+RAMP-time)/RAMP)),0);
   function filter(ranges,amount) {
     if (!ranges.length || !amount) return '';
@@ -32,5 +34,5 @@
     const sum = list => list.length === 1 ? list[0] : `(${sum(list.slice(0,list.length >> 1))}+${sum(list.slice(list.length >> 1))})`;
     return `volume='1-${amount}*${sum(parts)}':eval=frame`;
   }
-  return {merge,speech,level,filter};
+  return {voices,merge,speech,level,filter};
 });
