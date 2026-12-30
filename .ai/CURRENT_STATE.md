@@ -1,3 +1,6 @@
+# 0.8.0 (local, não publicada)
+Editor em uma tela (editor-store.js é o dono do corte, da seleção e do histórico; clip-time.js converte tempos; clip-source.js exporta trechos; result-view.js mostra até 10 s renderizados). Plano em docs/superpowers/plans/2026-12-30-atualizacao-2-editor.md. Falta conferir no app instalado.
+
 # 0.7.0 (local, não publicada)
 Interface nova: Criar enxuta, Configurações em três grupos, Meus cortes e duas IAs automáticas (model-engine.cjs, choosePair). Plano em docs/superpowers/plans/2026-12-30-atualizacao-1-criar-e-configuracoes.md. Prévia com dados falsos: node scripts/preview-ui.cjs. Ícone: scripts/gera-icone.ps1 a partir de logo.svg. Falta conferir no aplicativo instalado e publicar com aprovação. A atualização 2 cuida do editor.
 

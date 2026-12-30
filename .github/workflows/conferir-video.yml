@@ -1,0 +1,24 @@
+name: Conferir vídeo
+
+# Só roda à mão. Não publica nada.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Preparar ferramentas
+        shell: pwsh
+        run: .\setup.ps1
+      - run: node scripts/conferir-video.cjs
+      - run: node --test editor8.test.js project-flow.test.js

@@ -1,21 +1,10 @@
 #app-shell.simple-mode .create-layout { display:block; max-width:620px; margin:6vh auto 0; }
 #app-shell.simple-mode .source-card { padding:32px; border-radius:22px; }
-#app-shell.simple-mode .count-picker { display:flex; gap:10px; align-items:center; margin:22px 0 0; }
-#app-shell.simple-mode .count-picker span { margin-right:auto; font-weight:700; }
-#app-shell.simple-mode .count-picker button { width:54px; height:42px; border:1px solid var(--line); border-radius:12px; background:var(--input); color:var(--ink); font-weight:700; cursor:pointer; }
-#app-shell.simple-mode .count-picker button[aria-pressed="true"] { border-color:var(--action); background:var(--action); color:var(--action-ink); }
 #app-shell.simple-mode #generate { width:100%; height:54px; font-size:16px; border-radius:14px; }
 #app-shell.simple-mode .step-summary { margin:18px 0 0; font-weight:700; }
 #app-shell.simple-mode .phase-list .complete .phase-icon { font-size:0; }
 #app-shell.simple-mode .phase-list .complete .phase-icon::after { content:"✓"; font-size:13px; }
 #app-shell.simple-mode .create-layout { margin-top:2vh; }
-#app-shell.simple-mode .choice-group { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
-#app-shell.simple-mode .choice-group span { width:100%; font-weight:700; }
-#app-shell.simple-mode .choice-group button { flex:1; min-height:42px; border:1px solid var(--line); border-radius:12px; background:var(--input); color:var(--ink); cursor:pointer; }
-#app-shell.simple-mode .choice-group button[aria-pressed="true"] { border-color:var(--action); background:var(--action); color:var(--action-ink); font-weight:700; }
-#app-shell.simple-mode .simple-toggle { display:flex; justify-content:space-between; margin:16px 0 0; }
-#app-shell.simple-mode .simple-toggle input { width:20px; height:20px; }
-#app-shell.simple-mode .simple-request { box-sizing:border-box; width:100%; margin-top:16px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--input); color:var(--ink); font:inherit; }
 
 .cut-extras { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); }
 .cut-extras summary { cursor:pointer; font-weight:600; }
@@ -25,22 +14,13 @@
 #app-shell.simple-mode .workspace-view[data-page-panel=create]{background:transparent}
 #app-shell.simple-mode .create-layout{max-width:680px;margin:1vh auto}
 #app-shell.simple-mode .source-card,#app-shell.simple-mode #progress-panel{background:linear-gradient(140deg,#291936,#201531);border:1px solid #553454;box-shadow:0 20px 70px #0e051e55;padding:24px 30px;border-radius:21px}
-#app-shell.simple-mode .create-heading{margin-bottom:16px}
-#app-shell.simple-mode .create-heading h1{font-size:27px}
-#app-shell.simple-mode .create-heading p{font-size:14px;margin:0}
-#app-shell.simple-mode .choice-group>span,#app-shell.simple-mode label[for=video-url]{font-size:12px;letter-spacing:.085em;text-transform:uppercase;font-weight:750;color:#f88db9}
+#app-shell.simple-mode label[for=video-url]{font-size:12px;letter-spacing:.085em;text-transform:uppercase;font-weight:750;color:#f88db9}
 #app-shell.simple-mode .input-wrap{background:#251831;border:1px solid #88436b;border-radius:12px;margin-top:7px}
 #app-shell.simple-mode .input-wrap:focus-within{box-shadow:0 0 0 3px #ff509d30;border-color:#ff65a7}
 #app-shell.simple-mode #video-url{background:transparent;color:white;min-height:44px}
 #app-shell.simple-mode .video-source-picker{margin:6px 0;min-height:0}
 #app-shell.simple-mode #choose-video-file,#app-shell.simple-mode .open-editor{font-size:13px;min-height:30px;padding:4px 9px;color:#f8c8e3;background:transparent;border:none}
 #app-shell.simple-mode .cut-extras{margin:0;padding:0;border:0}
-#app-shell.simple-mode .choice-group{margin-top:15px;gap:8px}
-#app-shell.simple-mode .choice-group[hidden]{display:none}
-#app-shell.simple-mode .choice-group button{background:#302141;border:1px solid #513959;color:#dacce5;font-size:13px;min-height:38px;padding:7px 4px;transition:background .15s,border-color .15s}
-#app-shell.simple-mode .choice-group button:hover{border-color:#c376aa}
-#app-shell.simple-mode .choice-group button[aria-pressed=true]{color:white;background:#532246;border-color:#ff61a1;box-shadow:inset 0 0 0 1px #ed559b35}
-#app-shell.simple-mode .choice-group button:focus-visible{outline:2px solid #ffbd80;outline-offset:2px}
 #app-shell.simple-mode .pick-layout button:before{content:"";display:block;width:28px;height:46px;border-radius:6px;border:1px solid #e5c7de;margin:2px auto 6px;background:linear-gradient(#ad4079 38%,#577375 38%)}
 #app-shell.simple-mode .pick-layout [data-value=full]:before{background:linear-gradient(#21122e 20%,#517478 20% 80%,#21122e 80%)}
 #app-shell.simple-mode .pick-layout [data-value=webcam]:before{background:linear-gradient(#21122e 15%,#b53e79 15% 85%,#21122e 85%)}
@@ -63,10 +43,7 @@
 #app-shell.simple-mode #results .preview-shell video{max-height:56vh;object-fit:contain}
 #app-shell.simple-mode #results .review-clip.selected{background:#44213e;box-shadow:inset 3px 0 #ff68a9}
 #app-shell.simple-mode #results #result-editor{background:#5c254a;border:1px solid #f565a2;padding:10px 14px}
-@media(max-height:900px) {#app-shell.simple-mode .create-layout{margin-top:0}#app-shell.simple-mode .workspace-view[data-page-panel=create]{padding-top:8px}#app-shell.simple-mode .source-card{padding-block:16px}#app-shell.simple-mode .choice-group{margin-top:10px}#app-shell.simple-mode .create-heading{margin-bottom:9px}#app-shell.simple-mode .create-footer{margin-top:10px}}
-
-#app-shell.simple-mode .cut-extras .simple-toggle{justify-content:flex-start;gap:9px;color:#efddee;font-size:14px;cursor:pointer;margin-top:12px}
-#app-shell.simple-mode .cut-extras .simple-toggle input{accent-color:#fa61a1;width:17px;height:17px}
+@media(max-height:900px) {#app-shell.simple-mode .create-layout{margin-top:0}#app-shell.simple-mode .workspace-view[data-page-panel=create]{padding-top:8px}#app-shell.simple-mode .source-card{padding-block:16px}#app-shell.simple-mode .create-footer{margin-top:10px}}
 #app-shell.simple-mode .pick-corner button{min-height:32px}
 
 .cut-extras .check-grid {align-items:end}

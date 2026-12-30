@@ -1,3 +1,30 @@
+# 0.8.0
+
+## Editor novo
+
+### Uma tela só
+- Cortes e texto à esquerda, vídeo no meio, ajustes à direita e linha do tempo embaixo. A direita mostra só o que combina com o item selecionado; o resto fica em **Mais ajustes**.
+- O corte é salvo sozinho.
+
+### Linha do tempo
+- **Dividir** separa o corte em trechos. Dá para aparar, apagar, repetir e trocar a ordem deles, e o vídeo continua um só.
+- **Separar em dois cortes** e **Juntar cortes** continuam no menu.
+- **Montagem** mostra os cortes selecionados em sequência.
+- **Desfazer** vale para tudo que muda o corte, até apagar um corte inteiro.
+- Atalhos: Espaço toca, S ou Ctrl+B divide, Q e W apagam antes e depois do cursor, Delete apaga, setas andam um quadro, Ctrl+Z e Ctrl+Y desfazem e refazem.
+
+### Legenda
+- Arraste a legenda para qualquer lugar do vídeo, em um corte ou em todos.
+
+### Prévia
+- Cor, brilho, título de abertura e volume acima de 100% ficam como no vídeo final.
+- **Ver resultado** monta até 10 segundos com todos os efeitos, inclusive ruído, voz e estabilização, sem exportar o corte.
+
+## Antes de voltar para uma versão antiga
+A 0.7.0 e as anteriores não entendem cortes com vários trechos. O app guarda uma cópia do projeto antes da primeira mudança desse tipo.
+
+Projetos, chaves e pastas são mantidos.
+
 # 0.7.0
 
 ## Mais simples de usar

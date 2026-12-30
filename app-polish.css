@@ -17,7 +17,6 @@
   border-color:#504568; background:#302a40; color:#fff;
 }
 #app-shell .workspace-nav-items button:hover,#app-shell .settings-nav button:hover { background:#272832; }
-#app-shell .nav-glyph { color:var(--action); }
 #app-shell .workspace-logo { border-radius:9px; background:var(--action); }
 #app-shell .card { border-color:#30323b; background:var(--panel); border-radius:12px; }
 #app-shell .primary { font-weight:700; }
@@ -48,13 +47,9 @@
   #app-shell:not(:has([data-page-panel="review"]:not([hidden]) #draft-review:not(.hidden))) .workspace-nav-items button {
     min-height:35px; padding:5px 8px; font-size:13px; gap:5px;
   }
-  #app-shell:not(:has([data-page-panel="review"]:not([hidden]) #draft-review:not(.hidden))) .workspace-folder {
-    flex:none; margin:0; min-height:34px; font-size:12px; gap:6px;
-  }
 }
 @media (max-width:1080px) and (min-width:851px) {
   #app-shell:not(:has([data-page-panel="review"]:not([hidden]) #draft-review:not(.hidden))) .workspace-nav { gap:10px; padding:0 12px; }
-  #app-shell:not(:has([data-page-panel="review"]:not([hidden]) #draft-review:not(.hidden))) .workspace-nav-items .nav-glyph { display:none; }
 }
 #app-shell:has([data-page-panel="create"]:not([hidden])) .workspace-main {
   background:radial-gradient(ellipse at 50% 0%,#292140 0,transparent 620px),#12121b;
@@ -65,9 +60,6 @@
   padding:clamp(18px,4vw,38px); border:1px solid #4d3e68; border-radius:20px;
   background:linear-gradient(155deg,#29223b,#1b1929 75%); box-shadow:0 20px 54px #09081459;
 }
-.create-heading { margin-bottom:24px; }
-#app-shell .create-heading h1 { margin:0 0 7px; font-size:clamp(24px,4vw,36px); letter-spacing:-.04em; }
-#app-shell .create-heading p { color:#c9bdd9; line-height:1.5; }
 #app-shell #video-url { min-width:0; font-size:15px; }
 #app-shell .source-card .input-wrap { min-height:52px; background:#181624; border-color:#554870; border-radius:10px; }
 #app-shell .source-card .input-wrap:focus-within { border-color:#c1a3fd; box-shadow:0 0 0 3px #b99af226; }
@@ -83,10 +75,6 @@
 #app-shell #generate:disabled { opacity:.56; }
 #app-shell .source-card .simple-details { margin:8px 0 0; background:#201b2e; border-color:#433653; }
 #app-shell .source-card .simple-details summary { padding:10px 12px; }
-#app-shell #create-options { margin-top:9px; }
-.create-basic-options { padding:10px 13px; }
-.create-basic-options .settings { gap:10px; }
-#app-shell .create-basic-options .hint { margin:8px 0 0; color:#c9bdd9; font-size:12px; }
 #app-shell #video-queue { padding:4px 12px; background:#201b2e; border-color:#433653; }
 #app-shell #video-queue summary { padding:9px 6px; }
 #app-shell [data-page-panel="projects"] #stored-projects { max-width:960px; }
@@ -123,19 +111,6 @@
 .timeline-tools { display:flex; align-items:center; gap:7px; flex-wrap:wrap; justify-content:flex-end; }
 #app-shell #timeline-zoom { min-width:125px; width:auto; min-height:30px; padding:4px 8px; font-size:12px; }
 #app-shell #draft-split,#app-shell #draft-add-manual { min-height:30px; padding:4px 9px; font-size:12px; }
-.timeline-trim-row { display:grid; grid-template-columns:var(--track-label) minmax(0,1fr); align-items:center; min-height:37px; margin:3px 0 6px; }
-.timeline-trim-row > span { padding-left:5px; color:var(--edit-muted); font-size:12px; }
-.timeline-trim-rail { position:relative; height:29px; background:#252631; border:1px solid #3e3e50; border-radius:5px; cursor:crosshair; touch-action:none; }
-#timeline-selection { position:absolute; inset:3px auto; border:1px solid #ac98e1; background:#64539b; border-radius:4px; pointer-events:none; }
-#app-shell .timeline-trim-rail button {
-  position:absolute; z-index:2; top:0; bottom:0; width:15px; transform:translateX(-50%); cursor:ew-resize; touch-action:none;
-  border:1px solid #dfd5ff; border-radius:4px; background:#b9a8ec; padding:0;
-}
-.timeline-trim-rail button > span {
-  display:none; position:absolute; z-index:3; bottom:100%; left:50%; padding:2px 5px;
-  transform:translateX(-50%); font-size:11px; background:#29233a; color:white; border:1px solid #5e5377; border-radius:4px;
-}
-.timeline-trim-rail button:hover > span,.timeline-trim-rail button:focus-visible > span { display:block; }
 #app-shell #draft-caption-list > div { padding:6px; border:1px solid #343540; border-radius:7px; background:#202127; }
 #app-shell #draft-caption-list .cue-details-toggle { grid-column:2; justify-self:start; min-height:27px; padding:3px 7px; font-size:11px; }
 .cue-advanced { grid-column:1/-1; display:grid; gap:5px; padding:5px; }
