@@ -86,6 +86,7 @@
       if (moving) ctx.rotate(nodes.rotate.f(local)*Math.PI/180);
       ctx.globalAlpha = moving ? Math.max(0,Math.min(1,nodes.opacity.f(local))) : layer.opacity/100;
       ctx.fillStyle = layer.color;
+      if (layer.blend) ctx.globalCompositeOperation = window.cortesLook.blends[layer.blend][2];
       if (layer.kind === 'text' && layer.text) {
         const style = effects.titleStyles[layer.style];
         const enter = layer.anim?.in ? 0 : effects.titleAnimation(layer.end-layer.start,style);
@@ -115,7 +116,8 @@
         }
       } else if (layer.kind === 'box') {
         const w = width*layer.size/100*zoom;
-        ctx.fillRect(-w/2,-w/4,w,w/2);
+        if (layer.mask) ctx.drawImage(window.cortesLookView.cut(null,layer.color,layer.mask,w,w/2),-w/2,-w/4,w,w/2);
+        else ctx.fillRect(-w/2,-w/4,w,w/2);
       } else if (layer.kind === 'image') {
         const key = projectId+':'+layer.asset;
         let image = overlayImages.get(key);
@@ -127,7 +129,8 @@
         }
         if (image.naturalWidth) {
           const w = width*layer.size/100*zoom, h = w*image.naturalHeight/image.naturalWidth;
-          ctx.drawImage(imageWithChroma(image,layer.chroma),-w/2,-h/2,w,h);
+          const picture = imageWithChroma(image,layer.chroma);
+          ctx.drawImage(layer.mask ? window.cortesLookView.cut(picture,'',layer.mask,w,h) : picture,-w/2,-h/2,w,h);
         }
       }
       ctx.restore();

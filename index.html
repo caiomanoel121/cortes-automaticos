@@ -385,7 +385,8 @@
                       <button id="clip-follow-selected" type="button" class="secondary">Escolher o rosto para seguir</button>
                       <button id="clip-follow-stop" type="button" class="secondary" hidden>Parar acompanhamento</button>
                       <small id="clip-follow-status" role="status"></small></div></div>
-                    <fieldset data-tool="look" data-lock="fx"><label>Aparência<select data-effect="look"><option value="original">Original</option><option value="mono">Preto e branco</option><option value="warm">Quente</option><option value="cool">Frio</option><option value="vivid">Cores vivas</option></select></label>
+                    <fieldset data-tool="look" data-lock="fx"><label>Filtro<select data-effect="look"><option value="original">Original</option></select></label>
+                      <label>Intensidade do filtro <output>100</output><input data-effect="lookAmount" type="range" min="0" max="100" step="1" value="100"></label>
                       <label>Brilho <output>0</output><input data-effect="brightness" type="range" min="-40" max="40" step="1" value="0"></label>
                       <label>Contraste <output>100</output><input data-effect="contrast" type="range" min="50" max="180" step="1" value="100"></label>
                       <label>Saturação <output>100</output><input data-effect="saturation" type="range" min="0" max="200" step="1" value="100"></label></fieldset>
@@ -471,6 +472,7 @@
                     <fieldset data-tool="overlay-opacity" data-lock="fx"><label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label></fieldset>
 
                     <div data-tool="motion"><details class="motion-tools"><summary>Movimento</summary><div id="motion-panel"></div></details></div>
+                    <div data-tool="mask" id="mask-panel" class="track-tools"></div>
                     <div data-tool="pace" id="pace-panel" class="track-tools"></div>
                     <div data-tool="transition" id="transition-panel" class="track-tools"></div>
                     <div data-tool="track-main" id="tracks-panel" class="track-tools"></div>
@@ -835,9 +837,9 @@
   <script src="/editor-timeline.js"></script>
   <script src="/editor-keys.js"></script>
   <script src="/project-review.js"></script>
-  <script src="/motion.js"></script><script src="/clip-effects.js"></script>
+  <script src="/motion.js"></script><script src="/look.js"></script><script src="/clip-effects.js"></script>
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

@@ -1,5 +1,6 @@
 const effects = require('./clip-effects');
 const motion = require('./motion');
+const look = require('./look');
 const clipTime = require('./clip-time');
 const {tempo} = require('./clip-source');
 const FRAMES = 30;
@@ -66,7 +67,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
     filters.push('eq=brightness='+color.brightness+':contrast='+color.contrast+':saturation='+color.saturation);
   }
   const [red,green,blue] = color.tint;
-  if (red || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
+  if (red || green || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
   if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed);
   if (fx.fps !== 'original') filters.push('fps='+fx.fps);
   const wipe = ['wipeX','wipeY'].includes(fx.transition) && (fx.videoIn || fx.videoOut);
@@ -99,7 +100,8 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
     const place = nodes && {x:motion.bind(nodes.x,local),y:motion.bind(nodes.y,local)};
     const from = (expression,run) => { const i = expression.indexOf(';')+1; return expression.slice(0,i)+run(expression.slice(i)); };
     const turns = nodes && (!nodes.rotate.fixed || nodes.rotate.f());
-    const cover = nodes && previous+'[moved'+index+"]overlay=x='"+from(place.x,x => 'W*'+x+'-w/2')+"':y='"+from(place.y,y => 'H*'+y+'-h/2')+"':eval=frame:eof_action=pass:enable='"+time+"'"+next;
+    const spot = {base:previous,next,enable:time,blend:layer.blend,width,height};
+    const cover = () => look.compose(parts,{...spot,layer:'[moved'+index+']',x:from(place.x,x => 'W*'+x+'-w/2'),y:from(place.y,y => 'H*'+y+'-h/2'),options:':eval=frame:eof_action=pass'});
     if (kind === 'text') {
       const style = effects.titleStyles[layer.style];
       const enter = effects.titleAnimation(end-start,style);
@@ -117,7 +119,8 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
         if (!turns) parts.push(previous+draw(from(place.x,x => 'w*'+x+'-tw/2'),from(place.y,y => 'h*'+y+'-th/2'))+":enable='"+time+"'"+next);
         else {
           const angle = nodes.rotate.fixed ? (nodes.rotate.f()*Math.PI/180).toFixed(6) : from(motion.bind(nodes.rotate,local),s => 'PI/180*'+s);
-          parts.push('color=c=black@0:s='+longEdge+'x'+longEdge+':r='+FRAMES+':d='+seconds.toFixed(6)+',format=rgba,'+draw('(w-tw)/2','(h-th)/2')+",rotate=a='"+angle+"':c=none[moved"+index+']',cover);
+          parts.push('color=c=black@0:s='+longEdge+'x'+longEdge+':r='+FRAMES+':d='+seconds.toFixed(6)+',format=rgba,'+draw('(w-tw)/2','(h-th)/2')+",rotate=a='"+angle+"':c=none[moved"+index+']');
+          cover();
         }
         previous = next;
         continue;
@@ -134,16 +137,16 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
       const most = nodes ? motion.peak(nodes.scale,0,end-start) : 1;
       const w = Math.max(2,Math.round(width*size*most/200)*2);
       const h = Math.max(2,Math.round(w/4)*2);
-      const layerInput = '[asset'+index+']';
+      const layerInput = '[asset'+index+']', mask = layer.mask ? ','+look.maskStill(layer.mask) : '';
       if (kind === 'image') {
         const key = effects.chromaColors[layer.chroma];
         const chroma = key ? ',colorkey=0x'+key.slice(1)+':0.20:0.08' : '';
-        parts.push('['+entry.input+":v]scale="+w+":-2,format=rgba"+chroma+(moving ? '' : ",colorchannelmixer=aa="+opacity/100)+layerInput);
+        parts.push('['+entry.input+":v]scale="+w+":-2,format=rgba"+chroma+mask+(moving ? '' : ",colorchannelmixer=aa="+opacity/100)+layerInput);
       } else {
-        parts.push('color=c=0x'+color.slice(1)+'@'+(moving ? 1 : opacity/100)+':s='+w+'x'+h+':d=1,format=rgba'+layerInput);
+        parts.push('color=c=0x'+color.slice(1)+'@'+(moving ? 1 : opacity/100)+':s='+w+'x'+h+':d=1,format=rgba'+mask+layerInput);
       }
-      if (moving) parts.push(layerInput+'loop=loop=-1:size=1,setpts=N/('+FRAMES+'*TB),trim=duration='+seconds.toFixed(6)+','+moveFilters(nodes,local,most).join(',')+'[moved'+index+']',cover);
-      else parts.push(previous+layerInput+"overlay=x='W*"+x+"-w/2':y='H*"+y+"-h/2':enable='"+time+"'"+next);
+      if (moving) parts.push(layerInput+'loop=loop=-1:size=1,setpts=N/('+FRAMES+'*TB),trim=duration='+seconds.toFixed(6)+','+moveFilters(nodes,local,most).join(',')+'[moved'+index+']'), cover();
+      else look.compose(parts,{...spot,layer:layerInput,x:'W*'+x+'-w/2',y:'H*'+y+'-h/2'});
     }
     previous = next;
   }

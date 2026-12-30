@@ -12,8 +12,8 @@
     text:{title:'Texto',main:['overlay-text','overlay-style','overlay-color','overlay-size'],
       more:['motion','overlay-time','overlay-place','overlay-motion','overlay-order','overlay-opacity']},
     media:{title:'Imagem ou forma',main:['overlay-size','overlay-color','overlay-file'],
-      more:['motion','overlay-chroma','overlay-time','overlay-place','overlay-motion','overlay-order','overlay-opacity']},
-    track:{title:'Mídia',main:['track-main'],more:['motion','track-more']},
+      more:['motion','mask','overlay-chroma','overlay-time','overlay-place','overlay-motion','overlay-order','overlay-opacity']},
+    track:{title:'Mídia',main:['track-main'],more:['motion','mask','track-more']},
     cut:{title:'Corte na montagem',main:['transition','cut'],more:[]}
   };
   function kindOf(selection,clip) {

@@ -1,15 +1,19 @@
 (function (factory) {
-  const api = factory(typeof module !== 'undefined' && module.exports ? require('./motion') : window.cortesMotion);
+  const api = typeof module !== 'undefined' && module.exports ? factory(require('./motion'),require('./look')) : factory(window.cortesMotion,window.cortesLook);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.cortesEffects = api;
-})(function (motion) {
+})(function (motion,look) {
+  // Filtros prontos: contraste e saturação multiplicam; brilho e cor somam.
+  const looks = [['original','Original',{}],['mono','Preto e branco',{saturation:0}],['warm','Quente',{tint:[.09,0,-.08]}],['cool','Frio',{tint:[-.06,0,.09]}],['vivid','Cores vivas',{saturation:1.35}],
+    ['noir','Noir',{saturation:0,contrast:1.35,brightness:-.03}],['sepia','Sépia',{saturation:.35,tint:[.12,.03,-.12]}],['faded','Desbotado',{saturation:.8,contrast:.82,brightness:.04}],
+    ['cinema','Cinema',{contrast:1.12,saturation:1.08,tint:[.06,-.01,-.05]}],['sunset','Fim de tarde',{saturation:1.15,tint:[.16,.02,-.12]}],['night','Noite',{saturation:.7,contrast:1.1,brightness:-.08,tint:[-.1,-.02,.14]}],['punch','Impacto',{saturation:1.2,contrast:1.25}]];
   const settings = {
-    speed:[1,.25,4], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
+    lookAmount:[100,0,100], speed:[1,.25,4], volume:[100,0,200], brightness:[0,-40,40], contrast:[100,50,180],
     saturation:[100,0,200], zoom:[100,100,200], panX:[0,-100,100], panY:[0,-100,100], rotate:[0,0,270],
     videoIn:[0,0,5], videoOut:[0,0,5], audioIn:[0,0,5], audioOut:[0,0,5]
   };
   const switches = ['flipX','flipY','mute','denoise','voice','normalizeAudio','stabilize'];
-  const choices = {transition:['fade','wipeX','wipeY'],audioCurve:['tri','qsin','qua'],look:['original','mono','warm','cool','vivid'],resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
+  const choices = {transition:['fade','wipeX','wipeY'],audioCurve:['tri','qsin','qua'],look:looks.map(([id]) => id),resolution:['original','720','1080','2160'],fps:['original','24','30','60'],fadeColor:['black','white']};
   const chromaColors = {green:'#00ff00',blue:'#0000ff'};
   const titleStyles = {
     plain:{label:'Texto simples',animation:'none',color:'#ffffff',box:'',size:5,x:50,y:50},
@@ -45,7 +49,7 @@
         toX:number(layer.toX,50,0,100), toY:number(layer.toY,50,0,100), animate:layer.animate === true,
         start,end:Math.max(start+.05,end),size:number(layer.size,layer.kind === 'text' ? 5 : 25,1,100),
         color:/^#[a-f\d]{6}$/i.test(layer.color) ? layer.color : '#ffffff',
-        opacity:number(layer.opacity,100,0,100),chroma:layer.kind === 'image' && Object.hasOwn(chromaColors,layer.chroma) ? layer.chroma : 'none',...motion.normalize(layer,'overlay')}];
+        opacity:number(layer.opacity,100,0,100),chroma:layer.kind === 'image' && Object.hasOwn(chromaColors,layer.chroma) ? layer.chroma : 'none',...motion.normalize(layer,'overlay'),...(layer.kind === 'text' ? {} : look.normalize(layer))}];
     });
     return result;
   }
@@ -87,9 +91,10 @@
   }
 
   function color(fx) {
-    const tint = fx.look === 'warm' ? [.09,0,-.08] : fx.look === 'cool' ? [-.06,0,.09] : [0,0,0];
-    return {brightness:fx.brightness/100, contrast:fx.contrast/100,
-      saturation:fx.look === 'mono' ? 0 : fx.saturation/100*(fx.look === 'vivid' ? 1.35 : 1),tint};
+    const {brightness = 0,contrast = 1,saturation = 1,tint = [0,0,0]} = looks.find(([id]) => id === fx.look)?.[2] || {}, k = (fx.lookAmount ?? 100)/100;
+    const near = n => Math.round(n*1e4)/1e4+0;
+    return {brightness:near(fx.brightness/100+brightness*k),contrast:near(fx.contrast/100*(1+(contrast-1)*k)),
+      saturation:near(fx.saturation/100*(1+(saturation-1)*k)),tint:tint.map(v => near(v*k))};
   }
 
   function hasVisual(fx) {
@@ -158,5 +163,5 @@
     return style.animation === 'none' ? 0 : Math.min(duration/3,style.animation === 'pop' ? .28 : .42);
   }
 
-  return {unknown,titleVisible,gradePixels,normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
+  return {looks,unknown,titleVisible,gradePixels,normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
 });

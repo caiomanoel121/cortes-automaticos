@@ -288,12 +288,13 @@
         const size = nodes ? nodes.scale.f(pos) : 1, w = t.w*size, h = t.h*size;
         Object.assign(box.style,{left:pct(nodes ? nodes.x.f(pos)-w/2 : t.x),top:pct(nodes ? nodes.y.f(pos)-h/2 : t.y),width:pct(w),height:pct(h),
           transform:nodes ? 'rotate('+nodes.rotate.f(pos)+'deg)' : ''});
+        window.cortesLookView?.style(box,media,t);
         media.style.opacity = nodes ? Math.max(0,Math.min(1,nodes.opacity.f(pos))) : t.opacity;
       }
       if (!live || draftVideo.paused || draftVideo.seeking || draftVideo.readyState < 3) media.pause();
       if (!live || !media.readyState) continue;
       mix(entry,t,motion.valueAt(t,'volume',pos));
-      media.playbackRate = t.linked ? speed(c) : 1;
+      media.playbackRate = t.linked ? draftVideo.playbackRate || speed(c) : 1;
       media.retrySeek = media.seeking;
       if (Math.abs(media.currentTime-pos) > (draftVideo.paused ? .012 : .065) && !media.seeking)
         media.currentTime = Math.max(0,pos);

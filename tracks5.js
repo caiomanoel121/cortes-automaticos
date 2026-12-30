@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const motion = require('./motion');
+const look = require('./look');
 const clipTime = require('./clip-time');
 const clipSource = require('./clip-source');
 const {moveFilters} = require('./clip-render-effects');
@@ -24,7 +25,7 @@ function normalize(tracks = []) {
       ...(typeof t.hasAudio==='boolean'?{hasAudio:t.hasAudio}:{}),offset:number('offset',0),x:number('x',0,0,1),y:number('y',0,0,1),
       w:number('w',1,.0001,1),h:number('h',1,.0001,1),
       volume:number('volume',1,0,2),opacity:number('opacity',1,0,1),
-      muted:!!t.muted,hidden:!!t.hidden,locked:!!t.locked,linked:!!t.linked,...motion.normalize(t,'track')};
+      muted:!!t.muted,hidden:!!t.hidden,locked:!!t.locked,linked:!!t.linked,...motion.normalize(t,'track'),...(t.kind==='video' ? look.normalize(t) : {})};
   });
 }
 
@@ -50,8 +51,14 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
   if (!items.length && !square) return;
   if (!(Number.isFinite(duration) && duration>0 && Number.isFinite(speed) && speed>=.25 && speed<=4))
     throw new Error('Tempo ou velocidade inválida.');
-  const width = square || !horizontal ? 1080 : 1920;
-  const height = square || horizontal ? 1080 : 1920;
+  let width = square || !horizontal ? 1080 : 1920;
+  let height = square || horizontal ? 1080 : 1920;
+  // Em 720p ou 4K, posição e tamanho contam sobre o vídeo real.
+  let measured = !!square;
+  const measure = () => (measured = true,runVideo(tool('ffprobe'),['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','csv=p=0',file],line=>{
+    const [w,h] = String(line).trim().split(',').map(Number);
+    if (w>1 && h>1) { width = w; height = h; }
+  }));
   const args = ['-nostdin','-v','error','-filter_complex_threads','2','-i',file];
   const graph = [], audio = ['[0:a]'], sources = new Map();
   let picture = '[0:v]', count = 0;
@@ -77,6 +84,7 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
         throw new Error('Falha na fonte de '+t.name+': '+error.message);
       }
     }
+    if (t.kind==='video' && !t.hidden && !measured) await measure();
     if (!source.streams.has(t.kind)) throw new Error('Mídia incompatível em '+t.name);
     for (const {start,length,rate,offset} of segments(t,duration,keep,speed)){
       const id = ++count;
@@ -89,18 +97,21 @@ async function render({tracks,file,resolve,tool,runVideo,duration,horizontal,kee
         const w = Math.max(2,Math.round(width*t.w*most/2)*2), h = Math.max(2,Math.round(height*t.h*most/2)*2);
         const at = (node,size,own) => { const s = motion.bind(node,media), i = s.indexOf(';')+1; return s.slice(0,i)+size+'*'+s.slice(i)+'-'+own+'/2'; };
         graph.push(`[${source.index}:v]${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`+
-          `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,format=rgba,`+moveFilters(nodes,media,most).join(',')+`[v${id}]`);
-        graph.push(`${picture}[v${id}]overlay=x='${at(nodes.x,'W','w')}':y='${at(nodes.y,'H','h')}':eval=frame:eof_action=pass:`+
-          `enable='gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})'[out${id}]`);
+          `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,format=rgba[s${id}]`);
+        const shown = t.mask ? look.maskVideo(graph,`[s${id}]`,t.mask,id) : `[s${id}]`;
+        graph.push(shown+(t.mask ? 'format=rgba,' : '')+moveFilters(nodes,media,most).join(',')+`[v${id}]`);
+        look.compose(graph,{base:picture,layer:`[v${id}]`,next:`[out${id}]`,x:at(nodes.x,'W','w'),y:at(nodes.y,'H','h'),options:':eval=frame:eof_action=pass',blend:t.blend,width,height,
+          enable:`gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})`});
         picture = '[out'+id+']';
       } else if (t.kind==='video' && !t.hidden && t.opacity){
         const w = Math.max(2,Math.round(width*t.w/2)*2), h = Math.max(2,Math.round(height*t.h/2)*2);
         const x = Math.round(width*t.x), y = Math.round(height*t.y);
         graph.push(`[${source.index}:v]${trim},setpts=(PTS-STARTPTS)/${rate}+${start.toFixed(6)}/TB,`+
           `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,`+
-          `format=yuva420p,colorchannelmixer=aa=${t.opacity}[v${id}]`);
-        graph.push(`${picture}[v${id}]overlay=x=${x}+(${w}-w)/2:y=${y}+(${h}-h)/2:eof_action=pass:`+
-          `enable='gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})'[out${id}]`);
+          `format=yuva420p${t.mask ? `[s${id}]` : `,colorchannelmixer=aa=${t.opacity}[v${id}]`}`);
+        if (t.mask) graph.push(look.maskVideo(graph,`[s${id}]`,t.mask,id)+`colorchannelmixer=aa=${t.opacity}[v${id}]`);
+        look.compose(graph,{base:picture,layer:`[v${id}]`,next:`[out${id}]`,x:`${x}+(${w}-w)/2`,y:`${y}+(${h}-h)/2`,options:':eof_action=pass',blend:t.blend,width,height,
+          enable:`gte(t,${start.toFixed(6)})*lt(t,${(start+length).toFixed(6)})`});
         picture = '[out'+id+']';
       }
       const loud = nodes && nodes.volume, level = loud && loud.fixed ? loud.f() : t.volume;
