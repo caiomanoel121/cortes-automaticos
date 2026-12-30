@@ -74,7 +74,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','duck.js','caption-words.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','duck.js','caption-words.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -2827,7 +2827,7 @@ function clearResultPreviews(except) {
   for (const entry of fs.readdirSync(WORK,{withFileTypes:true}))
     if (entry.isDirectory() && entry.name !== 'previa-'+except && /^previa-[a-f0-9-]{36}$/.test(entry.name)) fs.rmSync(path.join(WORK,entry.name),{recursive:true,force:true,maxRetries:3});
 }
-async function previewResult(res,project,{clipId,at,kept}) {
+async function previewResult(res,project,{clipId,at,kept,plain}) {
   const {record} = project, saved = record.proposals.find(item => item.id === clipId);
   if (!saved || !Number.isFinite(at) || at < 0) return json(res,400,{error:'Escolha um ponto do corte.'});
   if (kept != null && (!Array.isArray(kept) || kept.length > 5000 || kept.some(r => !Number.isFinite(r?.start) || !Number.isFinite(r?.end) || r.end <= r.start)))
@@ -2847,6 +2847,8 @@ async function previewResult(res,project,{clipId,at,kept}) {
     await before;
     signal.throwIfAborted();
     const {clip,from} = clipTime.excerpt(saved,at,10,kept), keep = clipTime.keep(clip);
+    // Comparação: o mesmo pedaço sem as melhorias de som e imagem.
+    if (plain && clip.effects) clip.effects = editorEffects.withoutEnhance(clip.effects);
     const {captionEdits,burnCaptions,captionAlternative,...c} = clip, burn = burnCaptions ?? record.input.burnSubtitles;
     try { clearResultPreviews(base); } catch {}
     lastResult = {id:record.id,base};

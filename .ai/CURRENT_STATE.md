@@ -1,3 +1,6 @@
+# 0.12.0 (local, não publicada)
+0.12.0 pronta localmente: Melhorar áudio, Melhorar imagem, equalizador, nitidez, granulado e luz piscando. Funções com modelo aguardam decisão do dono. Não publicada.
+
 # 0.11.0 (local, não publicada)
 0.11.0 pronta localmente: narração, som em faixa, música que abaixa na fala, legenda animada e modelos salvos. Não publicada.
 

@@ -296,7 +296,7 @@
                   <div class="clip-native-caption-frame" aria-hidden="true">
                     <span id="clip-caption-on-video" class="clip-caption-on-frame" hidden></span>
                   </div>
-                  <div id="result-view" class="result-view" role="group" aria-label="Resultado" hidden><video id="result-video" controls playsinline aria-label="Resultado do corte"></video><button type="button" id="result-close">Voltar à prévia</button></div>
+                  <div id="result-view" class="result-view" role="group" aria-label="Resultado" hidden><video id="result-video" controls playsinline aria-label="Resultado do corte"></video><button type="button" id="result-before" aria-pressed="false">Ver antes</button><button type="button" id="result-close">Voltar à prévia</button></div>
                   <div id="clip-stage" class="clip-stage" hidden>
                     <div id="clip-canvas-area" class="clip-canvas-area">
                       <canvas id="clip-canvas" width="360" height="640" aria-label="Prévia do corte editado"></canvas>
@@ -400,7 +400,12 @@
                       <label>Transição de entrada e saída<select data-effect="transition"><option value="fade">Dissolver</option><option value="wipeX">Varredura horizontal</option><option value="wipeY">Varredura vertical</option></select></label>
                       <label>Cor da transição<select data-effect="fadeColor"><option value="black">Preto</option><option value="white">Branco</option></select></label></fieldset>
                     <fieldset data-tool="stabilize" data-lock="fx"><label class="editor-check"><input type="checkbox" data-effect="stabilize"> Estabilizar a imagem</label></fieldset>
-                    <fieldset data-tool="cleanup" data-lock="fx"><label class="editor-check"><input type="checkbox" data-effect="denoise"> Reduzir ruído constante</label>
+                    <fieldset data-tool="enhance" data-lock="fx"><div class="tr-row"><button id="enhance-audio" type="button" class="secondary" aria-pressed="false">Melhorar áudio</button><button id="enhance-image" type="button" class="secondary" aria-pressed="false">Melhorar imagem</button></div><small>Para comparar antes e depois, use “Ver resultado”.</small></fieldset>
+                    <fieldset data-tool="detail" data-lock="fx"><label>Tom frio ou quente <output>0</output><input data-effect="warmth" type="range" min="-100" max="100" step="1" value="0"></label>
+                      <label>Nitidez <output>0</output><input data-effect="sharpen" type="range" min="0" max="100" step="1" value="0"></label>
+                      <label>Granulado <output>0</output><input data-effect="grain" type="range" min="0" max="100" step="1" value="0"></label>
+                      <label class="editor-check"><input type="checkbox" data-effect="deflicker"> Reduzir luz piscando</label></fieldset>
+                    <fieldset data-tool="cleanup" data-lock="fx"><label>Equalizador<select data-effect="eq"><option value="flat">Sem equalizador</option></select></label><label class="editor-check"><input type="checkbox" data-effect="denoise"> Reduzir ruído constante</label>
                       <label class="editor-check"><input type="checkbox" data-effect="voice"> Realçar voz</label>
                       <label class="editor-check"><input type="checkbox" data-effect="normalizeAudio"> Nivelar variações de volume</label></fieldset>
                     <fieldset data-tool="sound-fades" data-lock="fx"><div class="editor-fx-grid"><label>Entrada do som (s)<input data-effect="audioIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do som (s)<input data-effect="audioOut" type="number" min="0" max="5" step="0.1"></label></div>
@@ -845,5 +850,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/duck.js"></script><script src="/caption-words.js"></script><script src="/tracks-ui.js"></script><script src="/voice-view.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/templates-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/duck.js"></script><script src="/caption-words.js"></script><script src="/tracks-ui.js"></script><script src="/voice-view.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/enhance-view.js"></script><script src="/templates-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

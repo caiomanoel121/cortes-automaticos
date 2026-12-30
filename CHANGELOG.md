@@ -1,3 +1,20 @@
+# 0.12.0
+
+## Melhorar áudio e imagem
+
+- **Melhorar áudio**: um botão liga redução de ruído, voz mais clara e volume igualado.
+- **Melhorar imagem**: um botão ajusta luz, contraste, cor e nitidez. Seus ajustes manuais continuam como estavam.
+- **Ver antes / Ver depois** no "Ver resultado", no mesmo ponto do vídeo.
+- **Equalizador** com opções prontas: voz nítida, voz encorpada, mais grave, mais agudo e som de telefone.
+- Novos ajustes: tom frio ou quente, nitidez, granulado e redução de luz piscando.
+
+Nitidez, granulado, luz piscando e as melhorias de som aparecem em "Ver resultado", não na prévia ao vivo.
+
+## Antes de voltar para uma versão antiga
+A 0.11.0 e as anteriores ignoram estes ajustes.
+
+Projetos, chaves e pastas são mantidos.
+
 # 0.11.0
 
 ## Áudio e modelos animados

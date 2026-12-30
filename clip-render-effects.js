@@ -41,6 +41,7 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   const shortEdge = fx.resolution === 'original' ? 1080 : Number(fx.resolution);
   const longEdge = Math.round(shortEdge*16/9);
   const width = horizontal ? longEdge : shortEdge, height = horizontal ? shortEdge : longEdge;
+  if (fx.deflicker) filters.push('deflicker=size=5:mode=pm');
   if (fx.stabilize) filters.push('deshake');
   if (fx.flipX) filters.push('hflip');
   if (fx.flipY) filters.push('vflip');
@@ -68,6 +69,9 @@ function videoGraph(parts,source,fx,{horizontal,seconds,ranges,clipStart,layers}
   }
   const [red,green,blue] = color.tint;
   if (red || green || blue) filters.push('colorbalance=rm='+red+':gm='+green+':bm='+blue);
+  const sharp = Math.min(100,(fx.sharpen || 0)+(fx.enhanceImage ? 30 : 0));
+  if (sharp) filters.push('unsharp=5:5:'+(sharp*.015).toFixed(3)+':5:5:0');
+  if (fx.grain) filters.push('noise=c0s='+Math.round(fx.grain*.3)+':c0f=t');
   if (fx.speed !== 1) filters.push('setpts=(PTS-STARTPTS)/'+fx.speed);
   if (fx.fps !== 'original') filters.push('fps='+fx.fps);
   const wipe = ['wipeX','wipeY'].includes(fx.transition) && (fx.videoIn || fx.videoOut);
@@ -159,12 +163,20 @@ function addFades(filters,name,from,to,seconds,extra = '') {
   if (fadeOut) filters.push(name+'=t=out:st='+(seconds-fadeOut).toFixed(6)+':d='+fadeOut.toFixed(6)+extra);
 }
 
+const equalizer = {
+  clear:'bass=g=-4:f=180,equalizer=f=3200:t=q:w=1.2:g=4',
+  warm:'bass=g=4:f=160,equalizer=f=400:t=q:w=1:g=-2,treble=g=-2:f=7000',
+  bass:'bass=g=7:f=110',
+  bright:'treble=g=6:f=5000',
+  phone:'highpass=f=350,lowpass=f=3200,equalizer=f=1500:t=q:w=1:g=4'
+};
 function audioGraph(fx,seconds,ranges,clipStart) {
   const filters = [];
   if (fx.speed !== 1) filters.push(tempo(fx.speed));
-  if (fx.denoise) filters.push('afftdn=nf=-30');
-  if (fx.voice) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
-  if (fx.normalizeAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');
+  if (fx.denoise || fx.enhanceAudio) filters.push('afftdn=nf=-30');
+  if (fx.voice || fx.enhanceAudio) filters.push('highpass=f=85,equalizer=f=2600:t=q:w=1:g=3');
+  if (equalizer[fx.eq]) filters.push(equalizer[fx.eq],'alimiter=limit=0.95:level=0:latency=1');
+  if (fx.normalizeAudio || fx.enhanceAudio) filters.push('acompressor=threshold=0.125:ratio=3:attack=10:release=150:makeup=1.8');
   if (!fx.mute && fx.keys?.volume) {
     const s = motion.bind(motion.clipNodes(fx).volume,sourceClock(ranges,clipStart,fx.speed)), i = s.indexOf(';')+1;
     filters.push("volume='"+s.slice(0,i)+'0.01*'+s.slice(i)+"':eval=frame");

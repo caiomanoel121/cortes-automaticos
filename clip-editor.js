@@ -548,7 +548,7 @@
     const change = () => {
       if (!canEditEffects() || (input.type === 'number' && !input.checkValidity())) return;
       const value = input.type === 'checkbox' ? input.checked :
-        ['look','resolution','fps','fadeColor','transition','audioCurve'].includes(key) ? input.value : Number(input.value);
+        ['look','eq','resolution','fps','fadeColor','transition','audioCurve'].includes(key) ? input.value : Number(input.value);
       if (clip.effects?.keys?.[key]) window.cortesMotionView.put(clip.effects,'clip',key,value,draftTime());
       else clip.effects = effects.normalize({...clip.effects,[key]:value},clip);
       const output = input.closest('label').querySelector('output');
