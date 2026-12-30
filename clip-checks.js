@@ -79,4 +79,9 @@ function faceRisk(face,box,framing) {
   const center=({left:.16,right:.84})[framing]??.5;
   return Math.min(3,Math.floor(Math.abs(x-center)*12));
 }
-module.exports={captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
+function spaceError(freeBytes,appDisk) {
+  if(!Number.isFinite(freeBytes)||freeBytes>=2*1024**3)return null;
+  const free='Só há '+(Math.floor(freeBytes/1024**3*10)/10).toFixed(1).replace('.',',')+' GB livres ';
+  return free+(appDisk ? 'no disco do aplicativo. Libere espaço para continuar.' : 'na pasta de vídeos. Libere espaço ou escolha outra pasta.');
+}
+module.exports={spaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};

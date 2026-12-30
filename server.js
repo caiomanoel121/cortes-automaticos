@@ -4181,6 +4181,16 @@ function wrapTitle(text) {
   return text.replace(/(.{1,34})(\s+|$)/g,'$1\n').trim();
 }
 
+async function freeBytes(folder) {
+  for (;;) {
+    try { const disk = await fs.promises.statfs(folder); return disk.bavail*disk.bsize; }
+    catch (error) {
+      const parent = path.dirname(folder);
+      if (error.code !== 'ENOENT' || parent === folder) return NaN;
+      folder = parent;
+    }
+  }
+}
 async function generateProject(body,respond,item) {
     if (waveformTask) return respond(409,{error:'Aguarde o carregamento da forma de onda.'});
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
@@ -4211,6 +4221,10 @@ async function generateProject(body,respond,item) {
         }
       }
     }
+    const videoSpace = checks.spaceError(await freeBytes(VIDEO_ARCHIVE));
+    if (videoSpace) return respond(409,{error:videoSpace,code:'space'});
+    const appSpace = checks.spaceError(await freeBytes(WORK),true);
+    if (appSpace) return respond(409,{error:appSpace});
     const requestedDuration = Number(body.duration);
     let contextRange = CONTEXT_DURATIONS[body.durationMode] && Object.hasOwn(CONTEXT_DURATIONS,body.durationMode) ? CONTEXT_DURATIONS[body.durationMode] : null;
     if(!contextRange){
@@ -4230,8 +4244,8 @@ async function generateProject(body,respond,item) {
     if (cloud && !cloud.key) return respond(400,{error:cloud.missing});
     const settings = aiSettings();
     if (settings.provider === 'api') {
-      if (!globalThis.CORTES_AI_API_KEY) return respond(400,{error:'Configure e salve a chave da API na seção de IA antes de gerar os cortes.'});
-      if (!settings.apiModel) return respond(400,{error:'Informe o modelo da API na configuração de IA.'});
+      if (!globalThis.CORTES_AI_API_KEY) return respond(400,{error:'Configure e salve a chave da API na seção de IA antes de gerar os cortes.',code:'ai'});
+      if (!settings.apiModel) return respond(400,{error:'Informe o modelo da API na configuração de IA.',code:'ai'});
     }
     let modelPlan;
     if(diag&&settings.provider==='ollama'){
@@ -4252,7 +4266,7 @@ async function generateProject(body,respond,item) {
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
     if(process.env.CORTES_PILOT && settings.provider==='ollama' && ollama.selectedInstalled){
       const inspected=await require('./model-reuse').inspectModel(process.env.OLLAMA_MODELS,ai.model,{full:false});
-      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações, use Verificar e reparar modelo.'});
+      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações, use Verificar e reparar modelo.',code:'ai'});
     }
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
     if (needsSetup && ollamaPull.phase==='pulling' && !activeOllamaSetup)

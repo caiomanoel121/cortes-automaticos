@@ -108,8 +108,8 @@ window.pilotUI={async pressure(low){
  });
  save();
 }};
-new MutationObserver(async()=>{
- const error=el('error');if(error.classList.contains('hidden')||!error.textContent.trim())return;
- const text=error.textContent.trim().slice(0,300);await loaded;add('error/'+text,text,true);save();
-}).observe(el('error'),{attributes:true,childList:true,subtree:true});
+for(const [error,shown] of [[el('error'),el('error')],[el('create-error'),el('create-error').querySelector('span')]])new MutationObserver(async()=>{
+ if(error.hidden||error.classList.contains('hidden')||!shown.textContent.trim())return;
+ const text=shown.textContent.trim().slice(0,300);await loaded;add('error/'+text,text,true);save();
+}).observe(error,{attributes:true,childList:true,subtree:true});
 })();

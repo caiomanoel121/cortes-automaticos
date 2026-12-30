@@ -51,6 +51,19 @@
     if (queue.open) $('#queue-links').focus();
   };
 
+  const errorBox = $('#create-error'), errorText = errorBox.querySelector('span'), errorButton = errorBox.querySelector('button');
+  function showError(message, code) {
+    const help = message ? prefs.errorHelp(code) : null;
+    errorText.textContent = message || '';
+    errorBox.hidden = !message;
+    errorButton.hidden = !help;
+    if (!help) return;
+    errorButton.textContent = help.label;
+    errorButton.onclick = () => window.cortesLayout.showPage('settings', {target: help.target, focus: true});
+  }
+  window.cortesCreate = {showError};
+  $('#video-url').addEventListener('input', () => showError());
+
   window.cortesSimple = {options: () => ({audioFirst: false, simple: {
     layout: state.layout, corner: state.corner, captionStyle: state.captionStyle === 'off' ? 'clean' : state.captionStyle,
     hook: false, cover: false, audioFirst: false, openEditor: true, request: ''}})};

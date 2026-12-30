@@ -38,3 +38,23 @@ test('a fila leva o estilo escolhido na tela Criar',()=>{
   assert.match(read('workflow-ui.js'),/\.\.\.window\.cortesSimple\?\.options\(\)/);
   assert.match(read('server.js'),/const request = \{audioFirst:opts\.audioFirst === true,simple:opts\.simple,/);
 });
+
+test('pouco espaço é avisado antes de baixar',()=>{
+  const {spaceError}=require('./clip-checks'),gb=1024**3;
+  assert.equal(spaceError(2*gb),null);assert.equal(spaceError(NaN),null);
+  assert.equal(spaceError(1.5*gb),'Só há 1,5 GB livres na pasta de vídeos. Libere espaço ou escolha outra pasta.');
+  assert.equal(spaceError(.5*gb,true),'Só há 0,5 GB livres no disco do aplicativo. Libere espaço para continuar.');
+  assert.match(spaceError(2*gb-1),/^Só há 1,9 GB/);
+});
+test('erro oferece o próximo passo',()=>{
+  assert.deepEqual(p.errorHelp('youtube'),{label:'Entrar no YouTube',target:'youtube-session'});
+  assert.deepEqual(p.errorHelp('space'),{label:'Escolher outra pasta',target:'videos-dir'});
+  assert.deepEqual(p.errorHelp('ai'),{label:'Configurar a IA',target:'ai-provider'});
+  assert.equal(p.errorHelp(),null);assert.equal(p.errorHelp('toString'),null);
+});
+test('erro da tela Criar aparece junto do link',()=>{
+  const at=id=>html.indexOf('id="'+id+'"');
+  assert.ok(at('create-error')>at('video-url')&&at('create-error')<at('create-summary'));
+  const app=read('app.js'),submit=app.slice(app.indexOf("$('#create-form').addEventListener"));
+  assert.doesNotMatch(submit.slice(0,submit.indexOf('\n});')),/errorBox/);
+});

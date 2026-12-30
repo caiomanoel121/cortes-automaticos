@@ -36,5 +36,11 @@
     if (autoExport) detail += one ? ', exportado sem revisar' : ', exportados sem revisar';
     return {title, detail};
   }
-  return {DEFAULTS, parse, serialize, isLong, summary};
+  const help = {
+    youtube: {label: 'Entrar no YouTube', target: 'youtube-session'},
+    space: {label: 'Escolher outra pasta', target: 'videos-dir'},
+    ai: {label: 'Configurar a IA', target: 'ai-provider'}
+  };
+  const errorHelp = code => Object.hasOwn(help, code) ? help[code] : null;
+  return {DEFAULTS, parse, serialize, isLong, summary, errorHelp};
 });

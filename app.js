@@ -80,7 +80,7 @@ async function api(url, body) {
   const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortes-Token': await window.cortesSecure.sessionToken() }, body: JSON.stringify(body) } : {};
   const response = await fetch(url, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Ocorreu um erro.');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Ocorreu um erro.'), {code: data.code || (data.youtubeLoginRequired ? 'youtube' : undefined)});
   return data;
 }
 async function checkTools() {
@@ -328,11 +328,12 @@ function renderJob(job) {
     stopPolling(); showIdle(); refreshStoredProjects();
     if (job.diagnostics && Object.keys(job.diagnostics).length) setProjectStatusVisible(true);
     if (job.phase === 'error') {
-      errorBox.textContent = job.message;
-      errorBox.classList.remove('hidden');
       if (job.youtubeLoginRequired) {
         window.cortesLayout.showPage('create');
-        youtubeSessionPanel.open = true;
+        window.cortesCreate.showError(job.message, 'youtube');
+      } else {
+        errorBox.textContent = job.message;
+        errorBox.classList.remove('hidden');
       }
     }
     else toast(job.message || 'Processamento cancelado.');
@@ -1095,11 +1096,10 @@ const burnOnExport = $('#burn-on-export');
 $('#create-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (startingJob || generate.disabled) return;
-  errorBox.classList.add('hidden');
+  window.cortesCreate.showError();
   const link = urlInput.value.trim();
   if (!usingLocalVideo && !link) {
-    errorBox.textContent = 'Cole o link do vídeo ou escolha um arquivo do PC.';
-    errorBox.classList.remove('hidden');
+    window.cortesCreate.showError('Cole o link do vídeo ou escolha um arquivo do PC.');
     urlInput.focus();
     return;
   }
@@ -1125,9 +1125,7 @@ $('#create-form').addEventListener('submit', async event => {
     jobPollActive = true;
     pollJobStatus();
   } catch (error) {
-    errorBox.textContent = error.message;
-    errorBox.classList.remove('hidden');
-    if (source.useYoutubeSession) youtubeSessionPanel.open = true;
+    window.cortesCreate.showError(error.message, error.code);
     checkOllama();
   } finally {
     startingJob = false;
@@ -1175,6 +1173,7 @@ function setVideoSource(file) {
   chooseVideoFile.textContent = usingLocalVideo ? 'Trocar arquivo' : 'Escolher arquivo';
   $('#local-video-name').textContent = file?.name || '';
   errorBox.classList.add('hidden');
+  window.cortesCreate.showError();
 }
 chooseVideoFile.addEventListener('click', async () => {
   try {
