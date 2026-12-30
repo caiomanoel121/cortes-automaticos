@@ -1,0 +1,65 @@
+{
+ "version": 1,
+ "id": "00000000-0000-4000-8000-000000000005",
+ "archive": "arquivo",
+ "createdAt": 1,
+ "sourceDuration": 120,
+ "meta": {
+  "title": "Exemplo 5"
+ },
+ "input": {
+  "horizontal": false,
+  "burnSubtitles": true,
+  "enhancements": {}
+ },
+ "segments": [
+  {
+   "start": 0,
+   "end": 4,
+   "text": "Olá mundo"
+  }
+ ],
+ "completed": [],
+ "studioVersion": 5,
+ "proposals": [
+  {
+   "id": 0,
+   "start": 5,
+   "end": 35,
+   "suggestedStart": 5,
+   "suggestedEnd": 35,
+   "selected": true,
+   "title": "Faixas",
+   "manualBounds": true,
+   "square": true,
+   "format": "vertical",
+   "effects": {
+    "speed": 1.5,
+    "volume": 150,
+    "overlays": []
+   },
+   "tracks": [
+    {
+     "id": "a",
+     "asset": "x",
+     "kind": "audio",
+     "start": 0,
+     "end": 5,
+     "offset": 0,
+     "volume": 1,
+     "linked": true
+    },
+    {
+     "id": "b",
+     "asset": "y",
+     "kind": "image",
+     "start": 2,
+     "end": 9,
+     "offset": 0,
+     "volume": 1,
+     "linked": false
+    }
+   ]
+  }
+ ]
+}

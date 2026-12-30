@@ -1,0 +1,197 @@
+// Dono do projeto aberto no editor: seleção, histórico único e gravação automática.
+(function (factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else window.cortesStoreFactory = api;
+})(function () {
+  const KEYS = ['start','end','selected','discardReason','manualBounds','pieces','markers','captionPos','captionEdits','captionTimes',
+    'captionStyle','burnCaptions','tracks','customCaptions','square','layout','format','faceTrack','effects','title','titleEdited'];
+  // Valor que o servidor entende como "sem este ajuste".
+  const empty = project => ({manualBounds:false,pieces:null,markers:[],captionPos:null,captionEdits:[],captionTimes:[],
+    captionStyle:'clean',burnCaptions:!!project.burnSubtitles,tracks:[],customCaptions:null,square:false,layout:null,
+    format:project.horizontal ? 'horizontal' : 'vertical',faceTrack:null,effects:null});
+  const blank = value => value == null || value === false || Array.isArray(value) && !value.length;
+
+  function clipState(clip) {
+    const state = {};
+    for (const key of KEYS) if (!blank(clip[key]) || key === 'selected' || key === 'burnCaptions' && clip[key] === false) state[key] = clip[key];
+    return JSON.stringify(state);
+  }
+  const capture = project => ({clips:project.clips.map(clip => [clip.id,clipState(clip)]),
+    globalTracks:JSON.stringify(project.globalTracks || []),skipPauses:!!project.skipPauses});
+  const same = (a,b) => a.globalTracks === b.globalTracks && a.skipPauses === b.skipPauses && a.clips.length === b.clips.length &&
+    a.clips.every(([id,state],i) => id === b.clips[i][0] && state === b.clips[i][1]);
+
+  function apply(project,state) {
+    const saved = new Map(state.clips), defaults = empty(project);
+    for (const clip of project.clips) {
+      const next = saved.get(clip.id);
+      if (next === undefined || next === clipState(clip)) continue;
+      const fields = JSON.parse(next), title = clip.title;
+      for (const key of KEYS) {
+        if (Object.hasOwn(fields,key)) clip[key] = fields[key];
+        else if (clip[key] === undefined || blank(clip[key]) && key !== 'burnCaptions') continue;
+        else if (Object.hasOwn(defaults,key)) clip[key] = structuredClone(defaults[key]);
+        else delete clip[key];
+      }
+      // Sem a marca, o servidor manteria o título que acabou de ser desfeito.
+      if (clip.title !== title) clip.titleEdited = true;
+    }
+    project.globalTracks = JSON.parse(state.globalTracks);
+    project.skipPauses = state.skipPauses;
+  }
+
+  function payload(project) {
+    return {id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,clips:project.clips.map(clip => {
+      const result = {id:clip.id,start:clip.start,end:clip.end,selected:clip.selected,discardReason:clip.discardReason};
+      if (clip.exported) return result;
+      for (const key of KEYS) if (!(key in result)) result[key] = clip[key];
+      if (!clip.titleEdited) result.title = undefined;
+      return result;
+    })};
+  }
+
+  function createStore({save,structural,delay = 1250,retry = 5000,limit = 80,
+    setTimer = (fn,ms) => setTimeout(fn,ms),clearTimer = id => clearTimeout(id),now = () => Date.now()}) {
+    let project = null, base = null, past = [], future = [], pending = null, timer = null, saving = null;
+    let dragging = null, saveState = 'saved', selection = {kind:'clip',ids:[]}, scope = 'clip', busy = false;
+    const listeners = new Set();
+    const emit = (type,detail) => { for (const fn of listeners) fn(type,detail); };
+    const setSave = value => { if (value !== saveState) { saveState = value; emit('save'); } };
+
+    function schedule(ms = delay) {
+      clearTimer(timer);
+      timer = setTimer(() => flush().catch(() => {}),ms);
+    }
+    function queue() {
+      pending = project;
+      if (saveState !== 'error') setSave('saving');
+      schedule();
+    }
+    function flush() {
+      clearTimer(timer);
+      if (saving) return saving;
+      if (!pending) return Promise.resolve();
+      saving = (async () => {
+        while (pending) {
+          const current = pending;
+          pending = null;
+          try { await save(payload(current),current); }
+          catch (error) {
+            // Um projeto que já foi fechado não volta para a fila do que está aberto.
+            if (current === project && !pending) pending = current;
+            setSave('error');
+            emit('error',error);
+            throw error;
+          }
+        }
+        setSave('saved');
+      })().finally(() => {
+        saving = null;
+        if (saveState === 'error' && pending) schedule(retry);
+      });
+      return saving;
+    }
+
+    function push(entry) {
+      past.push(entry);
+      if (past.length > limit) past.shift();
+      future = [];
+    }
+    function commit(label = 'Editar',{group} = {}) {
+      if (!project || dragging) return false;
+      const after = capture(project);
+      if (same(base,after)) return false;
+      const last = past.at(-1), time = now();
+      if (group && last?.group === group && !future.length && time-last.time < 750) Object.assign(last,{after,time});
+      else push({label,group,time,before:base,after});
+      base = after;
+      queue();
+      emit('change');
+      return true;
+    }
+    function guard() {
+      const after = capture(project), old = new Map(base.clips);
+      if (project.clips.some((clip,i) => clip.exported && after.clips[i][1] !== old.get(clip.id))) {
+        apply(project,base);
+        throw new Error('Abra uma cópia para editar este corte.');
+      }
+    }
+    function edit(label,change,options) {
+      commit();
+      try { change(project); }
+      catch (error) { apply(project,base); throw error; }
+      guard();
+      return commit(label,options);
+    }
+
+    async function step(from,to,side) {
+      commit();
+      if (!project || busy || dragging || !from.length) return false;
+      const entry = from.at(-1), target = entry[side];
+      if (entry.cuts) {
+        busy = true;
+        try {
+          await flush();
+          const id = project.id, result = await structural('restore-cuts',{state:entry.cuts[side]});
+          if (project?.id !== id) return false;
+          project = result.draft;
+        } finally { busy = false; }
+      }
+      from.pop();
+      to.push(entry);
+      apply(project,target);
+      base = capture(project);
+      queue();
+      const other = new Map((side === 'before' ? entry.after : entry.before).clips);
+      emit('restore',{entry,clipId:target.clips.find(([id,state]) => other.get(id) !== state)?.[0],replaced:!!entry.cuts});
+      return true;
+    }
+
+    return {
+      open(next) {
+        const fresh = capture(next);
+        const keep = project?.id === next.id && same(base,fresh);
+        if (project && project.id !== next.id && pending) flush().catch(() => {});
+        else if (pending) pending = null;
+        project = next;
+        base = fresh;
+        dragging = null;
+        if (!keep) { past = []; future = []; selection = {kind:'clip',ids:[]}; scope = 'clip'; }
+        emit('open');
+      },
+      close() { project = base = dragging = null; past = []; future = []; emit('open'); },
+      commit,edit,flush,queue,
+      begin(label) { commit(); dragging = {label}; },
+      preview(change) { if (!dragging) return; apply(project,base); change(project); emit('preview'); },
+      end() { if (!dragging) return false; const {label} = dragging; dragging = null; guard(); return commit(label); },
+      cancel() { if (!dragging) return; dragging = null; apply(project,base); emit('restore',{}); },
+      async structural(action,fields,label = 'Mudar cortes') {
+        commit();
+        if (busy) throw new Error('Aguarde a mudança anterior terminar.');
+        busy = true;
+        try {
+          await flush();
+          const before = base, id = project.id;
+          const result = await structural(action,fields);
+          if (project?.id !== id || !result.draft) return result;
+          project = result.draft;
+          base = capture(project);
+          if (result.cutState) push({label,time:now(),before,after:base,cuts:result.cutState});
+          emit('change');
+          return result;
+        } finally { busy = false; }
+      },
+      undo:() => step(past,future,'before'),
+      redo:() => step(future,past,'after'),
+      select(next) { selection = next; emit('select'); },
+      setScope(next) { scope = next; selection = {kind:'clip',ids:[]}; emit('select'); },
+      subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+      get project() { return project; }, get selection() { return selection; }, get scope() { return scope; },
+      get saveState() { return saveState; }, get canUndo() { return past.length > 0; }, get canRedo() { return future.length > 0; },
+      get undoLabel() { return past.at(-1)?.label; }, get redoLabel() { return future.at(-1)?.label; },
+      get pending() { return !!pending || !!saving; }, get busy() { return busy; }
+    };
+  }
+  return {createStore,capture,apply,payload,KEYS};
+});

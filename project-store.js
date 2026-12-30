@@ -21,9 +21,11 @@ function writeAtomicJson(file,value) {
 }
 
 function projectStore(directory) {
-  const summaries = new Map();
+  const summaries = new Map(), originals = new Set();
+  const usesNewFields = record => record.proposals?.some(clip => clip.pieces || clip.markers?.length || clip.captionPos);
   const validId = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
   const fileFor = id => path.join(directory, id + '.json');
+  const backupFor = id => path.join(directory, id + '.antes-0.8.json');
 
   function read(id) {
     if (!validId(id)) return null;
@@ -32,9 +34,19 @@ function projectStore(directory) {
     return record;
   }
 
+  // As versões anteriores não entendem trechos: guarda o projeto como estava, uma única vez.
+  function keepOriginal(id) {
+    if (originals.has(id)) return;
+    try {
+      if (!usesNewFields(JSON.parse(fs.readFileSync(fileFor(id),'utf8')))) fs.copyFileSync(fileFor(id),backupFor(id),fs.constants.COPYFILE_EXCL);
+    } catch (error) { if (!['EEXIST','ENOENT'].includes(error.code)) throw error; }
+    originals.add(id);
+  }
+
   function save(record) {
     if (!validId(record.id)) throw Error('Identificador de projeto inválido.');
     summaries.delete(record.id);
+    if (usesNewFields(record)) keepOriginal(record.id);
     record.updatedAt = Date.now();
     writeAtomicJson(fileFor(record.id),record);
   }
@@ -42,6 +54,7 @@ function projectStore(directory) {
   function remove(id) {
     if (!validId(id)) return false;
     summaries.delete(id);
+    fs.rmSync(backupFor(id),{force:true});
     try { fs.unlinkSync(fileFor(id)); }
     catch (error) {
       if (error.code === 'ENOENT') return false;
@@ -105,7 +118,8 @@ function prepareSelections(proposals, edits, duration) {
     const discardReason = edit.selected ? undefined : edit.discardReason;
     return {...proposal, discardReason, suggestedStart:proposal.suggestedStart ?? proposal.start,
       suggestedEnd:proposal.suggestedEnd ?? proposal.end, start:edit.start, end:edit.end, selected:edit.selected,
-      manualBounds:proposal.manualBounds || edit.start !== proposal.start || edit.end !== proposal.end};
+      manualBounds:typeof edit.manualBounds === 'boolean' ? edit.manualBounds :
+        proposal.manualBounds || edit.start !== proposal.start || edit.end !== proposal.end};
   });
 }
 

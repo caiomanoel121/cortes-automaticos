@@ -1550,6 +1550,17 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.deepEqual(joined.draft.clips.map(({start,end}) => [start,end]),[[0,12]]);
     const splitAgain = await api('/api/projects/split',{id,clipId:9,at:6,clips:joined.draft.clips});
     assert.equal(splitAgain.status,200,splitAgain.error);
+    const undone = await api('/api/projects/restore-cuts',{id,state:splitAgain.cutState.before,clips:splitAgain.draft.clips});
+    assert.deepEqual(undone.draft.clips.map(({start,end}) => [start,end]),[[0,12]]);
+    const redone = await api('/api/projects/restore-cuts',{id,state:splitAgain.cutState.after,clips:undone.draft.clips});
+    assert.deepEqual(redone.draft.clips,splitAgain.draft.clips);
+    assert.equal((await api('/api/projects/restore-cuts',{id,state:'outro',clips:redone.draft.clips})).status,409);
+    const asPiece = redone.draft.clips.map((item,index) => index ? item : {...item,pieces:[{id:'b',start:3,end:6},{id:'a',start:0,end:2}]});
+    assert.equal((await api('/api/projects/save',{id,clips:asPiece})).status,200);
+    const invalid = await api('/api/projects/save',{id,clips:asPiece.map((item,index) => index ? item : {...item,pieces:[{id:'b',start:3,end:600}]})});
+    assert.equal(invalid.status,400);
+    const reset = await api('/api/projects/save',{id,clips:asPiece.map((item,index) => index ? item : {...item,pieces:null})});
+    assert.equal(reset.status,200);
     assert.equal((await api('/api/projects/export',{id,clips:splitAgain.draft.clips.map((item,index) => ({...item,selected:index===1}))})).status,200);
     const {result} = await state('done');
     assert.equal(result.clips.length,1);

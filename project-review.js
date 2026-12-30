@@ -70,6 +70,7 @@ function seekDraftTime(time,playingRange = false) {
 }
 
 function queueCaptionDraft(clip) {
+  noteEdit('caption');
   pendingCaptionDrafts.set(draftProject.id + ':' + clip.id,{
     id:draftProject.id,clipId:clip.id,captionEdits:clip.captionEdits || [],captionTimes:clip.captionTimes,
     captionStyle:clip.captionStyle,burnCaptions:clip.burnCaptions
@@ -272,6 +273,8 @@ function showDraftReview(project) {
   const previousId = sameProject ? draftProject.clips[draftIndex]?.id : null;
   const hadComparison = sameProject && draftProject.comparison;
   draftProject = project;
+  cortesStore.open(project);
+  syncHistory();
   for (const clip of project.clips) {
     if (clip.teaser && !originalHookBounds.has(clip)) originalHookBounds.set(clip,{start:clip.start,end:clip.end});
   }
@@ -341,51 +344,74 @@ function enterEditMode(){
 $('#draft-edit').onclick=enterEditMode;
 $('#draft-review .editor-library-body').append($('#draft-caption-panel'));
 
-function editedClips(project){
-  return project.clips.map(
-      ({id,start,end,selected,discardReason,captionEdits,captionTimes,captionStyle,burnCaptions,tracks,customCaptions,square,layout,format,faceTrack,effects,title,titleEdited,exported}) => ({
-        id,start,end,selected,discardReason,...(exported ? {} : {captionEdits,captionTimes,captionStyle,burnCaptions,tracks,customCaptions,square,layout,format,faceTrack,effects,titleEdited,title:titleEdited ? title : undefined})
-      }));
+const cortesStore = window.cortesStore = window.cortesStoreFactory.createStore({
+  async save(payload) {
+    if (jobPollActive) return;
+    await flushCaptionDrafts();
+    if (jobPollActive) return;
+    await api('/api/projects/save',{...payload,whisperX:draftWhisperX.checked});
+    if (payload.id === draftProject?.id) $('#draft-save').title = 'Último salvamento automático às '+new Date().toLocaleTimeString();
+  },
+  structural:(action,fields) => api('/api/projects/'+action,{...window.cortesStoreFactory.payload(draftProject),
+    whisperX:draftWhisperX.checked,...fields})
+});
+const editorReady = () => draftProject && !draftSubmitting && !draftReview.classList.contains('hidden') && !jobPollActive;
+let pointerHeld = false;
+// Compara o projeto com o último passo: só grava e entra no desfazer o que mudou.
+function noteEdit(group){
+  if(editorReady() && !pointerHeld)cortesStore.commit(undefined,{group});
 }
-
-let pendingEditor,editorTimer,editorSaving;
-function queueEditorSave(){
-  if(!draftProject || draftSubmitting || draftReview.classList.contains('hidden') || jobPollActive)return;
-  pendingEditor=draftProject;
-  clearTimeout(editorTimer);
-  editorTimer=setTimeout(()=>flushEditorSave().catch(error=>{
-    $('#draft-message').textContent='Não foi possível salvar a revisão. '+error.message;
-  }),1250);
+function queueEditorSave(group){
+  if(!editorReady())return;
+  noteEdit(typeof group==='string' ? group : undefined);
+  cortesStore.queue();
 }
-async function flushEditorSave(){
-  clearTimeout(editorTimer);
-  if(editorSaving)return editorSaving;
-  if(!pendingEditor)return;
-  editorSaving=(async()=>{
-    while(pendingEditor){
-      const project=pendingEditor;
-      pendingEditor=null;
-      if(project!==draftProject || jobPollActive)continue;
-      try{
-        await flushCaptionDrafts();
-        if(project!==draftProject || jobPollActive)continue;
-        const payload={id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,clips:editedClips(project),whisperX:draftWhisperX.checked};
-        await api('/api/projects/save',payload);
-        if(project===draftProject)$('#draft-save').title='Último salvamento automático às '+new Date().toLocaleTimeString();
-      }catch(error){
-        if(project===draftProject)pendingEditor=project;
-        throw error;
-      }
-    }
-  })().finally(()=>{editorSaving=null;});
-  return editorSaving;
+const flushEditorSave = () => { noteEdit(); return cortesStore.flush(); };
+async function stepEditor(redo){
+  if(!editorReady() || cortesStore.busy)return;
+  try{ await (redo ? cortesStore.redo() : cortesStore.undo()); }
+  catch(error){ $('#draft-message').textContent=error.message; }
+  syncHistory();
 }
-draftReview.addEventListener('change',queueEditorSave);
-draftReview.addEventListener('pointerup',event=>{
-  if(event.target.closest('#clip-tracks,#timeline-trim-rail,.editor-canvas'))queueEditorSave();
+function syncHistory(){
+  for(const [id,ready,label,verb] of [['#editor-undo',cortesStore.canUndo,cortesStore.undoLabel,'Desfazer'],
+    ['#editor-redo',cortesStore.canRedo,cortesStore.redoLabel,'Refazer']]){
+    $(id).disabled=!ready || draftSubmitting;
+    $(id).title=verb+(label && label!=='Editar' ? ': '+label.toLowerCase() : '');
+  }
+}
+cortesStore.subscribe((type,detail) => {
+  if(type==='error')$('#draft-message').textContent='Não foi possível salvar a revisão. Suas mudanças continuam na tela e o app vai tentar de novo. '+detail.message;
+  if(type==='restore'){
+    const time=draftTime(), current=draftProject.clips[draftIndex]?.id;
+    if(detail.replaced)draftProject=cortesStore.project;
+    const index=draftProject.clips.findIndex(clip => clip.id===(detail.clipId ?? current));
+    draftIndex=Math.max(0,index>=0 ? index : Math.min(draftIndex,draftProject.clips.length-1));
+    loadDraftClip();
+    renderDraftCuts();
+    if(draftProject.clips[draftIndex].id===current)seekDraftTime(time);
+  }
+  syncHistory();
+});
+$('#editor-undo').onclick=()=>stepEditor(false);
+$('#editor-redo').onclick=()=>stepEditor(true);
+draftReview.addEventListener('change',()=>queueEditorSave());
+draftReview.addEventListener('click',()=>noteEdit());
+draftReview.addEventListener('pointerdown',()=>{pointerHeld=true;},true);
+for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{
+  if(!pointerHeld)return;
+  // Um arraste inteiro vira um passo, depois que os controles terminam de reagir.
+  setTimeout(()=>{pointerHeld=false;noteEdit();},0);
+},true);
+draftReview.addEventListener('keydown',event=>{
+  const key=event.key.toLowerCase();
+  if(!(event.ctrlKey||event.metaKey) || event.altKey || !['z','y'].includes(key) ||
+    event.target.closest('textarea,input:not([type="range"]):not([type="checkbox"]),select,[contenteditable]'))return;
+  event.preventDefault();
+  stepEditor(event.shiftKey || key==='y');
 });
 window.addEventListener('beforeunload',event=>{
-  if(!pendingEditor && !editorSaving)return;
+  if(!cortesStore.pending)return;
   event.returnValue=false;
   flushEditorSave().catch(error=>toast(error.message));
 });
@@ -578,7 +604,6 @@ function renderDraftDuration(clip) {
   $('#draft-extend-end').disabled = clip.exported || clip.end >= media.end;
 }
 
-const trimHistory=new WeakMap();
 function suggestTrim(clip,media,action,cues=[]) {
   if(action==='speech'){
     const valid=cues.filter(c=>c.end>clip.start && c.start<clip.end && c.end>c.start);
@@ -590,17 +615,7 @@ function suggestTrim(clip,media,action,cues=[]) {
   const shift=Math.max(media.start-clip.start,Math.min(action,media.end-clip.end));
   return {start:clip.start+shift,end:clip.end+shift};
 }
-function recordTrim(clip) {
-  const history=trimHistory.get(clip) || {past:[],future:[]};
-  history.past.push({start:clip.start,end:clip.end});
-  if(history.past.length>80)history.past.shift();
-  history.future=[];
-  trimHistory.set(clip,history);
-}
 function syncTrim(clip){
-  const history=trimHistory.get(clip);
-  $('#trim-back').disabled=clip.exported || !history?.past.length;
-  $('#trim-forward').disabled=clip.exported || !history?.future.length;
   const media=draftMediaBounds(clip);
   $('#trim-left').disabled=clip.exported || clip.start<=media.start;
   $('#trim-right').disabled=clip.exported || clip.end>=media.end;
@@ -609,21 +624,15 @@ function syncTrim(clip){
 function applyTrim(action){
   const clip=draftProject?.clips[draftIndex];
   if(!clip || clip.exported || draftSubmitting || !readDraftBounds())return;
-  const history=trimHistory.get(clip);
-  const undo=action==='past'||action==='future';
-  const target=undo?history?.[action].at(-1):suggestTrim(clip,draftMediaBounds(clip),action,previewCues);
+  const target=suggestTrim(clip,draftMediaBounds(clip),action,previewCues);
   if(!target){$('#draft-message').textContent='Sem fala suficiente para ajustar. Confira as legendas.';return;}
-  if(undo){
-    history[action].pop();
-    history[action==='past'?'future':'past'].push({start:clip.start,end:clip.end});
-  }
-  setDraftBoundsFromTimeline(target.start,target.end,undo);
+  setDraftBoundsFromTimeline(target.start,target.end);
   seekDraftTime(clip.start);
 }
-for(const [key,action] of Object.entries({back:'past',forward:'future',left:-1,right:1,speech:'speech'})){
+for(const [key,action] of Object.entries({left:-1,right:1,speech:'speech'})){
   $('#trim-'+key).onclick=()=>applyTrim(action);
 }
-function readDraftBounds(exact,restoring=false) {
+function readDraftBounds(exact) {
   const clip = draftProject.clips[draftIndex];
   if (clip.exported) return true;
   const [start,end] = ['start','end'].map(field => {
@@ -637,8 +646,7 @@ function readDraftBounds(exact,restoring=false) {
     return false;
   }
   const changed = clip.start !== start || clip.end !== end;
-  if(changed && !restoring) recordTrim(clip);
-  Object.assign(clip,{start,end});
+  Object.assign(clip,{start,end},changed ? {manualBounds:true} : {});
   if (changed) {
     draftVideo.pause();
     draftEnd = null;
@@ -654,7 +662,7 @@ function readDraftBounds(exact,restoring=false) {
   return true;
 }
 
-function setDraftBoundsFromTimeline(start,end,restoring=false) {
+function setDraftBoundsFromTimeline(start,end) {
   const clip=draftProject?.clips[draftIndex];
   if(!clip || clip.exported || draftSubmitting)return;
   const media=draftMediaBounds(clip);
@@ -666,7 +674,7 @@ function setDraftBoundsFromTimeline(start,end,restoring=false) {
     $('#draft-' + key).value = formatBound(value);
     $('#draft-' + key + '-range').value = String(value);
   }
-  if (readDraftBounds({start,end},restoring)) refreshDraftSpeech();
+  if (readDraftBounds({start,end})) refreshDraftSpeech();
 }
 
 async function refreshDraftSpeech() {
@@ -1093,11 +1101,11 @@ async function submitDraft(action,variant) {
   buttons.forEach(button => { button.disabled = true; });
   draftCaptionFields.disabled = $('#clip-caption-options').disabled = true;
   const project = draftProject;
-  const point = ['undo-cut','redo-cut','delete-cut','move-cut','split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftTime()} : {};
+  const point = ['delete-cut','move-cut','split','manual-cut','duplicate-cut','join-cut'].includes(action) ? {clipId:project.clips[draftIndex].id,at:draftTime()} : {};
   if (['split','manual-cut','join-cut'].includes(action)) draftVideo.pause();
   try {
-    clearTimeout(editorTimer);
-    if(editorSaving)await editorSaving;
+    cortesStore.commit();
+    await cortesStore.flush();
     if(action==='export' && variant!=='solo' && project.globalTracks?.length && !$('#draft-montage').checked &&
       !confirm('Os arquivos individuais usam apenas as faixas do corte. Para incluir as faixas globais, cancele e marque Incluir montagem. Continuar só com os individuais?'))return;
     if (action === 'export' && pendingSubtitleLearningPreference) await pendingSubtitleLearningPreference;
@@ -1105,9 +1113,10 @@ async function submitDraft(action,variant) {
     if (draftProject !== project) return;
     window.studio5?.stop();
     const count = action === 'add-cut' ? Number(draftAddCount.value) : undefined;
-    const result = await api('/api/projects/' + action,{id:project.id,skipPauses:project.skipPauses,globalTracks:project.globalTracks,step:action==='move-cut'?variant:undefined,soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:!$('#draft-montage').disabled && $('#draft-montage').checked,variant,count,whisperX:draftWhisperX.checked,...point,clips:editedClips(project)});
+    const structural = {'delete-cut':'Apagar corte','move-cut':'Mover corte',split:'Separar corte','manual-cut':'Novo corte','duplicate-cut':'Duplicar corte','join-cut':'Juntar cortes'}[action];
+    const result = structural ? await cortesStore.structural(action,{...point,step:action==='move-cut'?variant:undefined},structural) :
+      await api('/api/projects/' + action,{...window.cortesStoreFactory.payload(project),soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:!$('#draft-montage').disabled && $('#draft-montage').checked,variant,count,whisperX:draftWhisperX.checked});
     if (draftProject !== project) return;
-    pendingEditor=null;
     refreshFeedbackTotals();
     if (['export','compare','add-cut'].includes(action)) {
       draftVideo.pause();
@@ -1124,7 +1133,7 @@ async function submitDraft(action,variant) {
   } catch(error) { $('#draft-message').textContent = error.message; }
   finally {
     draftSubmitting = false;
-    if(pendingEditor===draftProject)queueEditorSave();
+    syncHistory();
     buttons.forEach(button => { button.disabled = false; });
     draftAddCount.disabled = $('#draft-add-cut').disabled = !draftProject?.canGenerateMore;
     draftCaptionFields.disabled = $('#clip-caption-options').disabled = false;
@@ -1140,7 +1149,7 @@ $('#draft-learn').onclick = () => submitDraft('feedback');
 $('#draft-solo').onclick=()=>submitDraft('export','solo');
 $('#draft-export').onclick = () => submitDraft('export');
 $('#draft-add-cut').onclick = () => submitDraft('add-cut');
-for(const action of ['undo-cut','redo-cut','delete-cut'])$('#'+action).onclick=()=>submitDraft(action);
+$('#delete-cut').onclick=()=>submitDraft('delete-cut');
 $('#move-before').onclick=()=>submitDraft('move-cut',-1);
 $('#move-after').onclick=()=>submitDraft('move-cut',1);
 $('#draft-split').onclick = () => submitDraft('split');

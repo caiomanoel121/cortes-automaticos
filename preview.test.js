@@ -11,7 +11,7 @@ function player(clip) {
   const video = $('#draft-video');
   Object.assign(video,{readyState:4,duration:40,paused:true,play(){this.paused=false;this.onplay();return Promise.resolve()},pause(){this.paused=true}});
   $('#draft-preview-mode').value = 'clip';
-  const context = vm.createContext({$,clip,window:{addEventListener(){}},document:{addEventListener(){}}});
+  const context = vm.createContext({$,clip,window:{addEventListener(){},cortesTime:require('./clip-time'),cortesStoreFactory:require('./editor-store')},document:{addEventListener(){}}});
   vm.runInContext(source.slice(0,source.lastIndexOf('refreshStoredProjects();')) + `
     draftProject = {clips:[clip],hasFullVideo:false};
     draftMediaStart = clip.sourceOffset;
@@ -51,7 +51,7 @@ test('manual trims, face tracking and invalid hooks play in source order',()=>{
 
 test('edição respeita mídia parcial, duração fixa e limites da fala',()=>{
  const source=fs.readFileSync(require.resolve('./project-review.js'),'utf8');
- const run=vm.runInNewContext(source.slice(source.indexOf('function suggestTrim('),source.indexOf('function recordTrim('))+';suggestTrim');
+ const run=vm.runInNewContext(source.slice(source.indexOf('function suggestTrim('),source.indexOf('function syncTrim('))+';suggestTrim');
  const media={start:10,end:30}, clip={start:11,end:21};
  assert.deepEqual({...run(clip,media,-5)}, {start:10,end:20});
  assert.deepEqual({...run(clip,media,20)}, {start:20,end:30});

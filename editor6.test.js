@@ -9,37 +9,40 @@ function section(file,start,end) {
   assert.ok(pos>=0 && src.indexOf(end,pos)>pos);
   return src.slice(pos,src.indexOf(end,pos));
 }
-function editor(api,flushCaptionDrafts=async()=>{}) {
-  const state = {api,flushCaptionDrafts,draftProject:{id:1,clips:[]},draftSubmitting:false,
-    draftReview:{classList:{contains:()=>false}},jobPollActive:false,draftWhisperX:{},$:()=>({}),
-    clearTimeout(){},setTimeout(){}};
-  vm.runInNewContext(section('project-review.js','function editedClips','draftReview.addEventListener'),state);
-  return state;
+function editor(save){
+  const store=require('./editor-store').createStore({save,setTimer(){},clearTimer(){}});
+  store.open({id:1,clips:[]});
+  return store;
 }
-test('save waits for captions and drains edits made during a request',async()=>{
-  const calls=[];
-  let unblock;
-  const gate = new Promise(resolve=>{unblock=resolve});
-  let finish; const saving=new Promise(resolve=>{finish=resolve}); const state=editor(async(_,payload)=>{calls.push(payload.skipPauses);await saving},()=>gate);
-  state.queueEditorSave();
-  const first=state.flushEditorSave();
+test('save drains edits made during a request',async()=>{
+  const calls=[];let finish;const saving=new Promise(resolve=>{finish=resolve});
+  const store=editor(async payload=>{calls.push(payload.skipPauses);await saving});
+  store.queue();
+  const first=store.flush();
   let done=false;
-  const join=state.flushEditorSave().then(()=>{done=true});
+  const join=store.flush().then(()=>{done=true});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(done,false);
-  unblock();
-  await new Promise(resolve=>setImmediate(resolve));
-  state.draftProject.skipPauses=true;
-  state.queueEditorSave();
-  finish(); await Promise.all([first,join]);
+  store.project.skipPauses=true;
+  store.commit();
+  finish();await Promise.all([first,join]);
   assert.deepEqual(calls,[undefined,true]);
+});
+test('autosave waits for caption drafts and keeps the WhisperX choice',async()=>{
+  const calls=[],node=()=>({addEventListener(){}});
+  const state={window:{cortesStoreFactory:{createStore:o=>{state.options=o;return {subscribe(){}}},payload(){}},addEventListener(){}},
+    draftReview:node(),$:node,jobPollActive:false,draftWhisperX:{checked:true},draftProject:{id:1},setTimeout(){},
+    flushCaptionDrafts:async()=>{calls.push('legendas')},api:async(path,body)=>{calls.push([path,body.whisperX])}};
+  vm.runInNewContext(section('project-review.js','const cortesStore = ','function drawAssembly'),state);
+  await state.options.save({id:1,clips:[]});
+  assert.deepEqual(calls,['legendas',['/api/projects/save',true]]);
 });
 test('failed autosave can be retried',async()=>{
   let count=0;
-  const state=editor(async()=>{if(++count===1)throw Error('offline')});
-  state.queueEditorSave();
-  await assert.rejects(state.flushEditorSave(),/offline/);
-  await state.flushEditorSave();
+  const store=editor(async()=>{if(++count===1)throw Error('offline')});
+  store.queue();
+  await assert.rejects(store.flush(),/offline/);
+  await store.flush();
   assert.equal(count,2);
 });
 test('missing source ends sequence without waiting for metadata',()=>{

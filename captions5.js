@@ -10,8 +10,6 @@
   root.innerHTML = `
     <div class="c5-row"><button type="button" data-add>＋ Nova frase</button>
     <button type="button" class="secondary" data-reset>Usar transcrição</button></div>
-    <div class="c5-row"><button type="button" class="secondary" data-undo disabled>↶ Desfazer</button>
-    <button type="button" class="secondary" data-redo disabled>↷ Refazer</button></div>
     <small data-info role="status"></small>
     <select data-list aria-label="Frase selecionada"></select>
     <div data-fields>
@@ -42,44 +40,6 @@
   const legacyFrames=document.querySelectorAll('#clip-caption-on-frame,#clip-caption-on-video');
   legacyFrames.forEach(frame=>frame.addEventListener('click',()=>openAt(draftTime())));
 
-  const histories=new WeakMap();
-  function historyFor(c){
-    if(!histories.has(c))histories.set(c,{undo:[],redo:[]});
-    return histories.get(c);
-  }
-  function updateButtons(c){
-    const history=historyFor(c);
-    find('[data-undo]').disabled=!history.undo.length;
-    find('[data-redo]').disabled=!history.redo.length;
-  }
-  function remember(c,key){
-    const history=historyFor(c);
-    const now=performance.now();
-    if(!key||history.key!==key||now-history.time>750){
-      history.undo.push({items:c.customCaptions??null,index:Number(list.value)});
-      if(history.undo.length>50)history.undo.shift();
-    }
-    history.time=now;
-    history.key=key;
-    history.redo.length=0;
-    updateButtons(c);
-  }
-  function restore(direction){
-    const c=current();
-    if(!c||c.exported||draftSubmitting)return;
-    const history=historyFor(c);
-    const entry=history[direction].pop();
-    if(!entry)return;
-    history[direction==='undo'?'redo':'undo'].push({items:c.customCaptions??null,index:selected});
-    history.key=null;
-    c.customCaptions=entry.items;
-    selected=entry.index;
-    queueEditorSave();
-    refresh();
-    if(!entry.items)refreshDraftCaptions();
-  }
-  find('[data-undo]').onclick=()=>restore('undo');
-  find('[data-redo]').onclick=()=>restore('redo');
   function rows(c) {
     if(c.customCaptions) return c.customCaptions.map((row,i)=>i===selected?{...row}:row);
     const edits=new Map(c.captionEdits||[]);
@@ -89,7 +49,6 @@
   }
   function save(items,rebuild=true) {
     const c=current();
-    remember(c,rebuild?null:selected+':'+(document.activeElement?.dataset.key||'text'));
     if(!c.customCaptions) {
       draftCaptionPanel.hidden=true;
       find('[data-reset]').hidden=false;
@@ -97,7 +56,7 @@
     }
     c.customCaptions=items;
     c.burnCaptions??=draftCaptionBurn.checked;
-    queueEditorSave();
+    queueEditorSave(rebuild ? undefined : 'caption'+selected+':'+(document.activeElement?.dataset.key||'text'));
     if(rebuild) refresh();
     else {
       list.options[selected].textContent=label(items[selected],c);
@@ -159,7 +118,6 @@
     draftCaptionPanel.hidden=Boolean(c?.customCaptions&&!c.exported);
     lane.replaceChildren();
     if(root.hidden){paint();return;}
-    updateButtons(c);
     const items=rows(c);
     if(pendingFocus && items.length)selected=pendingFocus.index;
     selected=Math.max(0,Math.min(items.length-1,selected));
@@ -243,7 +201,6 @@
   };
   find('[data-reset]').onclick=()=>{
     if(!confirm('Substituir todas as frases personalizadas pela transcrição?'))return;
-    remember(current());
     current().customCaptions=null;
     queueEditorSave();
     refresh();

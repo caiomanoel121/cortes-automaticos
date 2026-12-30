@@ -507,8 +507,8 @@
               <section id="clip-timeline" class="clip-timeline" aria-label="Linha do tempo" data-draft-editor-only hidden>
                 <header class="editor-panel-heading timeline-heading"><h3>Linha do tempo</h3>
                   <div class="timeline-tools"><label id="pauses-row"><input type="checkbox" id="skip5"> Tirar pausas</label>
-<button id="undo-cut" type="button" class="secondary" title="Desfazer operação de montagem">↶ Montagem</button>
-<button id="redo-cut" type="button" class="secondary" title="Refazer operação de montagem">↷ Montagem</button>
+<button id="editor-undo" type="button" class="secondary" title="Desfazer" disabled>↶ Desfazer</button>
+<button id="editor-redo" type="button" class="secondary" title="Refazer" disabled>↷ Refazer</button>
 <button id="delete-cut" type="button" class="secondary" title="Remover o corte da sequência">Remover</button>
                     <label for="timeline-zoom" class="editor-visually-hidden">Zoom da linha do tempo</label>
                     <select id="timeline-zoom"><option value="context">15 s de contexto</option><option value="clip">Só o corte</option><option value="minute">1 min de contexto</option><option value="full">Vídeo inteiro</option></select>
@@ -516,8 +516,6 @@
                     <button id="timeline-wave-toggle" type="button" class="secondary" aria-pressed="false">Onda de áudio</button>
                     <button id="draft-add-manual" type="button" class="secondary">Novo trecho</button>
                     <button id="draft-split" type="button" class="secondary" title="Dividir no cursor (S)" disabled>Dividir</button>
-                    <button type="button" class="secondary" id="trim-back" title="Desfazer ajuste de tempo" disabled>↶ Tempo</button>
-                    <button type="button" class="secondary" id="trim-forward" title="Refazer ajuste de tempo" disabled>↷ Tempo</button>
                     <button type="button" class="secondary" id="trim-left" title="Deslocar o trecho mantendo a duração">−1 s</button>
                     <button type="button" class="secondary" id="trim-right" title="Deslocar o trecho mantendo a duração">+1 s</button>
                     <button type="button" class="secondary" id="trim-speech" title="Aparar as bordas pelas legendas, com margem de 150 ms">Ajustar à fala</button>
@@ -879,8 +877,9 @@
   <script src="/engine-client.js"></script>
   <script src="/auto-save.js"></script>
   <script src="/app.js"></script>
-  <script src="/project-review.js"></script>
   <script src="/clip-time.js"></script>
+  <script src="/editor-store.js"></script>
+  <script src="/project-review.js"></script>
   <script src="/clip-effects.js"></script>
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>

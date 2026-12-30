@@ -29,6 +29,7 @@ const {discardReasons,profileName} = require('./review-preferences');
 const {subtitleMemory} = require('./subtitle-memory');
 const composition = require('./editor-layout');
 const editorEffects = require('./clip-effects');
+const clipTime = require('./clip-time');
 const renderEffects = require('./clip-render-effects');
 const {promisify} = require('node:util');
 const execLocal = promisify(execFile);
@@ -69,7 +70,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -3250,7 +3251,7 @@ async function handleProjects(req,res,action,params) {
   try {
     if (req.method === 'GET' && action === 'list') return json(res,200,projects.list({page:Number(params.get('page'))}));
     if (req.method !== 'POST') return json(res,404,{error:'Opção de projeto desconhecida.'});
-    const capacities = ['undo-cut','redo-cut','delete-cut','move-cut','pilot-history','covers','save','feedback','export','compare','switch','rate','add-cut','split','manual-cut','duplicate-cut','join-cut'];
+    const capacities = ['restore-cuts','delete-cut','move-cut','pilot-history','covers','save','feedback','export','compare','switch','rate','add-cut','split','manual-cut','duplicate-cut','join-cut'];
     const teachesCaptions = action === 'learn-captions';
     const body = await parseBody(req,teachesCaptions || action === 'caption-draft' || capacities.includes(action) ? 1_600_000 : undefined);
     const previous = job;
@@ -3542,6 +3543,13 @@ async function handleProjects(req,res,action,params) {
       const changes = body.clips[index];
       if(!exported.has(clip.id)){
         if(changes.tracks!==undefined)clip.tracks=require('./tracks5').normalize(changes.tracks);
+        if(changes.pieces!==undefined){
+          const pieces=clipTime.normalize(changes.pieces);
+          if(pieces)clip.pieces=pieces;
+          else delete clip.pieces;
+        }
+        if(clip.pieces)Object.assign(clip,{start:Math.min(...clip.pieces.map(p=>p.start)),end:Math.max(...clip.pieces.map(p=>p.end)),manualBounds:true});
+        if(clip.end>record.sourceDuration+.001)throw new Error('Os trechos deste corte passam do fim do vídeo.');
         if(changes.customCaptions!==undefined)clip.customCaptions=require('./captions-render').normalize(changes.customCaptions);
         if(typeof changes.square==='boolean')clip.square=changes.square;
       }
@@ -3626,42 +3634,37 @@ async function handleProjects(req,res,action,params) {
       executeJob(copy.input,task);
       return json(res,200,{ok:true});
     }
-    const actions=previous.studioActions??={undo:[],redo:[]};
-    const snapshot=()=>({proposals:proposals.slice(),focus:body.clipId});
+    const cutStates=previous.cutStates??=new Map();
+    const keepCuts=list=>{
+      const state=randomUUID();
+      cutStates.set(state,structuredClone(list));
+      if(cutStates.size>160)cutStates.delete(cutStates.keys().next().value);
+      return state;
+    };
     const undoable=['move-cut','delete-cut','split','manual-cut','duplicate-cut','join-cut'].includes(action);
-    const before=undoable?snapshot():null;
+    const before=undoable?structuredClone(proposals):null;
+    let cutState;
     const commitEdit=()=>{
       projects.save(next);
-      if(before){
-        actions.undo.push(before);
-        if(actions.undo.length>24)actions.undo.shift();
-        actions.redo=[];
-      }
+      if(before)cutState={before:keepCuts(before),after:keepCuts(proposals)};
       previous.record=next;
     };
-    if(action==='undo-cut'||action==='redo-cut'){
-      if(exported.size)throw Error('Reabra uma cópia para editar os cortes exportados.');
-      const [from,to]=action==='undo-cut'?[actions.undo,actions.redo]:[actions.redo,actions.undo];
-      const restored=from.at(-1);
-      if(!restored)throw Error('Sem alterações de montagem nessa direção.');
-      // Keep subsequent edits on unchanged clips when undoing a structural operation.
-      const live=new Map(proposals.map(c=>[c.id,c]));
-      next.proposals=restored.proposals.map(c=>{
-        const cur=live.get(c.id);
-        return cur && c.start===cur.start && c.end===cur.end ? cur : c;
-      });
+    if(action==='restore-cuts'){
+      if(exported.size)return json(res,409,{error:'Reabra uma cópia para editar os cortes exportados.'});
+      const restored=cutStates.get(body.state);
+      if(!restored)return json(res,409,{error:'Este passo não está mais disponível para desfazer.'});
+      next.proposals=structuredClone(restored);
       if(next.comparison)next.comparison.variants[next.comparison.active]=next.proposals;
       projects.save(next);
-      to.push(snapshot());from.pop();
       previous.record=next;
-      return json(res,200,{draft:projectDraft(next,'Montagem atualizada.',restored.focus)});
+      return json(res,200,{draft:projectDraft(next,'Cortes atualizados.')});
     }
     if(action==='delete-cut'){
       const index=proposals.findIndex(c=>c.id===body.clipId);
       if(exported.size||index<0||proposals.length<2)throw Error('Mantenha pelo menos um corte no projeto.');
       proposals.splice(index,1);
       commitEdit();
-      return json(res,200,{draft:projectDraft(next,'Corte removido. O arquivo original foi preservado.',proposals[Math.min(index,proposals.length-1)].id)});
+      return json(res,200,{cutState,draft:projectDraft(next,'Corte removido. O arquivo original foi preservado.',proposals[Math.min(index,proposals.length-1)].id)});
     }
     if(action==='move-cut'){
       const index=proposals.findIndex(c=>c.id===body.clipId);
@@ -3671,7 +3674,7 @@ async function handleProjects(req,res,action,params) {
       [proposals[index],proposals[target]]=[proposals[target],proposals[index]];
       commitEdit();
       previous.addedClipId=body.clipId;
-      return json(res,200,{draft:projectDraft(next,'Ordem da montagem atualizada.',body.clipId)});
+      return json(res,200,{cutState,draft:projectDraft(next,'Ordem da montagem atualizada.',body.clipId)});
     }
     if (['compare','switch','rate'].includes(action) && (exported.size || waveformTask)) {
       return json(res,409,{error:'A comparação exige uma revisão antes da exportação e nenhuma análise de onda em andamento.'});
@@ -3727,7 +3730,7 @@ async function handleProjects(req,res,action,params) {
       commitEdit();
       previous.addedClipId = nextId;
       previous.reviewNotice = null;
-      return json(res,200,{draft:projectDraft(next,action === 'split' ? 'Corte dividido em duas partes.' : action === 'duplicate-cut' ? 'Cópia adicionada à revisão.' : action === 'join-cut' ? 'Trechos unidos.' : 'Trecho manual adicionado.',nextId)});
+      return json(res,200,{cutState,draft:projectDraft(next,action === 'split' ? 'Corte dividido em duas partes.' : action === 'duplicate-cut' ? 'Cópia adicionada à revisão.' : action === 'join-cut' ? 'Trechos unidos.' : 'Trecho manual adicionado.',nextId)});
     }
     if (action === 'add-cut') {
       const count = body.count ?? 1;
@@ -3736,7 +3739,7 @@ async function handleProjects(req,res,action,params) {
       if (queueStarting || ollamaPull.phase === 'pulling' || activeOllamaSetup) {
         return json(res,409,{error:'Aguarde o processamento ou a preparação da IA terminar.'});
       }
-      previous.studioActions=null;
+      previous.cutStates=null;
       next.replaceBatch = body.variant === 'replace-batch' && !record.completed.length;
       next.extraCutRequest = count;
       projects.save(next);
@@ -3763,7 +3766,7 @@ async function handleProjects(req,res,action,params) {
     }
     if (action === 'switch') {
       if (!next.comparison || !comparisonVariants.includes(body.variant)) return json(res,400,{error:'Selecione um grupo da comparação.'});
-      previous.studioActions=null;
+      previous.cutStates=null;
       next.comparison.active = body.variant;
       next.proposals = next.comparison.variants[body.variant];
     }

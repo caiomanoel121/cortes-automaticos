@@ -1,0 +1,83 @@
+{
+ "version": 1,
+ "id": "00000000-0000-4000-8000-000000000006",
+ "archive": "arquivo",
+ "createdAt": 1,
+ "sourceDuration": 120,
+ "meta": {
+  "title": "Exemplo 6"
+ },
+ "input": {
+  "horizontal": false,
+  "burnSubtitles": true,
+  "enhancements": {}
+ },
+ "segments": [
+  {
+   "start": 0,
+   "end": 4,
+   "text": "Olá mundo"
+  }
+ ],
+ "completed": [],
+ "campoNovo": {
+  "a": 1
+ },
+ "studioVersion": 5,
+ "globalTracks": [
+  {
+   "id": "g",
+   "asset": "z",
+   "kind": "audio",
+   "start": 0,
+   "end": 40,
+   "offset": 0,
+   "volume": 0.4,
+   "linked": false,
+   "futuro": 1
+  }
+ ],
+ "proposals": [
+  {
+   "id": 3,
+   "start": 10,
+   "end": 40,
+   "suggestedStart": 10,
+   "suggestedEnd": 40,
+   "selected": true,
+   "title": "Gancho",
+   "manualBounds": false,
+   "teaser": {
+    "start": 25,
+    "end": 30
+   },
+   "campoNovo": "fica",
+   "customCaptions": [
+    {
+     "text": "Olá",
+     "start": 11,
+     "end": 13,
+     "font": "Arial",
+     "size": 6,
+     "color": "#ffffff",
+     "outline": 2,
+     "background": false,
+     "y": 80
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "start": 50,
+   "end": 80,
+   "suggestedStart": 50,
+   "suggestedEnd": 80,
+   "selected": false,
+   "discardReason": "context",
+   "title": "Fora",
+   "manualBounds": false,
+   "layout": null,
+   "faceTrack": null
+  }
+ ]
+}

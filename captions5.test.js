@@ -41,7 +41,7 @@ test('FFmpeg grava pixels e SRT segue gancho, pausa e velocidade',{skip:!fs.exis
   assert.ok(bright('0.2'));
   assert.ok(!bright('1'));
 });
-test('editor enquadra 1:1, abre pelo texto e restaura edições sem perder o histórico',()=>{
+test('editor enquadra 1:1, abre pelo texto e volta edições pelo desfazer único',async()=>{
   const controls=new Map();
   function element(){
     return {style:{},children:[],value:'',offsetHeight:20,
@@ -58,11 +58,14 @@ test('editor enquadra 1:1, abre pelo texto e restaura edições sem perder o his
   const clip={start:10,end:20,square:true};
   get('#clip-preview-captions').checked=true;
   let closed=false,paused=false;
+  const store=require('./editor-store').createStore({save:async()=>{},setTimer(){},clearTimer(){}});
+  store.open({id:1,clips:[clip]});
+  const step=async side=>{assert.equal(await store[side](),true);ctx.window.captionStudio.refresh();};
   const ctx={document:{querySelector:get,querySelectorAll:()=>[],createElement:element,createDocumentFragment:element},
     window:{trackStudio:{close(){closed=true;}}},draftProject:{clips:[clip]},draftIndex:0,
     draftCaptionPanel:{},draftCaptionBurn:{},draftSubmitting:false,draftEnd:null,
     draftVideo:{pause(){paused=true;}},draftMediaBounds:()=>clip,draftTime:()=>12,
-    previewCues:[],seekDraftTime(){},queueEditorSave(){},refreshDraftCaptions(){},
+    previewCues:[],seekDraftTime(){},queueEditorSave(group){store.commit('Legenda',{group});},refreshDraftCaptions(){},
     ResizeObserver:class{observe(){}},Option:class{},performance};
   require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'captions5.js'),'utf8'),ctx);
   ctx.window.captionStudio.refresh();
@@ -76,12 +79,12 @@ test('editor enquadra 1:1, abre pelo texto e restaura edições sem perder o his
   get('textarea').value='Casa azul';
   get('textarea').oninput();
   assert.equal(overlay.children[0].textContent,'Casa azul');
-  get('[data-undo]').onclick();
+  await step('undo');
   assert.equal(clip.customCaptions[0].text,'Nova legenda');
-  get('[data-redo]').onclick();
+  await step('redo');
   assert.equal(clip.customCaptions[0].text,'Casa azul');
   get('[data-remove]').onclick();
   assert.equal(overlay.children.length,0);
-  get('[data-undo]').onclick();
+  await step('undo');
   assert.equal(overlay.children[0].textContent,'Casa azul');
 });

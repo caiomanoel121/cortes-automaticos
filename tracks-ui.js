@@ -9,39 +9,12 @@
   const clamp = (n,min,max) => Math.min(max, Math.max(min,n));
   const round = n => Math.round(n * 1000) / 1000;
   const pct = n => n * 100 + '%';
-  const cache = new Map(), history = new WeakMap();
+  const cache = new Map();
   let global = false, selected, project, zoom = 1, snap = true, frame, context, bus;
   const list = () => global ? draftProject.globalTracks : clip().tracks;
-  const stacks = () => {
-    const owner = global ? draftProject : clip();
-    if (!history.has(owner)) history.set(owner,{past:[], future:[]});
-    return history.get(owner);
-  };
-  function snapshot() {
-    return {items:list().map(t => ({...t})), selected};
-  }
-  function save(before) {
-    const {past,future} = stacks();
-    past.push(before);
-    if (past.length > 80) past.shift();
-    future.length = 0;
-    updateDraftSelection();
-    queueEditorSave();
-    refresh();
-  }
   function edit(change) {
     if(draftSubmitting)return;
-    const before = snapshot();
     change();
-    save(before);
-  }
-  function restore(redo) {
-    const {past,future} = stacks();
-    const state = (redo ? future : past).pop();
-    if (!state) return;
-    (redo ? past : future).push(snapshot());
-    list().splice(0,list().length,...state.items);
-    selected = state.selected;
     updateDraftSelection();
     queueEditorSave();
     refresh();
@@ -129,10 +102,8 @@
   function inspector() {
     panel.replaceChildren();
     const row = () => el(panel,'div','tr-row');
-    const head = row(), {past,future} = stacks();
+    const head = row();
     el(head,'strong','','Faixas');
-    button(head,'Desfazer',() => restore(false),!past.length);
-    button(head,'Refazer',() => restore(true),!future.length);
     button(head,'Fechar',close);
     const tabs = row();
     button(tabs,'Corte',() => show(false),false,!global);
@@ -490,12 +461,5 @@
   }
   for (const event of ['play','pause','seeking','seeked','timeupdate','volumechange','ratechange','waiting'])
     draftVideo.addEventListener(event,sync);
-  draftReview.addEventListener('keydown',e => {
-    if (panel.hidden || e.target.closest('textarea,input,select,[contenteditable]') || !(e.ctrlKey || e.metaKey)) return;
-    if (!['z','y'].includes(e.key.toLowerCase())) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    restore(e.shiftKey || e.key.toLowerCase() === 'y');
-  },true);
   window.trackStudio = {refresh,close,release};
 })();
