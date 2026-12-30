@@ -518,3 +518,39 @@ test('mover legenda: só esta, todas, outros cortes e voltar ao padrão',()=>{
   A.placeCaption(auto,null,{});assert.equal('captionPos' in auto,false);
   A.placeCaption(own,null,{});assert.deepEqual(own.customCaptions.map(c=>['x' in c,c.y]),[[false,80],[false,80]]);
 });
+test('cores da prévia iguais às do FFmpeg',()=>{
+  const {gradePixels,color,normalize}=require('./clip-effects');
+  // Valores medidos com o FFmpeg do app em quadros lisos de 16×16. Folga de 4 níveis: o FFmpeg arredonda em YUV de 8 bits.
+  const cols=[[128,128,128],[224,172,140],[255,255,255],[40,40,40],[200,60,30],[20,90,200],[90,160,70],[235,235,235],[70,50,45],[0,0,0]];
+  const run=(list,grade)=>{const data=Uint8ClampedArray.from(list.flatMap(c=>[...c,255]));gradePixels(data,grade);return list.map((_,i)=>[...data.slice(i*4,i*4+4)]);};
+  const near=(got,want)=>got.forEach((p,i)=>{assert.equal(p[3],255);want[i].forEach((v,k)=>assert.ok(Math.abs(p[k]-v)<=4,JSON.stringify([i,p,want[i]])));});
+  const clip={start:0,end:9},look=name=>color(normalize({look:name},clip));
+  near(run(cols,look('warm')),[[128,128,128],[224,172,140],[255,255,255],[47,40,34],[200,60,30],[20,90,200],[90,160,70],[235,235,235],[86,50,31],[0,0,0]]);
+  near(run(cols,look('cool')),[[128,128,128],[224,172,140],[255,255,255],[35,40,47],[200,60,30],[20,90,200],[90,160,70],[235,235,235],[60,50,61],[0,0,0]]);
+  near(run(cols.slice(0,6),color(normalize({brightness:10,contrast:120,look:'vivid'},clip))),[[156,158,155],[255,208,163],[255,255,255],[48,51,48],[255,71,27],[17,113,255]]);
+  near(run(cols.slice(0,6),color(normalize({brightness:-10,contrast:80,look:'mono'},clip))),[[93,96,92],[138,141,138],[194,197,194],[22,24,21],[69,72,69],[55,58,55]]);
+});
+test('título de abertura some em 4 s e efeito desconhecido é mantido',()=>{
+  const fx=require('./clip-effects');
+  assert.deepEqual([0,3.99,4,9].map(fx.titleVisible),[true,true,false,false]);
+  const saved=fx.normalize({speed:2,holograma:{força:3}},{start:0,end:9});
+  assert.deepEqual(saved.holograma,{força:3});assert.deepEqual(fx.unknown(saved),['holograma']);
+  assert.deepEqual(fx.unknown(fx.normalize({speed:2},{start:0,end:9})),[]);
+});
+test('Ver resultado: recorta até 10 s em volta do cursor sem mudar o corte',()=>{
+  const T=require('./clip-time');
+  const clip={id:1,start:40,end:75,pieces:[{id:'a',start:40,end:52},{id:'b',start:55,end:75},{id:'c',start:41,end:44}],
+    layout:{title:{text:'Oi'}},effects:{speed:1,videoIn:1,videoOut:2,audioIn:1,audioOut:1},
+    tracks:[{id:'l',linked:true,start:16,end:30,offset:0},{id:'s',linked:false,start:0,end:20,offset:1}]},copy=structuredClone(clip);
+  const mid=T.excerpt(clip,14,10);
+  assert.deepEqual([mid.from,mid.clip.pieces.map(p=>[p.start,p.end])],[9,[[49,52],[55,62]]]);
+  assert.deepEqual([mid.clip.layout.title.text,mid.clip.effects.videoIn,mid.clip.effects.videoOut],['',0,0]);
+  assert.deepEqual(mid.clip.tracks.map(t=>[t.id,t.start,t.end,t.offset]),[['l',7,21,0],['s',0,11,10]]);
+  const first=T.excerpt(clip,6,10);assert.deepEqual([first.from,first.clip.layout.title.text,first.clip.effects.videoIn],[0,'Oi',1]);
+  const last=T.excerpt(clip,34.9,10);assert.deepEqual([last.from,last.clip.effects.videoOut,last.clip.effects.videoIn],[25,2,0]);
+  assert.equal(T.duration(T.excerpt({...clip,effects:{speed:2}},20,10).clip),20,'10 s já acelerados');
+  assert.equal(T.duration(T.excerpt({id:2,start:0,end:3},1,10).clip),3);
+  assert.deepEqual(clip,copy);
+  // Pausas tiradas também somem do resultado.
+  assert.deepEqual(T.keep(T.excerpt({id:3,start:10,end:20},1,10,[{start:0,end:2},{start:5,end:10}]).clip).map(r=>[r.start,r.end]),[[0,2],[5,10]]);
+});

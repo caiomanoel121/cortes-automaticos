@@ -282,11 +282,13 @@
                   <select id="draft-preview-mode"><option value="clip">Este corte</option><option value="full">Vídeo completo</option></select>
                 </header>
                 <p id="draft-quality-alerts" hidden></p>
+                <p id="result-note" class="view-hint" hidden></p>
                 <div id="clip-player" class="clip-player">
                   <video id="draft-video" playsinline preload="metadata" aria-label="Prévia do vídeo original"></video>
                   <div class="clip-native-caption-frame" aria-hidden="true">
                     <span id="clip-caption-on-video" class="clip-caption-on-frame" hidden></span>
                   </div>
+                  <div id="result-view" class="result-view" role="group" aria-label="Resultado" hidden><video id="result-video" controls playsinline aria-label="Resultado do corte"></video><button type="button" id="result-close">Voltar à prévia</button></div>
                   <div id="clip-stage" class="clip-stage" hidden>
                     <div id="clip-canvas-area" class="clip-canvas-area">
                       <canvas id="clip-canvas" width="360" height="640" aria-label="Prévia do corte editado"></canvas>
@@ -301,6 +303,7 @@
                 <div id="clip-transport" class="clip-transport">
                   <button id="clip-toggle-play" type="button" class="secondary">Reproduzir</button>
                   <output id="clip-preview-clock">00:00 / 00:00</output>
+                  <button id="result-open" type="button" class="secondary">Ver resultado</button>
                   <button id="clip-toggle-audio" type="button" class="secondary" aria-pressed="false">Silenciar</button>
                   <label class="clip-toggle"><input type="checkbox" id="clip-preview-captions" checked> Ver legenda</label>
                 </div>
@@ -826,5 +829,5 @@
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/caption-move.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

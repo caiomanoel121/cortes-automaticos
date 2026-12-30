@@ -30,6 +30,8 @@
     for (const key of switches) result[key] = input[key] === true;
     for (const [key,values] of Object.entries(choices)) result[key] = values.includes(input[key]) ? input[key] : values[0];
     if (![0,90,180,270].includes(result.rotate)) result.rotate = 0;
+    // Ajuste de uma versão mais nova: não faz efeito aqui, mas continua no projeto.
+    for (const key of unknown(input)) result[key] = input[key];
     result.overlays = (Array.isArray(input.overlays) ? input.overlays : []).slice(0,12).flatMap(layer => {
       if (!layer || !['text','box','image'].includes(layer.kind)) return [];
       if (layer.kind === 'image' && !assetId.test(layer.asset || '')) return [];
@@ -45,6 +47,37 @@
         opacity:number(layer.opacity,100,0,100),chroma:layer.kind === 'image' && Object.hasOwn(chromaColors,layer.chroma) ? layer.chroma : 'none'}];
     });
     return result;
+  }
+
+  function unknown(fx) {
+    return Object.keys(fx || {}).filter(key => key !== 'overlays' && !Object.hasOwn(settings,key) && !switches.includes(key) && !Object.hasOwn(choices,key));
+  }
+
+  // O título de abertura entra antes de acelerar: conta no tempo do corte, não no tempo final.
+  const titleVisible = output => output < 4;
+
+  const unit = n => n < 0 ? 0 : n > 1 ? 1 : n;
+  // As mesmas contas dos filtros `eq` e `colorbalance` do FFmpeg, ponto a ponto.
+  function gradePixels(data,{brightness = 0,contrast = 1,saturation = 1,tint = [0,0,0]}) {
+    const eq = brightness || contrast !== 1 || saturation !== 1, colored = tint.some(Boolean), out = [0,0,0];
+    if (!eq && !colored) return;
+    // O `eq` do FFmpeg trabalha com inteiros; sem isto o cinza sai 6 níveis mais claro.
+    const slope = Math.trunc(Math.fround(contrast)*4096);
+    const lift = Math.trunc(Math.trunc(100*Math.fround(brightness)+100)*511/200)-128-Math.trunc(slope/32);
+    for (let i = 0; i < data.length; i += 4) {
+      out[0] = data[i]/255; out[1] = data[i+1]/255; out[2] = data[i+2]/255;
+      if (eq) {
+        const luma = .299*out[0]+.587*out[1]+.114*out[2];
+        const next = (255*unit(((16+219*luma)*slope/4096+lift)/255)-16)/219;
+        for (let k = 0; k < 3; k++) out[k] = unit(next+saturation*(out[k]-luma));
+      }
+      if (colored) {
+        const light = Math.max(out[0],out[1],out[2])+Math.min(out[0],out[1],out[2]);
+        const middle = unit((light-.333)*4+.5)*unit((1-light-.333)*4+.5)*.7;
+        for (let k = 0; k < 3; k++) out[k] = unit(out[k]+tint[k]*middle);
+      }
+      data[i] = out[0]*255; data[i+1] = out[1]*255; data[i+2] = out[2]*255;
+    }
   }
 
   function position(layer,time) {
@@ -122,5 +155,5 @@
     return style.animation === 'none' ? 0 : Math.min(duration/3,style.animation === 'pop' ? .28 : .42);
   }
 
-  return {normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
+  return {unknown,titleVisible,gradePixels,normalize,audioGain,timelineRows,hasVisual,isEdited,color,position,fadeLength,assetId,titleStyles,titleLines,titleAnimation,layerTime,chromaColors};
 });

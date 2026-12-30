@@ -71,7 +71,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -2797,6 +2797,63 @@ function rememberCutFeedbackSafely(record,clips) {
   }
 }
 
+// "Ver resultado": até 10 s do corte com os mesmos filtros da exportação. Não grava nada no projeto.
+let resultTask = null;
+const resultFolder = id => path.join(WORK,'previa-'+id);
+function cancelResultPreview() {
+  if (!resultTask) return;
+  resultTask.controller.abort(new Error('Resultado cancelado.'));
+  stopVideoProcess(resultTask.child);
+}
+function dropResultPreview(id) {
+  cancelResultPreview();
+  // Um arquivo ainda aberto na tela sai na próxima limpeza.
+  if (id) fs.rm(resultFolder(id),{recursive:true,force:true,maxRetries:5,retryDelay:200},() => {});
+}
+function clearResultPreviews(except) {
+  if (!fs.existsSync(WORK)) return;
+  for (const entry of fs.readdirSync(WORK,{withFileTypes:true}))
+    if (entry.isDirectory() && entry.name !== 'previa-'+except && /^previa-[a-f0-9-]{36}$/.test(entry.name)) fs.rmSync(path.join(WORK,entry.name),{recursive:true,force:true,maxRetries:3});
+}
+async function previewResult(res,project,{clipId,at,kept}) {
+  const {record} = project, saved = record.proposals.find(item => item.id === clipId);
+  if (!saved || !Number.isFinite(at) || at < 0) return json(res,400,{error:'Escolha um ponto do corte.'});
+  if (kept != null && (!Array.isArray(kept) || kept.length > 5000 || kept.some(r => !Number.isFinite(r?.start) || !Number.isFinite(r?.end) || r.end <= r.start)))
+    return json(res,400,{error:'Confira as pausas deste corte.'});
+  if (subtitleJob || adjustmentJob || waveformTask) return json(res,409,{error:'Aguarde a tarefa atual da revisão.'});
+  const media = fullVideo(record) || segmentVideo(record,saved);
+  if (!media) return json(res,409,{error:'O vídeo original não está disponível.'});
+  cancelResultPreview();
+  const before = resultTask?.done, task = {controller:new AbortController(),child:null}, {signal} = task.controller;
+  let finish;
+  task.done = new Promise(resolve => { finish = resolve; });
+  resultTask = task;
+  res.once('close',() => { if (!res.writableEnded && resultTask === task) cancelResultPreview(); });
+  const folder = resultFolder(record.id), base = randomUUID();
+  const mp4 = path.join(folder,base+'.mp4'), srt = path.join(folder,base+'.srt');
+  try {
+    await before;
+    signal.throwIfAborted();
+    const {clip,from} = clipTime.excerpt(saved,at,10,kept), keep = clipTime.keep(clip);
+    const {captionEdits,burnCaptions,captionAlternative,...c} = clip, burn = burnCaptions ?? record.input.burnSubtitles;
+    try { clearResultPreviews(record.id); } catch {}
+    await fs.promises.mkdir(folder,{recursive:true});
+    const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,task,cwd);
+    await renderClip({runVideo,signal,media,folder,base,mp4,srt,c,keep,captionSegments:record.captionSegments,
+      reviewedSrt:exportDraftCaptions(record,clip,keep),alignedWords:captionAlternative?.words,projectId:record.id,
+      input:{...record.input,enhancements:{...record.input.enhancements,speakerReframe:false},burnSubtitles:c.customCaptions ? false : burn}});
+    await studio5.processClip({file:mp4,srt,clip:c,keep,runVideo,tool,record,signal,horizontal:composition.clipFormat(c,record.input.horizontal) === 'horizontal',burn});
+    signal.throwIfAborted();
+    for (const name of await fs.promises.readdir(folder)) if (name !== base+'.mp4') await fs.promises.rm(path.join(folder,name),{force:true,recursive:true}).catch(() => {});
+    if (!res.destroyed) return json(res,200,{file:base,start:from,seconds:clipTime.duration(clip)/(clip.effects?.speed || 1)});
+  } catch (error) {
+    if (!res.destroyed) return json(res,signal.aborted ? 409 : 502,{error:error.message});
+  } finally {
+    if (resultTask === task) resultTask = null;
+    finish();
+  }
+}
+
 let waveformTask = null;
 async function readWaveform(res,record,from,to,clipId) {
   if (waveformTask) return json(res,409,{error:'Aguarde o carregamento da onda de áudio atual.'});
@@ -3463,6 +3520,8 @@ async function handleProjects(req,res,action,params) {
       const min=body.pieces===true ? 0 : record.input.contextRange?.min||0;
       return json(res,200,{keep:keep.reduce((s,r)=>s+r.end-r.start,0)<min?[{start:0,end:end-start,outputStart:0}]:keep});
     }
+    if(action === 'preview-result') return await previewResult(res,previous,body);
+    if(action === 'cancel-result') { dropResultPreview(record.id); return json(res,200,{ok:true}); }
     if(action === 'waveform') return await readWaveform(res,record,body.from,body.to,body.clipId);
     if (action === 'detect-webcam') return await detectWebcam(res,previous,body);
     if (action === 'follow-face') return await followFace(res,previous,body);
@@ -3616,6 +3675,7 @@ async function handleProjects(req,res,action,params) {
       applyCaptionOptions(record,clip,changes);
     }
     if (action === 'export' && body.soloId===undefined && !proposals.some(clip => clip.selected)) return json(res,400,{error:'Marque pelo menos um corte.'});
+    if (action === 'export') dropResultPreview(record.id);
     if (['export','add-cut','split','manual-cut','join-cut'].includes(action) && (waveformTask || subtitleJob)) return json(res,409,{error:'Aguarde o carregamento da forma de onda ou a comparação de legendas.'});
     const input = typeof body.whisperX === 'boolean' ? {...record.input,whisperX:body.whisperX} : record.input;
     const next = {...record,input,proposals,exportRequested:action === 'export',montage:action==='export' && body.montage===true};
@@ -4359,6 +4419,11 @@ const server = http.createServer(async (req,res) => {
     if (!['done','review'].includes(job?.phase) || job.record.id !== url.searchParams.get('id')) return json(res,404,{error:'Original fora da revisão atual.'});
     return streamReviewSource(req,res,job,url.searchParams.get('clip'));
   }
+  if (['GET','HEAD'].includes(req.method) && url.pathname === '/api/review/result') {
+    const id = url.searchParams.get('id'), name = url.searchParams.get('file') || '', file = path.join(resultFolder(id),name+'.mp4');
+    if (job?.phase !== 'review' || job.record.id !== id || !/^[a-f0-9-]{36}$/.test(name) || !fs.existsSync(file)) return json(res,404,{error:'Resultado indisponível.'});
+    return streamVideo(req,res,file,fs.statSync(file).size,{'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin','Content-Type':'video/mp4'},job.reviewSource?.streams);
+  }
   if(['GET','HEAD'].includes(req.method)&&url.pathname==='/api/review/track'){
     try{
       if(!job || job.record.id!==url.searchParams.get('id'))throw Error();
@@ -4723,6 +4788,7 @@ const server = http.createServer(async (req,res) => {
 
 if (process.env.CORTES_EMBEDDED === '1') {
   try { clearStaleYoutubeCookies(); } catch {}
+  try { clearResultPreviews(); } catch {}
 }
 
 server.listen(PORT,'127.0.0.1',()=>{
@@ -4834,7 +4900,7 @@ server.setStoragePaths = (settings, persist) => {
 server.hasPendingOriginal = () => job?.result?.originalCleanup === 'pending';
 server.finishReview = () => finishProjectReview(job);
 server.isUpdatingUnsafe = () => server.isBusy() || queueStarting || Boolean(queue.running && queue.active);
-server.isBusy = () => Boolean(startingOllama || waveformTask || adjustmentJob || job?.reviewClosing || subtitleJob || job?.downloads || job?.cleaningClips || (job && !inactivePhases.includes(job.phase)) || ollamaPull.phase === 'pulling' || ['checking', 'downloading', 'verifying', 'installing', 'starting', 'pulling_model'].includes(ollamaSetup.phase));
+server.isBusy = () => Boolean(startingOllama || resultTask || waveformTask || adjustmentJob || job?.reviewClosing || subtitleJob || job?.downloads || job?.cleaningClips || (job && !inactivePhases.includes(job.phase)) || ollamaPull.phase === 'pulling' || ['checking', 'downloading', 'verifying', 'installing', 'starting', 'pulling_model'].includes(ollamaSetup.phase));
 server.youtubeSessionStatus = () => ({imported:Boolean(importedYoutubeCookies)});
 server.importYoutubeSession = async file => {
   importedYoutubeCookies = await readYoutubeCookies(file);

@@ -130,7 +130,8 @@
     }
   }
 
-  function paint(target,frame,current,item,raw = false,time = item.start+1,layoutEditing = false) {
+  // `output` é o instante na saída do corte, antes da velocidade.
+  function paint(target,frame,current,item,raw = false,time = item.start+1,layoutEditing = false,output = 1) {
     const horizontal = model.clipFormat(item,current.horizontal) === 'horizontal';
     const faceTrack = horizontal ? null : item.faceTrack;
     const layout = horizontal || faceTrack ? null : item.layout;
@@ -142,7 +143,6 @@
     const transform = fx && !raw && !layoutEditing;
     ctx.save();
     if (transform) {
-      const color = effects.color(fx);
       const odd = fx.rotate === 90 || fx.rotate === 270;
       const scale = fx.zoom/100*(odd ? Math.min(width/height,height/width) : 1);
       ctx.translate(width/2-width*(fx.zoom/100-1)*fx.panX/200,height/2-height*(fx.zoom/100-1)*fx.panY/200);
@@ -150,8 +150,6 @@
       ctx.rotate(fx.rotate*Math.PI/180);
       ctx.scale(fx.flipX ? -1 : 1,fx.flipY ? -1 : 1);
       ctx.translate(-width/2,-height/2);
-      const tint = fx.look === 'warm' ? ' sepia(26%)' : fx.look === 'cool' ? ' sepia(13%) hue-rotate(164deg)' : '';
-      ctx.filter = 'brightness('+(1+color.brightness)+') contrast('+color.contrast+') saturate('+color.saturation+')'+tint;
     }
     const [fw,fh] = frameDimensions(frame || {});
     if (fw && fh) {
@@ -176,7 +174,7 @@
         ctx.drawImage(frame,...region,0,0,width,height);
       }
     }
-    if (!raw && layout?.title.text) {
+    if (!raw && layout?.title.text && (layoutEditing || effects.titleVisible(output))) {
       const size = 42*width/1080;
       ctx.font = '600 ' + size + 'px Arial';
       ctx.textBaseline = 'top';
@@ -191,8 +189,14 @@
     }
     ctx.restore();
     if (transform) {
-      const duration = (item.end-item.start)/fx.speed;
-      const elapsed = (time-item.start)/fx.speed;
+      const color = effects.color(fx);
+      if (color.brightness || color.contrast !== 1 || color.saturation !== 1 || color.tint.some(Boolean)) {
+        const image = ctx.getImageData(0,0,width,height);
+        effects.gradePixels(image.data,color);
+        ctx.putImageData(image,0,0);
+      }
+      const duration = draftLength(item);
+      const elapsed = output/fx.speed;
       const fadeIn = effects.fadeLength(fx.videoIn,duration);
       const fadeOut = effects.fadeLength(fx.videoOut,duration);
       const visibility = Math.max(0,Math.min(1,fadeIn ? elapsed/fadeIn : 1,fadeOut ? (duration-elapsed)/fadeOut : 1));
@@ -205,7 +209,7 @@
       }
       paintOverlays(ctx,width,height,current.id,fx.overlays,time,() => {
         if (target === canvas) draw();
-        else if (target.isConnected) paint(target,frame,current,item,raw,time,layoutEditing);
+        else if (target.isConnected) paint(target,frame,current,item,raw,time,layoutEditing,output);
       });
     }
   }
@@ -324,7 +328,7 @@
     stage.classList.toggle('is-picking-face',pickingFace);
     const layoutEditing = !horizontal && Boolean(clip.layout) && Boolean(drag);
     const at = draftTime();
-    paint(canvas,draftVideo.readyState >= 2 ? draftVideo : null,project,clip,raw,at,layoutEditing);
+    paint(canvas,draftVideo.readyState >= 2 ? draftVideo : null,project,clip,raw,at,layoutEditing,draftOutput(clip,at));
     const overlay = clip.effects?.overlays[selectedOverlay];
     overlayHandle.hidden = raw || !['text','media'].includes(itemKind()) ||
       !canEditEffects() || !overlay || at < overlay.start || at > overlay.end;
@@ -426,6 +430,22 @@
     refreshDraftCaptions();
   };
 
+  // O elemento de vídeo só vai até 100%; acima disso, um ganho na saída de som.
+  let sound;
+  function setVolume(volume) {
+    if (volume > 1 && !sound && window.AudioContext) {
+      const context = new AudioContext(), gain = context.createGain();
+      context.createMediaElementSource(draftVideo).connect(gain).connect(context.destination);
+      sound = {context,gain};
+    }
+    if (sound) {
+      sound.gain.gain.value = Math.max(1,volume);
+      if (sound.context.state === 'suspended') sound.context.resume().catch(() => {});
+    }
+    const level = Math.min(1,volume);
+    if (Math.abs(draftVideo.volume-level) > .005) draftVideo.volume = level;
+  }
+
   function applyPreviewAudio(time) {
     const fx = draftPreviewMode.value === 'clip' && clip.effects;
     const speed = fx?.speed || 1;
@@ -436,8 +456,7 @@
       const duration = draftLength(clip), elapsed = draftOutput(clip,time)/speed;
       const from = effects.fadeLength(fx?.audioIn || 0,duration), to = effects.fadeLength(fx?.audioOut || 0,duration);
       const gain = effects.audioGain(Math.min(from ? elapsed/from : 1,to ? (duration-elapsed)/to : 1),fx?.audioCurve);
-      const volume = fx?.mute ? 0 : Math.min(1,(fx?.volume ?? 100)/100)*gain;
-      if (Math.abs(draftVideo.volume-volume) > .005) draftVideo.volume = volume;
+      setVolume(fx?.mute ? 0 : (fx?.volume ?? 100)/100*gain);
     }
   }
 

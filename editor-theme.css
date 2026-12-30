@@ -123,6 +123,9 @@
 #app-shell .clip-caption-on-frame.is-placed { inset:auto; width:max-content; margin:0; transform:translate(-50%,-50%); }
 .clip-player.is-centered::after { content:""; position:absolute; inset:0 auto 0 50%; border-left:1px dashed var(--ui-focus); pointer-events:none; }
 .editor-row { display:grid !important; grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); gap:6px !important; }
+#result-note { margin:0; padding:4px 10px; }
+.result-view { position:absolute; inset:0; z-index:20; display:grid; grid-template-rows:minmax(0,1fr) auto; gap:6px; padding:8px; background:var(--ui-bg); justify-items:center; }
+#app-shell .result-view video { width:100%; height:100%; min-height:0; object-fit:contain; background:var(--ui-bg); }
 .clip-transport { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 10px; border-top:1px solid var(--ui-line); }
 .clip-transport output { font-variant-numeric:tabular-nums; }
 .clip-transport .clip-toggle { margin-left:auto !important; }

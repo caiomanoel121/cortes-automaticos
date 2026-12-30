@@ -53,6 +53,7 @@
       "editor-keys.js",
       "editor-screen.js",
       "caption-move.js",
+      "result-view.js",
       "editor-theme.css",
       "clip-effects.js",
       "clip-render-effects.js",

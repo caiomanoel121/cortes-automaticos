@@ -1346,6 +1346,18 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     await api('/api/projects/open',{id});
     const {draft} = await state('review');
     assert.equal(draft.clips[0].effects.overlays[4].asset,uploaded.asset);
+    // "Ver resultado" usa os filtros da exportação e não muda o projeto.
+    const beforeResult = JSON.stringify(store.read(id));
+    assert.equal((await api('/api/projects/preview-result',{id,clipId:0,at:'x'})).status,400);
+    const [stale,shown] = await Promise.all([api('/api/projects/preview-result',{id,clipId:0,at:0}),api('/api/projects/preview-result',{id,clipId:0,at:1})]);
+    assert.equal(stale.status,409,'um pedido novo cancela o anterior');
+    assert.equal(shown.status,200,shown.error);
+    assert.deepEqual([shown.start,shown.seconds],[0,3]);
+    assert.equal(JSON.stringify(store.read(id)),beforeResult);
+    const resultRoute = '/api/review/result?id='+id+'&file='+shown.file;
+    const resultFile = path.join(root,'resultado.mp4');
+    await fs.writeFile(resultFile,(await api(resultRoute,undefined,{range:'bytes=0-'})).raw);
+    assert.equal((await api('/api/review/result?id='+id+'&file=../x')).status,404);
     assert.equal((await api('/api/projects/export',{id,clips:draft.clips})).status,200);
     const {result} = await state('done');
     const exported = path.join(result.output,result.clips[0].name);
@@ -1355,8 +1367,8 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.ok(Math.abs(Number(probe.format.duration)-3) <= .1,probe.format.duration);
     const captions = await fs.readFile(exported.replace(/\.mp4$/,'.srt'),'utf8');
     const timed=require('./workflow-support').parseSrt(captions); assert.equal(timed[0].start,1); assert.equal(timed.at(-1).end,2); assert.ok(timed.every(w=>!w.text.includes(' ')));
-    async function colors(at) {
-      const {stdout} = await exec(ffmpeg,['-v','error','-threads','1','-ss',String(at),'-i',exported,
+    async function colors(at,file = exported) {
+      const {stdout} = await exec(ffmpeg,['-v','error','-threads','1','-ss',String(at),'-i',file,
         '-filter_threads','1','-vf','scale=240:136,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});
       const total = {yellow:0,green:0,magenta:0};
       for (let i = 0; i < stdout.length; i += 3) {
@@ -1370,6 +1382,8 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const first = await colors(.5), after = await colors(2.3);
     assert.ok(first.yellow > 20 && first.green > 40 && first.magenta > 40,JSON.stringify(first));
     assert.deepEqual(after,{yellow:0,green:0,magenta:0});
+    assert.deepEqual([await colors(.5,resultFile),await colors(2.3,resultFile)],[first,after],'o resultado é igual ao vídeo exportado');
+    assert.equal((await api(resultRoute)).status,404,'some ao exportar');
     const adjusted = await api('/api/review/adjust',{projectId:id,name:result.clips[0].name,start:0,end:7});
     assert.equal(adjusted.status,200,adjusted.error);
     const adjustedCaptions = await fs.readFile(path.join(result.output,adjusted.name.replace(/\.mp4$/,'.srt')),'utf8');

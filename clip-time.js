@@ -157,5 +157,27 @@
     return withPieces(clip,list);
   }
 
-  return {rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  // Um pedaço do corte em volta de um instante da saída, para renderizar só ele.
+  function excerpt(clip,at,seconds,kept = null) {
+    const speed = clip.effects?.speed || 1, all = duration(clip,kept), length = Math.min(all,seconds*speed);
+    let from = Math.max(0,Math.min(at-length/2,all-length));
+    // O título de abertura dura 4 s: ou aparece inteiro, ou não aparece.
+    if (from > 0 && from < 4) from = at < length ? 0 : Math.min(4,all);
+    from = round(from);
+    const to = Math.min(all,from+length), list = [];
+    for (const span of played(clip,kept)) {
+      const a = Math.max(from,span.outputStart), b = Math.min(to,span.outputStart+span.end-span.start);
+      if (b-a >= MIN_PIECE) list.push({id:String(list.length),start:round(span.start+a-span.outputStart),end:round(span.start+b-span.outputStart)});
+    }
+    const next = withPieces({...clip,tracks:(clip.tracks || []).flatMap(t => {
+      if (t.linked) return [t];
+      const start = round(t.start-from/speed), end = round(t.end-from/speed);
+      return end < .01 ? [] : [start < 0 ? {...t,start:0,end,offset:round((t.offset || 0)-start)} : {...t,start,end}];
+    })},list);
+    if (from > 0 && next.layout?.title) next.layout = {...next.layout,title:{...next.layout.title,text:''}};
+    if (next.effects) next.effects = {...next.effects,...(from > 0 ? {videoIn:0,audioIn:0} : {}),...(to < all-.01 ? {videoOut:0,audioOut:0} : {})};
+    return {clip:next,from};
+  }
+
+  return {excerpt,rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });

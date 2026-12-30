@@ -255,10 +255,13 @@
     return node;
   }
   const peaks = new Map();
+  // O servidor lê uma onda por vez.
+  let reading = Promise.resolve();
+  const load = fields => reading = reading.catch(() => {}).then(() => api('/api/projects/waveform',fields));
   function wave(node,item) {
     const c = clip(), from = item.start, to = Math.min(item.end,from+90), key = [draftProject.id,c.id,from,to].join('/');
     if (peaks.size > 48) peaks.clear();
-    if (!peaks.has(key)) peaks.set(key,api('/api/projects/waveform',{id:draftProject.id,clipId:c.id,from,to}).catch(() => { peaks.delete(key); return null; }));
+    if (!peaks.has(key)) peaks.set(key,load({id:draftProject.id,clipId:c.id,from,to}).catch(() => { peaks.delete(key); return null; }));
     peaks.get(key).then(data => {
       if (!data?.peaks?.length || !node.isConnected) return;
       const canvas = document.createElement('canvas'), size = data.peaks.length;
@@ -528,6 +531,7 @@
   $('#editor-back').onclick = async () => {
     draftVideo.pause();
     window.studio5?.stop();
+    window.cortesResult?.close();
     try { await flushEditorSave(); await flushCaptionDrafts(); }
     catch (error) { return say('Não foi possível salvar: '+error.message); }
     draftReview.classList.add('hidden');
