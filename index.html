@@ -632,7 +632,7 @@
                       <select hidden id="caption-model"><option value="large-v3">Large-v3</option></select>
                       <button type="button" id="retranscribe-cut" class="ai-action">Refazer legenda do corte</button>
                     </div>
-                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). Para alinhar as palavras, instale o Stable-ts em Vídeo e legendas. O primeiro uso baixa mais cerca de 3 GB.</small>
+                    <small>O reconhecimento em português usa o Large-v3 (3,1 GB no primeiro uso). Para alinhar as palavras, instale o Stable-ts em Configurações → Avançado. O primeiro uso baixa mais cerca de 3 GB.</small>
                   </div>
                   <details id="cue-editor" class="review-subtitles">
                     <summary>Editar por frase</summary>
@@ -712,137 +712,16 @@
         <section class="workspace-view" id="app-settings" data-page-panel="settings" aria-labelledby="settings-title" hidden>
           <header class="view-header"><div><h1 id="settings-title" tabindex="-1">Configurações</h1><p>As mudanças são salvas na hora.</p></div><div class="settings-state"><span id="settings-saved" role="status"></span><button id="settings-retry" type="button" class="text-button" hidden>Tentar de novo</button></div></header>
           <nav class="settings-nav" aria-label="Categorias de configurações">
-            <button type="button" data-settings-section="analysis" aria-current="true">IA e desempenho</button>
-            <button type="button" data-settings-section="video">Vídeo e legendas</button>
-            <button type="button" data-settings-section="learning">Aprendizado</button>
-            <button type="button" data-settings-section="storage">Pastas e ferramentas</button>
+            <button type="button" data-settings-section="general" aria-current="true">Geral</button>
+            <button type="button" data-settings-section="ai">Inteligência</button>
+            <button type="button" data-settings-section="advanced">Avançado</button>
           </nav>
           <div class="settings-layout">
-            <section class="card settings-page" data-settings-panel="analysis"><h2>IA e desempenho</h2><div class="ai-setup">
-            <div class="ai-heading"><div><b>Seleção inteligente</b><span>Escolha onde a transcrição será analisada.</span></div><span id="ai-badge" class="ai-badge">Verificando</span></div>
-            <div class="provider-select"><label for="ai-provider">Provedor de IA</label><div class="select-wrap"><select id="ai-provider"><option value="ollama">IA local · Ollama</option><option value="api">API compatível com OpenAI</option></select><span>⌄</span></div></div>
-            <div id="local-ai-settings">
-              <div id="model-plan" role="status" hidden>
-                <strong id="model-plan-mode"></strong>
-                <div class="ai-detail" id="model-plan-info"></div>
-                <p class="ai-model-note" id="model-plan-reason"></p>
-              </div>
-              <details id="model-options" hidden>
-                <summary>Opções avançadas do modelo</summary>
-                <label class="subtitle-option"><input type="checkbox" id="manual-model" aria-controls="ai-model"><span><b>Escolher modelo manualmente</b><small>Desmarque para adaptar o modelo ao computador e à qualidade da seleção. Trocar de modo não inicia um download.</small></span></label>
-              </details>
-              <div class="ai-controls"><div class="select-wrap"><select id="ai-model" aria-label="Modelo de IA"><option value="qwen3.5:9b">Qwen 3.5 · 9B · Recomendado</option><option value="qwen4:35b-a3b-q4_K_M">Qwen 4 · 35B (≈37 GB) · PC potente</option></select><span>⌄</span></div><button id="ai-action" class="ai-action">Preparar IA local</button></div><div id="model-default-note" class="ai-model-note" role="note">Qwen 3.5 9B é a opção padrão. O Qwen 4 ocupa mais espaço e exige mais memória. O app baixa o modelo escolhido na primeira análise.</div>
-              <div id="model-location" class="ai-detail" style="overflow-wrap:anywhere"></div>
-              <div id="ai-detail" class="ai-detail">Ao gerar os cortes, o app instala Ollama se faltar, baixa o modelo escolhido uma vez e faz a análise no computador.</div>
-              <div id="ai-download-progress" class="ai-download-progress hidden"><div><span id="ai-download-message">Baixando modelo…</span><b id="ai-download-percent">0%</b></div><div class="progress-track"><div id="ai-download-bar"></div></div></div>
-            </div>
-            <div id="api-ai-settings" class="api-ai-settings hidden">
-              <label for="api-endpoint">Endereço da API</label><input id="api-endpoint" type="url" value="https://api.openai.com/v1" autocomplete="url" placeholder="https://api.openai.com/v1">
-              <label for="api-model">Modelo</label><input id="api-model" type="text" autocomplete="off" placeholder="Ex.: gpt-4o-mini">
-              <label for="api-key">Chave da API</label><input id="api-key" type="password" autocomplete="new-password" placeholder="Cole sua chave; ela será criptografada no Windows">
-              <div class="api-actions"><button id="save-api" class="ai-action">Salvar configuração</button><button id="clear-api" class="api-clear">Remover chave</button></div>
-              <div id="api-key-state" class="ai-detail">Use um endpoint OpenAI Chat Completions e um modelo com modo JSON. A chave fica criptografada; só a transcrição é enviada, o vídeo fica local e pode haver cobrança do provedor.</div>
-            </div>
-            <details class="ai-performance">
-              <summary>Processamento e aceleração</summary>
-              <div class="ai-performance-grid">
-                <label>Perfil de processamento
-                  <select id="performance-profile"><option value="light">Leve</option><option value="fast">Desempenho</option><option value="custom">Personalizado</option></select></label><label>Codificação · personalizado<select id="pilot-encoder"><option value="auto">GPU automática com reserva em CPU</option><option value="amf">AMD AMF</option><option value="nvenc">NVIDIA NVENC</option><option value="qsv">Intel Quick Sync</option><option value="cpu">CPU H.264</option></select></label><label>Prioridade das ferramentas<select id="pilot-priority"><option value="normal">Normal</option><option value="low">Baixa</option></select>
-                </label>
-                <label>Índice da GPU NVENC (−1 automático)<input type="number" min="-1" max="15" id="pilot-device" value="-1"></label>
-                  <label>Operações simultâneas · personalizado<input id="pilot-workers" type="number" min="1" max="4" value="1"></label>
-                  <label>Reduzir carga com RAM ocupada (%)<input id="pilot-mem" type="number" min="50" max="95" value="92"></label>
-                  <label>Threads da CPU<input id="cpu-threads" type="number" min="0" max="128" value="0"></label>
-                <label>GPU da análise no Ollama<select id="gpu-mode"><option value="auto">Automático</option><option value="cpu">Somente CPU</option><option value="manual">Definir camadas</option></select></label>
-                <label id="gpu-layers-row" class="hidden">Camadas na GPU<input id="gpu-layers" type="number" min="1" max="256" value="20"></label>
-                <label>Contexto de memória<select id="context-tokens"><option value="2048">2.048 · menor memória</option><option value="4096">4.096</option><option value="8192" selected>8.192 · recomendado</option><option value="16384">16.384</option><option value="32768">32.768 · maior memória</option></select></label>
-                <label><span><input id="adaptive-context" type="checkbox" checked> Ajustar contexto ao trecho</span><small>O valor acima vira o limite para a análise.</small></label>
-                <label><span><input id="two-pass-ranking" type="checkbox"> Triagem com Qwen 3.5 9B</span><small>Opcional. Usa o 9B para encontrar candidatos e o modelo escolhido para avaliá-los. Precisa dos dois instalados.</small></label>
-                
-              </div>
-              <p>O perfil Acelerado usa a GPU disponível para transcrever e exportar. Quando necessário, o app usa a CPU. Use 0 threads para escolha automática.</p>
-            </details>
-          </div><div class="retention-note"><span>↗</span><div><b>Análise pelo áudio</b><small>O app extrai o áudio e usa a transcrição e os picos de som para localizar ganchos. O acompanhamento de rosto fica no editor.</small></div></div></section>
-            <section class="card settings-page" data-settings-panel="video" hidden><h2>Vídeo e legendas</h2>
-            <div class="cut-extras"><details class="quality-options"><summary>Qualidade e alertas de revisão</summary>
-            
-              <p class="hint">Os critérios adaptativos usam suas avaliações quando o aprendizado está ativo. Sem exemplos, usam o nível equilibrado. Alertas aguardam sua revisão. A análise de rosto depende do detector instalado.</p>
-              <div class="check-grid"><label>Contexto<select data-quality="context"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Legendas<select data-quality="captions"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Repetição<select data-quality="repeat"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label style="display:none">Enquadramento<select data-quality="frame"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Áudio<select data-quality="audio"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
-<label>Interesse estimado<select data-quality="hook"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label></div>
-            </details>
-            <label class="download-choice" for="download-resolution">Qualidade do vídeo baixado<select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select></label></div><details class="video-enhancements" open><summary>Qualidade e enquadramento</summary>
-              <div class="subtitle-editor-options">
-                <strong>Large-v3 completo</strong>
-                <select hidden id="transcription-model"><option value="large-v3">Large-v3</option></select>
-                <small>Os modelos locais são baixados no primeiro uso. As opções online enviam o áudio ao provedor selecionado.</small>
-                <details hidden id="groq-captions-settings" class="storage-settings">
-                  <summary>Configurar chave da Groq para legendas</summary>
-                  <label for="groq-captions-key">Chave da API de transcrição</label>
-                  <div class="token-row">
-                    <input id="groq-captions-key" type="password" autocomplete="new-password" maxlength="500">
-                    <button type="button" id="save-groq-captions-key" class="api-clear">Salvar chave</button>
-                    <button type="button" id="clear-groq-captions-key" class="api-clear">Remover</button>
-                  </div>
-                  <small id="groq-captions-status" role="status"></small>
-                  <p class="ai-detail"><a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave na Groq</a></p>
-                </details>
-                <details hidden id="deepgram-captions-settings" class="storage-settings">
-                  <summary>Configurar chave da Deepgram para legendas</summary>
-                  <label for="deepgram-captions-key">Chave da API de transcrição</label>
-                  <div class="token-row">
-                    <input id="deepgram-captions-key" type="password" autocomplete="new-password" maxlength="500">
-                    <button id="save-deepgram-captions-key" type="button" class="api-clear">Salvar chave</button>
-                    <button id="clear-deepgram-captions-key" type="button" class="api-clear">Remover</button>
-                  </div>
-                  <small id="deepgram-captions-status" role="status"></small>
-                  <p class="ai-detail"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Abrir Deepgram</a></p>
-                </details>
-              </div><div class="enhancement-options"><label style="display:none"><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><input hidden checked type="checkbox" id="word-captions"><input hidden type="checkbox" id="precise-captions"><label hidden>Quando recalcular os tempos <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label>
-          <div class="clipsai-setup">
-            <button type="button" id="enable-whisper-vulkan" class="ai-action">Ativar GPU Vulkan</button>
-            <small>O app testa a GPU e salva a preferência automaticamente. Se o Vulkan falhar durante uma transcrição, o app usa a CPU.</small>
-            <small id="whisper-vulkan-status" role="status"></small>
-            <details class="storage-settings" id="whisper-vulkan-manual">
-              <summary>Configuração manual do Vulkan</summary>
-              <label class="auto-python-option"><input id="whisper-vulkan" type="checkbox"><span>Usar GPU Vulkan no Whisper</span></label>
-              <div class="python-picker"><input id="whisper-vulkan-dir" aria-label="Pasta do Whisper Vulkan" readonly><button type="button" id="pick-whisper-vulkan">Escolher pasta</button></div>
-            </details>
-          </div>
-          <label class="frame-control"><span><b>Posição do enquadramento vertical</b><small>Escolha qual lado priorizar ao converter para 9:16.</small></span><select id="framing"><option value="center">Centro</option><option value="left">Esquerda</option><option value="right">Direita</option></select></label></div><label style="display:none" class="heavy-option"><input id="speaker-reframe" type="checkbox"><span><b>Reenquadrar automaticamente quem está falando</b><small>Disponível para cortes verticais sem camadas personalizadas.</small></span></label><div class="enhancement-options"><label class="frame-control"><span><b>Método de reenquadramento</b><small>TalkNet usa áudio e imagem na CPU e dispensa token.</small></span><select id="speaker-engine"><option value="talknet">TalkNet local</option><option value="clipsai">ClipsAI com Hugging Face</option></select></label></div><div class="clipsai-setup"><label for="advanced-ai-dir">Pasta para instalar Python e dependências</label><div class="python-picker"><input id="advanced-ai-dir" readonly><button type="button" id="pick-advanced-ai-dir">Escolher pasta</button></div><label class="auto-python-option"><input id="auto-python" type="checkbox" checked><span><b>Baixar e instalar Python automaticamente</b><small>Usa o Python 3.12 já instalado ou o instala automaticamente se faltar. Os pacotes ficam na pasta escolhida e o PATH do Windows não é alterado. Desmarque para selecionar outra instalação.</small></span></label><div id="manual-python"><label for="python-path">Python 3.10+ já instalado</label><div class="python-picker"><input id="python-path" readonly placeholder="Escolha python.exe"><button type="button" id="pick-python">Selecionar</button></div></div><div class="token-row"><input id="clipsai-token" type="password" autocomplete="new-password" placeholder="Token Hugging Face (salvo criptografado)"><button type="button" id="save-clipsai-token" class="api-clear">Salvar token</button><button type="button" id="clear-clipsai-token" class="api-clear">Remover</button></div><p class="ai-detail"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Abrir Hugging Face</a></p><button type="button" id="install-clipsai" class="ai-action">Instalar ou atualizar Stable-ts e ClipsAI</button> <button type="button" id="install-talknet" class="ai-action">Instalar TalkNet</button><small id="talknet-status" role="status"></small><div id="dependency-progress" hidden>
-  <div class="dependency-meta"><strong id="dependency-step"></strong><span id="dependency-time"></span></div>
-  <progress id="dependency-bar" max="4" aria-labelledby="dependency-step" aria-describedby="clipsai-status"></progress>
-</div><small id="clipsai-status" role="status">Instala Stable-ts, ClipsAI, WhisperX e PyTorch em um ambiente Python isolado; pode baixar vários GB. Você precisa aceitar o acesso ao modelo Pyannote na Hugging Face.</small></div><p>O reenquadramento por falante fica desligado por padrão. Centro/esquerda/direita não precisa de downloads adicionais.</p></details></section>
-            <section class="card settings-page" data-settings-panel="learning" hidden><h2>Aprendizado</h2><div class="enhancement-options"><label><input id="learn-from-cuts" type="checkbox"><span><b>Aprender com meus cortes</b><small>Usa cortes aprovados, descartados e ajustados como exemplos nas próximas análises do Ollama. Os exemplos ficam neste computador.</small></span></label>
-          <div class="memory-profile"><label for="memory-profile">Perfil da memória para novos projetos</label>
-            <input id="memory-profile" type="text" maxlength="60" list="memory-profiles" placeholder="Geral" value="Geral" autocomplete="off">
-            <datalist id="memory-profiles"></datalist>
-            <small>Use um nome por canal ou tipo de conteúdo, como Gameplay ou Podcast.</small>
-          </div>
-          <div id="feedback-totals" class="feedback-totals" role="status">Carregando a memória de cortes…</div>
-          <label><input id="semantic-memory" type="checkbox"><span><b>Buscar exemplos pelo significado</b>
-            <small>Usa Qwen3-Embedding no Ollama para encontrar revisões parecidas. Requer um modelo local adicional.</small></span></label>
-          <details id="rank-training-panel" class="review-subtitles">
-            <summary>Treinar classificação de cortes</summary>
-            <p>Aprende a ordenar sugestões a partir dos cortes aprovados, ajustados e descartados neste perfil.</p>
-            <label><input id="use-trained-ranker" type="checkbox" checked> Usar a classificação treinada</label>
-            <label for="rank-training-mode">Processamento do treino</label>
-            <select id="rank-training-mode">
-              <option value="auto">Automático · tentar GPU e usar CPU se necessário</option>
-              <option value="cpu">Somente CPU</option>
-            </select>
-            <button id="train-ranker" class="secondary" type="button">Treinar agora</button>
-            <small id="rank-training-status" role="status"></small>
-          </details>
-          <div class="semantic-memory-setup">
-            <button type="button" class="secondary" id="prepare-semantic-memory">Baixar modelo de busca semântica</button>
-            <small id="semantic-memory-status" role="status"></small>
-          </div>
-          <label><input id="diverse-clips" type="checkbox"><span><b>Variar assuntos entre os cortes</b><small>Compara texto no PC. Usa comparação semântica se o modelo nomic-embed-text já estiver instalado no Ollama.</small></span></label></div></section>
-            <section class="card settings-page" data-settings-panel="storage" hidden><h2>Pastas e ferramentas</h2>
+            <section class="card settings-page" data-settings-panel="general"><h2>Geral</h2>
+              <div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div>
+              <p id="storage-status" class="hint" role="status"></p>
+              <label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label>
+              <div id="thumbnail-slot"></div>
               <details id="youtube-session" class="simple-details">
             <summary>Login do YouTube</summary>
             <div class="enhancement-options">
@@ -857,7 +736,140 @@
 <a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">Como exportar</a>
               </p>
             </div>
-          </details><details class="storage-settings" open><summary>Pastas de instalação e armazenamento</summary><div class="storage-fields"><div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>O app usará somente o Ollama desta pasta. Confira a pasta dos modelos antes de salvar. Arquivos existentes não serão movidos.</small></div><div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>O Ollama usa esta pasta para baixar modelos novos. A mudança vale ao salvar. Os modelos antigos ficam na pasta anterior.</small></div><div class="storage-row"><label for="videos-dir">Vídeos e cortes</label><div class="storage-picker"><input id="videos-dir" readonly><button type="button" data-pick-folder="videos-dir">Escolher pasta</button></div><small>O app organiza os arquivos em subpastas “originais” e “cortes”. Arquivos antigos ficam na pasta anterior; só os próximos downloads usam este local.</small></div><p id="storage-status" class="hint" role="status"></p></div></details><label class="subtitle-option"><input id="trash-original" data-trash-original type="checkbox" disabled><span><b>Mover o vídeo baixado para a Lixeira após a revisão</b><small>A opção é salva automaticamente para novos projetos. O original vai para a Lixeira após a exportação, ao concluir a revisão ou sair do projeto.</small></span></label><div class="requirements"><div><b>Ferramentas de vídeo</b><span id="tools-state">Verificando instalação…</span></div><button id="setup-help" type="button" title="Como instalar">?</button></div><div class="requirements"><div><b>Atualizações do app</b><span id="app-update-status" role="status"></span></div><button id="check-app-update" class="secondary" type="button">Verificar atualização</button></div></section>
+          </details>
+              <div class="requirements"><div><b>Atualizações do app</b><span id="app-update-status" role="status"></span></div><button id="check-app-update" class="secondary" type="button">Verificar atualização</button></div>
+              <div id="support-slot"></div>
+            </section>
+            <section class="card settings-page" data-settings-panel="ai" hidden><h2>Inteligência</h2>
+              <div class="ai-heading"><div><b>Quem escolhe os cortes</b><span>O app escolhe a IA certa para este PC.</span></div><span id="ai-badge" class="ai-badge">Verificando</span></div>
+              <label class="settings-field" for="ai-provider">Onde analisar<select id="ai-provider"><option value="ollama">No meu computador, grátis</option><option value="api">Em um serviço online, com chave</option></select></label>
+              <div id="local-ai-settings">
+              <div id="ai-pair" class="ai-pair" role="status"></div>
+              <p id="ai-hardware" class="ai-detail"></p>
+              <p id="model-plan-notice" class="ai-model-note" role="status"></p>
+              <button id="ai-action" class="ai-action">Preparar IA local</button>
+              <div id="ai-detail" class="ai-detail">Na primeira vez, o app baixa a IA e deixa tudo pronto sozinho.</div>
+              <div id="ai-download-progress" class="ai-download-progress hidden"><div><span id="ai-download-message">Baixando modelo…</span><b id="ai-download-percent">0%</b></div><div class="progress-track"><div id="ai-download-bar"></div></div></div>
+            </div>
+              <div id="api-ai-settings" class="api-ai-settings hidden">
+              <label for="api-endpoint">Endereço da API</label><input id="api-endpoint" type="url" value="https://api.openai.com/v1" autocomplete="url" placeholder="https://api.openai.com/v1">
+              <label for="api-model">Modelo</label><input id="api-model" type="text" autocomplete="off" placeholder="Ex.: gpt-4o-mini">
+              <label for="api-key">Chave da API</label><input id="api-key" type="password" autocomplete="new-password" placeholder="Cole sua chave; ela será criptografada no Windows">
+              <div class="api-actions"><button id="save-api" class="ai-action">Salvar configuração</button><button id="clear-api" class="api-clear">Remover chave</button></div>
+              <div id="api-key-state" class="ai-detail">Use um endpoint OpenAI Chat Completions e um modelo com modo JSON. A chave fica criptografada; só a transcrição é enviada, o vídeo fica local e pode haver cobrança do provedor.</div>
+            </div>
+              <label class="settings-field" for="performance-profile">Uso do computador<select id="performance-profile"><option value="light">Leve</option><option value="fast">Desempenho</option><option value="custom">Personalizado</option></select></label>
+              <h3>Aprender com você</h3>
+              <div class="enhancement-options"><label><input id="learn-from-cuts" type="checkbox"><span><b>Aprender com meus cortes</b><small>Usa os cortes que você aprovou, descartou ou ajustou como exemplo nas próximas análises. Fica tudo neste computador.</small></span></label>
+          <div class="memory-profile"><label for="memory-profile">Perfil da memória para novos projetos</label>
+            <input id="memory-profile" type="text" maxlength="60" list="memory-profiles" placeholder="Geral" value="Geral" autocomplete="off">
+            <datalist id="memory-profiles"></datalist>
+            <small>Use um nome por canal ou tipo de conteúdo, como Gameplay ou Podcast.</small>
+          </div>
+          <div id="feedback-totals" class="feedback-totals" role="status">Carregando a memória de cortes…</div>
+          <label><input id="semantic-memory" type="checkbox"><span><b>Buscar exemplos pelo significado</b>
+            <small>Encontra revisões parecidas, mesmo com outras palavras. Precisa de um download a mais.</small></span></label>
+          <details id="rank-training-panel" class="review-subtitles">
+            <summary>Treinar classificação de cortes</summary>
+            <p>Aprende a ordenar sugestões a partir dos cortes aprovados, ajustados e descartados neste perfil.</p>
+            <label><input id="use-trained-ranker" type="checkbox" checked> Usar a classificação treinada</label>
+            <label for="rank-training-mode">Processamento do treino</label>
+            <select id="rank-training-mode">
+              <option value="auto">Automático · tentar GPU e usar CPU se necessário</option>
+              <option value="cpu">Somente CPU</option>
+            </select>
+            <button id="train-ranker" class="secondary" type="button">Treinar agora</button>
+            <small id="rank-training-status" role="status"></small>
+          </details>
+          <div class="semantic-memory-setup">
+            <button type="button" class="secondary" id="prepare-semantic-memory">Baixar a busca pelo significado</button>
+            <small id="semantic-memory-status" role="status"></small>
+          </div>
+          <label><input id="diverse-clips" type="checkbox"><span><b>Variar assuntos entre os cortes</b><small>Evita vários cortes sobre a mesma coisa.</small></span></label></div>
+            </section>
+            <section class="card settings-page" data-settings-panel="advanced" hidden><h2>Avançado</h2>
+              <p class="hint">Você não precisa mexer aqui para usar o app.</p>
+              <details class="settings-group"><summary>Qualidade dos cortes</summary>
+<div class="cut-extras"><details class="quality-options"><summary>Qualidade e alertas de revisão</summary>
+            
+              <p class="hint">Os critérios adaptativos usam suas avaliações quando o aprendizado está ativo. Sem exemplos, usam o nível equilibrado. Alertas aguardam sua revisão. A análise de rosto depende do detector instalado.</p>
+              <div class="check-grid"><label>Contexto<select data-quality="context"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Legendas<select data-quality="captions"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Repetição<select data-quality="repeat"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label style="display:none">Enquadramento<select data-quality="frame"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Áudio<select data-quality="audio"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label>
+<label>Interesse estimado<select data-quality="hook"><option value="auto">Adaptativo</option><option value="strict">Rigoroso</option><option value="relaxed">Flexível</option><option value="off">Desligado</option></select></label></div>
+            </details>
+            <label class="download-choice" for="download-resolution">Qualidade do vídeo baixado<select id="download-resolution"><option value="0">Melhor disponível</option><option value="1080">Preferir até 1080p</option><option value="720">Preferir até 720p</option><option value="1440">Preferir até 1440p</option></select></label></div><div class="enhancement-options"><label><input id="trim-pauses" type="checkbox"><span><b>Encurtar pausas longas</b><small>Remove silêncios acima de 1,25 s e ajusta o tempo das legendas.</small></span></label><label><input id="recognition-cleanup" type="checkbox" checked><span><b>Filtrar repetições longas da transcrição</b><small>Reduz sequências em que o reconhecimento repete a mesma frase várias vezes.</small></span></label><label style="display:none"><input id="scene-snap" type="checkbox"><span><b>Ajustar aos cortes de cena</b><small>Usa detecção adaptativa perto dos limites e preserva as falas reconhecidas.</small></span></label></div>
+</details>
+              <details class="settings-group"><summary>Enquadramento</summary>
+<div class="enhancement-options"><label class="frame-control"><span><b>Posição do enquadramento vertical</b><small>Escolha qual lado priorizar ao converter para 9:16.</small></span><select id="framing"><option value="center">Centro</option><option value="left">Esquerda</option><option value="right">Direita</option></select></label><label class="frame-control"><span><b>Método de reenquadramento</b><small>TalkNet usa áudio e imagem na CPU e dispensa token.</small></span><select id="speaker-engine"><option value="talknet">TalkNet local</option><option value="clipsai">ClipsAI com Hugging Face</option></select></label><label style="display:none" class="heavy-option"><input id="speaker-reframe" type="checkbox"><span><b>Reenquadrar automaticamente quem está falando</b><small>Disponível para cortes verticais sem camadas personalizadas.</small></span></label></div>
+</details>
+              <details class="settings-group"><summary>Processamento</summary>
+<p class="hint">Escolha “Personalizado” em Inteligência, Uso do computador, para liberar todos os campos.</p><div class="ai-performance-grid">
+<label>Codificação · personalizado<select id="pilot-encoder"><option value="auto">GPU automática com reserva em CPU</option><option value="amf">AMD AMF</option><option value="nvenc">NVIDIA NVENC</option><option value="qsv">Intel Quick Sync</option><option value="cpu">CPU H.264</option></select></label>
+<label>Prioridade das ferramentas<select id="pilot-priority"><option value="normal">Normal</option><option value="low">Baixa</option></select>
+                </label>
+<label>Índice da GPU NVENC (−1 automático)<input type="number" min="-1" max="15" id="pilot-device" value="-1"></label>
+<label>Operações simultâneas · personalizado<input id="pilot-workers" type="number" min="1" max="4" value="1"></label>
+<label>Reduzir carga com RAM ocupada (%)<input id="pilot-mem" type="number" min="50" max="95" value="92"></label>
+<label>Threads da CPU<input id="cpu-threads" type="number" min="0" max="128" value="0"></label>
+<label>GPU da análise no Ollama<select id="gpu-mode"><option value="auto">Automático</option><option value="cpu">Somente CPU</option><option value="manual">Definir camadas</option></select></label>
+<label id="gpu-layers-row" class="hidden">Camadas na GPU<input id="gpu-layers" type="number" min="1" max="256" value="20"></label>
+<label>Contexto de memória<select id="context-tokens"><option value="2048">2.048 · menor memória</option><option value="4096">4.096</option><option value="8192" selected>8.192 · recomendado</option><option value="16384">16.384</option><option value="32768">32.768 · maior memória</option></select></label>
+<label><span><input id="adaptive-context" type="checkbox" checked> Ajustar contexto ao trecho</span><small>O valor acima vira o limite para a análise.</small></label>
+<label><span><input id="two-pass-ranking" type="checkbox"> Triagem com Qwen 3.5 9B</span><small>Opcional. Usa o 9B para encontrar candidatos e o modelo escolhido para avaliá-los. Precisa dos dois instalados.</small></label>
+</div>
+</details>
+              <details class="settings-group"><summary>Transcrição e legendas</summary>
+<select hidden id="transcription-model"><option value="large-v3">Large-v3</option></select><details hidden id="groq-captions-settings" class="storage-settings">
+                  <summary>Configurar chave da Groq para legendas</summary>
+                  <label for="groq-captions-key">Chave da API de transcrição</label>
+                  <div class="token-row">
+                    <input id="groq-captions-key" type="password" autocomplete="new-password" maxlength="500">
+                    <button type="button" id="save-groq-captions-key" class="api-clear">Salvar chave</button>
+                    <button type="button" id="clear-groq-captions-key" class="api-clear">Remover</button>
+                  </div>
+                  <small id="groq-captions-status" role="status"></small>
+                  <p class="ai-detail"><a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave na Groq</a></p>
+                </details><details hidden id="deepgram-captions-settings" class="storage-settings">
+                  <summary>Configurar chave da Deepgram para legendas</summary>
+                  <label for="deepgram-captions-key">Chave da API de transcrição</label>
+                  <div class="token-row">
+                    <input id="deepgram-captions-key" type="password" autocomplete="new-password" maxlength="500">
+                    <button id="save-deepgram-captions-key" type="button" class="api-clear">Salvar chave</button>
+                    <button id="clear-deepgram-captions-key" type="button" class="api-clear">Remover</button>
+                  </div>
+                  <small id="deepgram-captions-status" role="status"></small>
+                  <p class="ai-detail"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Abrir Deepgram</a></p>
+                </details><input hidden checked type="checkbox" id="word-captions"><input hidden type="checkbox" id="precise-captions"><label hidden>Quando recalcular os tempos <select id="precise-scope"><option value="selected">Nos cortes escolhidos para exportar</option><option value="full">No vídeo inteiro antes da revisão</option></select></label><div class="clipsai-setup">
+            <button type="button" id="enable-whisper-vulkan" class="ai-action">Ativar GPU Vulkan</button>
+            <small>O app testa a GPU e salva a preferência automaticamente. Se o Vulkan falhar durante uma transcrição, o app usa a CPU.</small>
+            <small id="whisper-vulkan-status" role="status"></small>
+            <details class="storage-settings" id="whisper-vulkan-manual">
+              <summary>Configuração manual do Vulkan</summary>
+              <label class="auto-python-option"><input id="whisper-vulkan" type="checkbox"><span>Usar GPU Vulkan no Whisper</span></label>
+              <div class="python-picker"><input id="whisper-vulkan-dir" aria-label="Pasta do Whisper Vulkan" readonly><button type="button" id="pick-whisper-vulkan">Escolher pasta</button></div>
+            </details>
+          </div><div class="clipsai-setup"><label for="advanced-ai-dir">Pasta para instalar Python e dependências</label><div class="python-picker"><input id="advanced-ai-dir" readonly><button type="button" id="pick-advanced-ai-dir">Escolher pasta</button></div><label class="auto-python-option"><input id="auto-python" type="checkbox" checked><span><b>Baixar e instalar Python automaticamente</b><small>Usa o Python 3.12 já instalado ou o instala automaticamente se faltar. Os pacotes ficam na pasta escolhida e o PATH do Windows não é alterado. Desmarque para selecionar outra instalação.</small></span></label><div id="manual-python"><label for="python-path">Python 3.10+ já instalado</label><div class="python-picker"><input id="python-path" readonly placeholder="Escolha python.exe"><button type="button" id="pick-python">Selecionar</button></div></div><div class="token-row"><input id="clipsai-token" type="password" autocomplete="new-password" placeholder="Token Hugging Face (salvo criptografado)"><button type="button" id="save-clipsai-token" class="api-clear">Salvar token</button><button type="button" id="clear-clipsai-token" class="api-clear">Remover</button></div><p class="ai-detail"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Abrir Hugging Face</a></p><button type="button" id="install-clipsai" class="ai-action">Instalar ou atualizar Stable-ts e ClipsAI</button> <button type="button" id="install-talknet" class="ai-action">Instalar TalkNet</button><small id="talknet-status" role="status"></small><div id="dependency-progress" hidden>
+  <div class="dependency-meta"><strong id="dependency-step"></strong><span id="dependency-time"></span></div>
+  <progress id="dependency-bar" max="4" aria-labelledby="dependency-step" aria-describedby="clipsai-status"></progress>
+</div><small id="clipsai-status" role="status">Instala Stable-ts, ClipsAI, WhisperX e PyTorch em um ambiente Python isolado; pode baixar vários GB. Você precisa aceitar o acesso ao modelo Pyannote na Hugging Face.</small></div>
+</details>
+              <details class="settings-group"><summary>Modelo e pastas da IA</summary>
+<div id="model-options">
+                <label class="subtitle-option"><input type="checkbox" id="manual-model" aria-controls="ai-model"><span><b>Escolher modelo manualmente</b><small>Deixe desmarcado para o app escolher sozinho.</small></span></label>
+                <label for="ai-model">Modelo de IA</label><div class="select-wrap"><select id="ai-model" aria-label="Modelo de IA"><option value="qwen3.5:9b">Qwen 3.5 · 9B · Recomendado</option><option value="qwen4:35b-a3b-q4_K_M">Qwen 4 · 35B (≈37 GB) · PC potente</option></select></div>
+                <strong id="model-plan-mode"></strong><div class="ai-detail" id="model-plan-info"></div><p class="ai-model-note" id="model-plan-reason"></p>
+                <div id="model-location" class="ai-detail" style="overflow-wrap:anywhere"></div>
+              </div>
+              <div class="storage-row"><label for="ollama-install-dir">Instalação do Ollama</label><div class="storage-picker"><input id="ollama-install-dir" readonly><button type="button" data-pick-folder="ollama-install-dir">Escolher pasta</button></div><small>O app usará somente o Ollama desta pasta. Confira a pasta dos modelos antes de salvar. Arquivos existentes não serão movidos.</small></div>
+              <div class="storage-row"><label for="ai-models-dir">Modelos da IA</label><div class="storage-picker"><input id="ai-models-dir" readonly><button type="button" data-pick-folder="ai-models-dir">Escolher pasta</button></div><small>O Ollama usa esta pasta para baixar modelos novos. A mudança vale ao salvar. Os modelos antigos ficam na pasta anterior.</small></div>
+</details>
+              <details class="settings-group" id="settings-diagnostics"><summary>Diagnóstico</summary>
+<p class="ai-detail">Ferramentas de vídeo: <span id="tools-state">Verificando instalação…</span></p><button id="open-dashboard" type="button" class="secondary" data-go-page="dashboard">Ver desempenho</button>
+</details>
+            </section>
           </div>
         </section>
       </div>
@@ -868,6 +880,7 @@
   <script src="/create-prefs.js"></script>
   <script src="/create-ui.js"></script>
   <script src="/simple-mode.js"></script>
+  <script src="/settings-ui.js"></script>
   <script src="/workspace-layout.js"></script>
   <script src="/editor-layout.js"></script>
   <script src="/engine-client.js"></script>

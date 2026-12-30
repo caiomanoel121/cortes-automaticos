@@ -22,6 +22,12 @@ function fakes(){
     return structuredClone(values[name]??{});
   }});
   const real=window.fetch;
+  window.labCall=async(action,args)=>{
+    if(action!=='modelPlan')return {phase:'idle',results:[],hardware:{}};
+    const big={id:'qwen3.5:35b-a3b',quant:'Q4_K_M',bytes:22.07e9},small={id:'qwen3.5:9b',quant:'Q4_K_M',bytes:6.6e9,installed:true};
+    const it=args[0]==='maximum'?big:small;
+    return {manual:false,model:it.id,quant:it.quant,catalog:[small,big],pair:{normal:small,maximum:big},hardware:'32 GB de memória e Radeon RX 5700 XT',memoryGB:7.3,context:8192,backend:'Vulkan',reason:'Escolhida pelo tamanho que cabe na memória deste PC.'};
+  };
   window.fetch=(url,options)=>{
     if(options?.method==='POST'&&options.body)window.__requests.push({url:String(url),body:JSON.parse(options.body)});
     return real(url,options);

@@ -69,7 +69,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['create-prefs.js','create-ui.js','auto-save.js','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -368,7 +368,7 @@ async function runAutoOllamaSetup(model,repair=false) {
   if (!available) available = await ensureOllamaServer();
   if (!available) {
     if(process.env.CORTES_BUNDLED_OLLAMA)throw Error('O Ollama integrado está indisponível. Repare a instalação do aplicativo.');
-    if(process.env.CORTES_PILOT)throw Error('Não consegui iniciar o Ollama isolado. Escolha uma pasta com a versão portátil do Ollama em Configurações → Pastas e ferramentas. A instalação global foi preservada.');
+    if(process.env.CORTES_PILOT)throw Error('Não consegui iniciar o Ollama isolado. Escolha uma pasta com a versão portátil do Ollama em Configurações → Avançado. A instalação global foi preservada.');
     const installDir = ollamaDirectory();
     if (!ollamaStorage.validFolder(installDir)) throw Error('Escolha uma pasta válida para o Ollama.');
     fs.mkdirSync(installDir,{recursive:true});
@@ -2336,7 +2336,7 @@ async function checkRankingModel(ai,signal) {
   const ollama = await getOllamaStatus(model);
   signal.throwIfAborted();
   if (!ollama.available || !ollama.selectedInstalled) {
-    throw new Error('Em Configurações → IA e desempenho, selecione ' + model + ' e clique em “Preparar IA local”. Depois, retome o projeto.');
+    throw new Error('Em Configurações → Avançado, selecione ' + model + ' e clique em “Preparar IA local”. Depois, retome o projeto.');
   }
   if(diag && !require('./model-engine.cjs').isManual() && !require('./model-engine.cjs').installed(require('./qwen-catalog.json').find(item=>item.id===model)))throw Error('Pesos diferentes do catálogo validado. Confira a instalação do modelo.');
   return model === ai.model ? ai : {...ai,model};
@@ -3119,7 +3119,7 @@ async function followFace(res,project,body) {
   const media = fullVideo(record) || segmentVideo(record,clip);
   if (!coversRange(media,from,to)) return json(res,409,{error:'Escolha limites dentro do vídeo disponível.'});
   const python = speakerReframePython({speakerEngine:'talknet'});
-  if (!python && !diag) return json(res,409,{error:'Instale o TalkNet em Configurações → Vídeo e legendas.'});
+  if (!python && !diag) return json(res,409,{error:'Instale o TalkNet em Configurações → Avançado.'});
   if (subtitleJob || waveformTask || adjustmentJob) return json(res,409,{error:'Aguarde a tarefa atual da revisão.'});
   const task = {kind:'face',project,clip,controller:new AbortController(),child:null,message:'Analisando rostos no corte…'};
   const signal = task.controller.signal;
@@ -3180,7 +3180,7 @@ async function detectWebcam(res,project,body) {
   const media = fullVideo(record) || segmentVideo(record,clip);
   if (!coversRange(media,body.from,body.to)) return json(res,409,{error:'Escolha limites dentro do vídeo disponível.'});
   const python = webcamPython();
-  if (!python) return json(res,409,{error:'Instale o TalkNet em Configurações → Vídeo e legendas para testar a detecção.'});
+  if (!python) return json(res,409,{error:'Instale o TalkNet em Configurações → Avançado para testar a detecção.'});
   if (project.detectingWebcam) return json(res,409,{error:'Aguarde a detecção atual.'});
   project.detectingWebcam = true;
   try {
@@ -4244,7 +4244,7 @@ async function generateProject(body,respond,item) {
     if (cloud && !cloud.key) return respond(400,{error:cloud.missing});
     const settings = aiSettings();
     if (settings.provider === 'api') {
-      if (!globalThis.CORTES_AI_API_KEY) return respond(400,{error:'Configure e salve a chave da API na seção de IA antes de gerar os cortes.',code:'ai'});
+      if (!globalThis.CORTES_AI_API_KEY) return respond(400,{error:'Salve a chave da API em Configurações → Inteligência antes de gerar os cortes.',code:'ai'});
       if (!settings.apiModel) return respond(400,{error:'Informe o modelo da API na configuração de IA.',code:'ai'});
     }
     let modelPlan;
@@ -4266,7 +4266,7 @@ async function generateProject(body,respond,item) {
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
     if(process.env.CORTES_PILOT && settings.provider==='ollama' && ollama.selectedInstalled){
       const inspected=await require('./model-reuse').inspectModel(process.env.OLLAMA_MODELS,ai.model,{full:false});
-      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações, use Verificar e reparar modelo.',code:'ai'});
+      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações → Avançado → Diagnóstico, use Verificar e reparar modelo.',code:'ai'});
     }
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
     if (needsSetup && !activeOllamaSetup) {

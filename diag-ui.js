@@ -2,7 +2,7 @@
   'use strict';
 
   function mount() {
-    const nav = document.querySelector('.workspace-nav-items');
+    const nav = document.getElementById('settings-diagnostics');
     if (!nav || typeof window.labCall !== 'function' || document.getElementById('lab-diag')) return;
 
     function add(parent, tag, text = '', className = '') {
@@ -14,11 +14,10 @@
       return node;
     }
 
-    const open = add(nav, 'button');
+    const open = add(nav, 'button', '', 'secondary');
     open.setAttribute('aria-haspopup', 'dialog');
     open.setAttribute('aria-controls', 'lab-diag');
-    add(open, 'span', '◈', 'nav-glyph').setAttribute('aria-hidden', 'true');
-    add(open, 'span', 'Diagnóstico');
+    add(open, 'span', 'Testar este computador');
     const badge = add(open, 'small', '', 'diag-percent');
     const panel = add(document.body, 'dialog');
     panel.id = 'lab-diag';

@@ -29,7 +29,7 @@ for(const [k,label] of Object.entries({moments:'Destaques da transcrição',hook
  toggles[k]=input;field.prepend(input);settings.append(field);
 }
 const learning=create('button','Configurar aprendizado por perfil');learning.type='button';learning.className='secondary';
-learning.onclick=()=>window.cortesLayout.showPage('settings',{section:'learning',focus:true});settings.append(learning);
+learning.onclick=()=>window.cortesLayout.showPage('settings',{target:'memory-profile'});settings.append(learning);
 document.querySelector('.cut-extras').append(settings);
 function performanceFields(){
  const custom=el('performance-profile').value==='custom';

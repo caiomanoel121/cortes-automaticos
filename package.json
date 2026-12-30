@@ -83,7 +83,7 @@
       "dashboard.css",
       "performance-monitor.js",
       "performance-plan.js",
-      "create-prefs.js", "create-ui.js", "auto-save.js",
+      "create-prefs.js", "create-ui.js", "auto-save.js", "settings-ui.js",
       "simple-mode.js",
       "simple-mode.css",
       "audio-hooks.js", "native-energy.js",

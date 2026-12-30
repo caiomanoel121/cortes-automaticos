@@ -99,7 +99,7 @@ async function checkTools() {
 const verifyModel=document.createElement('button');
 verifyModel.textContent='Verificar e reparar modelo';
 verifyModel.type='button';verifyModel.className='secondary';
-$('#ai-detail').after(verifyModel);
+$('#settings-diagnostics').append(verifyModel);
 verifyModel.onclick=async()=>{
   const model=modelSelect.value;
   verifyModel.disabled=true;verifyModel.textContent='Verificando as camadas do modelo…';
@@ -118,6 +118,13 @@ let planQueue = Promise.resolve();
 
 function showModelPlan(plan) {
   manualModel.checked = plan.manual;
+  $('#ai-pair').replaceChildren(...(plan.manual ? [] : window.cortesSettings.pairText(plan.pair)).map(item => {
+    const row = document.createElement('div'), title = document.createElement('b'), text = document.createElement('span');
+    title.textContent = item.title; text.textContent = item.text; row.append(title, text);
+    return row;
+  }));
+  $('#ai-hardware').textContent = plan.manual ? 'Você escolheu a IA em Avançado, e ela vale para os dois modos.' : 'Escolhidas para este PC: ' + plan.hardware + '.';
+  $('#model-plan-notice').textContent = plan.notice || '';
   const options = plan.catalog.map(item => {
     const size = item.bytes > 0 ? ' · ' + (item.bytes / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' GB' : '';
     const label = item.id.replace('qwen3.5:9b', 'Qwen 3.5 · 9B');
@@ -164,8 +171,6 @@ function updateModelPlan(save) {
 }
 
 if (labModels) {
-  $('#model-plan').hidden = $('#model-options').hidden = false;
-  $('#model-default-note').hidden = true;
   $('#quality-mode').addEventListener('change', () => {
     updateModelPlan();
     checkOllama();
@@ -238,21 +243,21 @@ async function checkOllama() {
     if (!status.available) {
       badge.textContent = 'Ollama necessário';
       badge.classList.add('missing');
-      detail.textContent='Escolha uma pasta com o Ollama portátil em Configurações → Pastas e ferramentas. Esta edição não altera a instalação do Windows.';
+      detail.textContent='Escolha uma pasta com o Ollama portátil em Configurações → Avançado. Esta edição não altera a instalação do Windows.';
       action.disabled = false;
       action.textContent = 'Verificar novamente';
     } else if (!status.selectedInstalled) {
-      badge.textContent = 'Modelo pendente';
+      badge.textContent = 'Falta baixar';
       badge.classList.add('missing');
-      detail.textContent = `Ollama está ativo. Baixe ${status.selectedModel} para habilitar a análise de cortes; o download é de vários GB e só acontece uma vez.`;
+      detail.textContent = 'A IA ainda não foi baixada. O app baixa sozinho ao gerar os cortes, ou agora, se você preferir. É uma vez só.';
       action.disabled = false;
-      action.textContent = 'Preparar modelo';
+      action.textContent = 'Baixar a IA agora';
     } else {
       badge.textContent = 'IA local pronta';
       badge.classList.add('ready');
-      detail.textContent = `${status.selectedModel} está pronto. A análise da transcrição será feita no computador.`;
+      detail.textContent = 'Tudo pronto. A análise é feita neste computador.';
       action.disabled = false;
-      action.textContent = 'Modelo instalado';
+      action.textContent = 'IA instalada';
     }
     if (pull.phase === 'error' && pull.model === status.selectedModel && !status.selectedInstalled) {
       detail.textContent = `Falha ao baixar o modelo: ${pull.message}`;
@@ -1373,7 +1378,6 @@ $('#new-project').addEventListener('click', async () => {
   urlInput.value = ''; setVideoSource(null); showIdle();
   window.cortesLayout.showPage('create',{focus:true});
 });
-$('#setup-help').addEventListener('click', () => toast('As ferramentas de vídeo vêm incluídas no app instalado.'));
 providerSelect.addEventListener('change', async () => {
   try {
     await api('/api/ai/config', { provider: providerSelect.value, apiEndpoint: $('#api-endpoint').value.trim(), apiModel: $('#api-model').value.trim() });

@@ -279,7 +279,7 @@ function showDraftReview(project) {
   draftWhisperX.checked = Boolean(project.whisperX);
   draftWhisperX.disabled = !project.whisperAlignment;
   $('#draft-whisperx-status').textContent = project.whisperAlignment ? 'Aplica aos cortes sem legenda já revisada.' :
-    'Instale o WhisperX em Configurações → Vídeo e legendas.';
+    'Instale o WhisperX em Configurações → Avançado.';
   draftAddCount.disabled = !project.canGenerateMore;
   $('#draft-add-cut').disabled = !project.canGenerateMore;
   if (!pendingSubtitleLearningPreference) draftCaptionAutoLearn.checked = project.learnFromSubtitleExports === true;

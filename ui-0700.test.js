@@ -128,3 +128,32 @@ test('Normal e Máxima ficam na tela Criar, sem nome de modelo',()=>{
   const at=html.indexOf('id="quality-mode"');assert.ok(at>from&&at<to);once(['quality-mode']);
   assert.doesNotMatch(html.slice(html.indexOf('data-page-panel="create"'),to),/Qwen|Ollama/i);
 });
+
+const panel=name=>{const at=html.indexOf('data-settings-panel="'+name+'"');assert.notEqual(at,-1,name);const end=html.indexOf('data-settings-panel="',at+1);return html.slice(at,end<0?undefined:end)};
+test('três grupos e endereços antigos continuam levando ao lugar certo',()=>{
+  assert.deepEqual([...html.matchAll(/data-settings-section="(\w+)"/g)].map(m=>m[1]),['general','ai','advanced']);
+  const {SECTION_ALIAS}=require('./settings-ui');
+  assert.deepEqual(SECTION_ALIAS,{storage:'general',cuts:'general',analysis:'ai',learning:'ai',video:'advanced'});
+  shipped(['settings-ui.js']);
+  assert.ok(html.indexOf('/settings-ui.js')<html.indexOf('/workspace-layout.js'));
+});
+test('cada configuração existe uma vez e no grupo certo',()=>{
+  const groups={
+    general:['videos-dir','storage-status','trash-original','thumbnail-slot','youtube-session','check-app-update','support-slot'],
+    ai:['ai-pair','ai-provider','ai-badge','ai-action','save-api','performance-profile','learn-from-cuts','semantic-memory','diverse-clips','rank-training-panel'],
+    advanced:['ai-model','manual-model','model-plan-info','download-resolution','trim-pauses','recognition-cleanup','word-captions','framing','speaker-engine','pilot-encoder','cpu-threads','gpu-mode','context-tokens','two-pass-ranking','whisper-vulkan','python-path','clipsai-token','groq-captions-key','ollama-install-dir','ai-models-dir','settings-diagnostics','open-dashboard']};
+  for(const [group,ids] of Object.entries(groups)){once(ids);const text=panel(group);for(const id of ids)assert.ok(text.includes('id="'+id+'"'),id+' em '+group);}
+  assert.doesNotMatch(html,/create-trash-original/);
+  assert.doesNotMatch(panel('ai'),/Qwen|quantiza/i);
+});
+test('as duas IAs são explicadas sem termo técnico',()=>{
+  const {pairText}=require('./settings-ui'),normal={id:'qwen3.5:9b',bytes:6.6e9,installed:true},maximum={id:'qwen3.5:35b-a3b',bytes:22.07e9,installed:false};
+  assert.deepEqual(pairText({normal,maximum}),[
+    {title:'Normal',text:'Rápida, para o dia a dia. Pronta para usar.'},
+    {title:'Máxima',text:'Mais cuidadosa e mais demorada. Baixa 22,1 GB na primeira vez que você usar.'}]);
+  assert.equal(pairText({normal,maximum:normal})[1].text,'Neste PC usa a mesma IA do Normal, com uma análise mais cuidadosa.');
+});
+test('nenhum texto cita as abas antigas',()=>{
+  for(const file of ['app.js','server.js','create-prefs.js','pilot-ui.js','index.html'])
+    assert.doesNotMatch(read(file),/Pastas e ferramentas|IA e desempenho|seção de IA|Vídeo e legendas/,file);
+});

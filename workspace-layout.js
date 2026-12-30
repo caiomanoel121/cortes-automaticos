@@ -7,9 +7,10 @@
   const settingsButtons = [...document.querySelectorAll('[data-settings-section]')];
   let currentPage = 'create';
   let pageChosen = false;
-  let currentSettings = 'analysis';
+  let currentSettings = 'general';
 
-  function showSettings(section) {
+  function showSettings(name) {
+    const section = window.cortesSettings.SECTION_ALIAS[name] || name;
     if (!settingsPanels.some(panel => panel.dataset.settingsPanel === section)) return;
     currentSettings = section;
     for (const panel of settingsPanels) panel.hidden = panel.dataset.settingsPanel !== section;
@@ -19,11 +20,23 @@
     }
   }
 
-  function showPage(page,{section,focus = false,automatic = false} = {}) {
+  // Abre a seção e os blocos que contêm o campo, rola até ele e coloca o foco.
+  function reveal(id) {
+    const field = document.getElementById(id);
+    if (!field) return false;
+    for (let node = field; node; node = node.parentElement) if (node.tagName === 'DETAILS') node.open = true;
+    const control = field.matches('input,select,button') ? field : field.querySelector('summary,input,select,button') || field;
+    field.scrollIntoView({block:'center'});
+    control.focus({preventScroll:true});
+    return true;
+  }
+
+  function showPage(page,{section,target: fieldId,focus = false,automatic = false} = {}) {
     const target = pages.find(panel => panel.dataset.pagePanel === page);
     if (!target) return;
     if (!automatic) pageChosen = true;
-    if (page === 'settings') showSettings(section || currentSettings);
+    const home = fieldId && document.getElementById(fieldId)?.closest('[data-settings-panel]');
+    if (page === 'settings') showSettings(home?.dataset.settingsPanel || section || currentSettings);
     const changed = page !== currentPage;
     currentPage = page;
     for (const panel of pages) panel.hidden = panel !== target;
@@ -35,6 +48,7 @@
       window.scrollTo(0,0);
       window.dispatchEvent(new CustomEvent('cortes:page-change',{detail:{page}}));
     }
+    if (home && reveal(fieldId)) return;
     if (focus) target.querySelector('h1')?.focus({preventScroll:true});
   }
 

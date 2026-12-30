@@ -1,6 +1,6 @@
 const {groupCaptionWords} = require('./subtitle-tools');
 const ENDPOINT = 'https://api.deepgram.com/v1/listen?model=nova-3&language=pt-BR&smart_format=true';
-const MISSING_DEEPGRAM_KEY = 'Salve uma chave da Deepgram em Configurações › Vídeo e legendas.';
+const MISSING_DEEPGRAM_KEY = 'Salve uma chave da Deepgram em Configurações › Avançado.';
 
 async function transcribeDeepgramChunk(bytes,{key,signal}) {
   if (!key) throw new Error(MISSING_DEEPGRAM_KEY);

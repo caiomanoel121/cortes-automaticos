@@ -31,8 +31,7 @@
 
   // Botão e modal para apoiar o projeto via Pix.
   const PIX_CODE = '00020126360014BR.GOV.BCB.PIX0114+55839934004685204000053039865802BR5925Caio Manoel Ribeiro Caval6009SAO PAULO62140510kFFnHfT29q6304C10E';
-  const supportBtn = make('button', {type: 'button', className: 'secondary workspace-folder', textContent: '☕ Apoiar projeto (Pix)'});
-  supportBtn.style.marginTop = '8px';
+  const supportBtn = make('button', {type: 'button', className: 'secondary', textContent: 'Apoiar o projeto com Pix'});
   supportBtn.onclick = () => {
     const dialog = make('dialog', {className: 'card'});
     dialog.style.cssText = 'max-width:400px;width:90%;padding:24px;border-radius:18px;border:1px solid var(--line,#333);background:var(--card,#181a20);color:var(--ink,#f3f4f6);text-align:center;';
@@ -61,6 +60,6 @@
     document.body.append(dialog);
     dialog.showModal();
   };
-  $('#rail-open-folder').after(supportBtn);
+  $('#support-slot').append(supportBtn);
 })();
 

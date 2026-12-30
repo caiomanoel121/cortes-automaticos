@@ -1,6 +1,6 @@
 const ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const MAX_UPLOAD_BYTES = 25_000_000;
-const MISSING_GROQ_KEY = 'Salve uma chave da Groq em Configurações › Vídeo e legendas.';
+const MISSING_GROQ_KEY = 'Salve uma chave da Groq em Configurações › Avançado.';
 
 function timedEntries(items,textField) {
   if (!Array.isArray(items)) return [];
