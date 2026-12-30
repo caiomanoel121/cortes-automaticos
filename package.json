@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "test": "node --test voice-clean.test.js backdrop.test.js slow-smooth.test.js skin.test.js motion.test.js pace.test.js look.test.js audio5.test.js review0100.test.js enhance.test.js review0110.test.js review0120.test.js review090.test.js text-cut.test.js transition.test.js editor8.test.js ui-0700.test.js rank6.test.js editorial.test.js face-speaker.test.js face.test.js diagnostics.test.js lab-host.test.js speech-cache.test.js whisper-native.test.js lab-bridge.test.js native-energy.test.js quality.test.js encoder.test.js support6.test.js audio6.test.js editor6.test.js ollama6.test.js studio-model.test.js tracks5.test.js captions5.test.js internal-editor.test.js final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
+    "test": "node --test voice-clean.test.js backdrop.test.js slow-smooth.test.js skin.test.js shortcut-icon.test.js motion.test.js pace.test.js look.test.js audio5.test.js review0100.test.js enhance.test.js review0110.test.js review0120.test.js review090.test.js text-cut.test.js transition.test.js editor8.test.js ui-0700.test.js rank6.test.js editorial.test.js face-speaker.test.js face.test.js diagnostics.test.js lab-host.test.js speech-cache.test.js whisper-native.test.js lab-bridge.test.js native-energy.test.js quality.test.js encoder.test.js support6.test.js audio6.test.js editor6.test.js ollama6.test.js studio-model.test.js tracks5.test.js captions5.test.js internal-editor.test.js final050.test.js preview.test.js engagement.test.js pilot.test.js editor050.test.js maintenance.test.js scheduler.test.js studio-cover.test.js audit.test.js recovery.test.js ollama-storage.test.js audio-hooks.test.js project-flow.test.js subtitle-memory.test.js parakeet.test.js groq-captions.test.js workflow.test.js"
   },
   "devDependencies": {
     "electron": "latest",
@@ -133,6 +133,10 @@
       "releaseType": "release"
     },
     "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "logo-c-fatiado.ico"
+      },
       {"from":"motor/target/release/cortes-engine.exe","to":"cortes-engine.exe"},
       {"from":"desktop/target/release","to":".","filter":["speech.exe","selector.exe","hardware.exe"]},
       {"from":"face-assets","to":"face-assets","filter":["**/*"]},

@@ -9,6 +9,6 @@ module.exports=async({appOutDir})=>{
  const code=fs.readFileSync('build/StartPilot.cs','utf8').replace('CURRENT_HASH',hash(current)).replace('PREVIOUS_HASH',hash(old));
  const temp=path.join(appOutDir,'StartPilot.cs');
  fs.writeFileSync(temp,'\ufeff'+code);
- try{execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),['/nologo','/target:winexe','/out:'+path.join(appOutDir,'Iniciar.exe'),temp],{stdio:'inherit'});}
+ try{execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),['/nologo','/target:winexe','/win32icon:'+path.resolve('build/icon.ico'),'/out:'+path.join(appOutDir,'Iniciar.exe'),temp],{stdio:'inherit'});}
  finally{fs.unlinkSync(temp)}
 };

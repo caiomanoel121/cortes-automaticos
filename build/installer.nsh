@@ -29,11 +29,11 @@
 !macroend
 !macro customInstall
   ${If} ${FileExists} "$newStartMenuLink"
-    CreateShortCut "$newStartMenuLink" "$INSTDIR\Iniciar.exe" "" "$appExe" 0
+    CreateShortCut "$newStartMenuLink" "$INSTDIR\Iniciar.exe" "" "$INSTDIR\resources\logo-c-fatiado.ico" 0
     WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
   ${EndIf}
   ${If} ${FileExists} "$newDesktopLink"
-    CreateShortCut "$newDesktopLink" "$INSTDIR\Iniciar.exe" "" "$appExe" 0
+    CreateShortCut "$newDesktopLink" "$INSTDIR\Iniciar.exe" "" "$INSTDIR\resources\logo-c-fatiado.ico" 0
     WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
   ${EndIf}
 !macroend
