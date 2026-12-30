@@ -280,3 +280,103 @@ test('FFmpeg de verdade: vídeo sintético sai na ordem dos trechos',{skip:!fs.e
     });
   }
 });
+
+const load=f=>{try{return require(f)}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;return {}}};
+const A=load('./editor-actions'),L=load('./editor-timeline'),K=load('./editor-keys');
+let serial=0;
+const ctx=(clip,extra={})=>({project:{id:'p',duration:100,clips:[clip],globalTracks:[]},clip,scope:'clip',selection:{kind:'clip',ids:[]},output:0,kept:null,cues:[],
+  media:{start:0,end:100},newId:()=>'novo'+(++serial),...extra});
+const base=()=>({id:1,start:10,end:40,selected:true});
+test('mudar o início do corte mantém a faixa presa no mesmo ponto da fala',()=>{
+  const clip={...base(),tracks:[{id:'a',start:12,end:15,offset:0,linked:true},{id:'b',start:1,end:9,offset:0,linked:true},{id:'c',start:2,end:3,offset:0,linked:false}]};
+  const next=T.trim(clip,'0','start',15);
+  assert.deepEqual(next.tracks.map(t=>[t.id,t.start,t.end,t.offset]),[['a',7,10,0],['b',0,4,4],['c',2,3,0]]);
+  assert.equal(clip.tracks[0].start,12);
+});
+test('dividir age no item selecionado ou no trecho sob o cursor',()=>{
+  const clip={...base(),effects:{speed:2,overlays:[{kind:'text',text:'Oi',start:12,end:20}]},tracks:[{id:'m',kind:'audio',start:0,end:10,offset:1,linked:false}]};
+  A.split(ctx(clip,{output:5}));assert.deepEqual(spans(clip.pieces),[[10,15],[15,40]]);
+  A.split(ctx(clip,{output:5,selection:{kind:'overlay',ids:['0']}}));
+  assert.deepEqual(clip.effects.overlays.map(o=>[o.start,o.end]),[[12,15],[15,20]]);
+  A.split(ctx(clip,{output:6,selection:{kind:'track',ids:['m']}}));
+  assert.deepEqual(clip.tracks.map(t=>[t.start,t.end,t.offset]),[[0,3,1],[3,10,4]]);
+  assert.throws(()=>A.split(ctx(clip,{output:29,selection:{kind:'overlay',ids:['0']}})),/cursor/);
+});
+test('Q, W, I e O apagam até o cursor em tempo final',()=>{
+  const three=()=>({...base(),pieces:[{id:'c',start:30,end:40},{id:'a',start:10,end:20},{id:'b',start:20,end:30}]});
+  let clip=three();A.cutSide(ctx(clip,{output:14}),'left');assert.deepEqual(spans(clip.pieces),[[30,40],[14,20],[20,30]]);
+  clip=three();A.cutSide(ctx(clip,{output:14}),'right');assert.deepEqual(spans(clip.pieces),[[30,40],[10,14],[20,30]]);
+  clip=three();A.mark(ctx(clip,{output:14}),'in');assert.deepEqual(spans(clip.pieces),[[14,20],[20,30]]);
+  clip=three();A.mark(ctx(clip,{output:14}),'out');assert.deepEqual(spans(clip.pieces),[[30,40],[10,14]]);
+});
+test('apagar vários itens de uma vez, e nunca o que está travado',()=>{
+  const clip={...base(),effects:{overlays:[{text:'a'},{text:'b'},{text:'c'}]},customCaptions:[{text:'1'},{text:'2'}],tracks:[{id:'x',locked:true},{id:'y'}]};
+  A.remove(ctx(clip,{selection:{kind:'overlay',ids:['0','2']}}));assert.deepEqual(clip.effects.overlays.map(o=>o.text),['b']);
+  A.remove(ctx(clip,{selection:{kind:'caption',ids:['1']}}));assert.deepEqual(clip.customCaptions.map(o=>o.text),['1']);
+  assert.throws(()=>A.remove(ctx(clip,{selection:{kind:'track',ids:['x']}})),/travad/);
+  A.remove(ctx(clip,{selection:{kind:'track',ids:['y']}}));assert.deepEqual(clip.tracks.map(t=>t.id),['x']);
+  assert.throws(()=>A.remove(ctx(clip)),/Selecione/);
+  delete clip.customCaptions;
+  A.remove(ctx(clip,{selection:{kind:'caption',ids:['cue:4']}}));assert.deepEqual(clip.captionEdits,[[4,'']]);
+});
+test('copiar e colar cria itens novos no cursor e respeita a mídia disponível',()=>{
+  const clip={...base(),pieces:[{id:'a',start:10,end:20},{id:'b',start:20,end:40}],effects:{overlays:[{text:'t',start:12,end:14}]},tracks:[{id:'m',start:1,end:3,offset:0,linked:false}]};
+  const piece=A.copy(ctx(clip,{selection:{kind:'piece',ids:['a']}}));
+  assert.deepEqual(A.paste(ctx(clip,{output:25}),piece).kind,'piece');
+  assert.deepEqual(spans(clip.pieces),[[10,20],[20,40],[10,20]]);
+  assert.equal(new Set(clip.pieces.map(p=>p.id)).size,3);
+  const other={id:2,start:50,end:60};
+  A.paste(ctx(other),piece);assert.deepEqual([other.start,other.end,spans(other.pieces)],[10,60,[[50,60],[10,20]]]);
+  assert.throws(()=>A.paste(ctx({id:3,start:50,end:60},{media:{start:45,end:70}}),piece),/fora do vídeo/);
+  assert.throws(()=>A.paste({...ctx(base()),project:{id:'outro',clips:[],globalTracks:[]}},piece),/outro projeto/);
+  A.paste(ctx(clip,{output:4}),A.copy(ctx(clip,{selection:{kind:'overlay',ids:['0']}})));
+  assert.deepEqual(clip.effects.overlays.map(o=>[o.start,o.end]),[[12,14],[14,16]]);
+  A.paste(ctx(clip,{output:8}),A.copy(ctx(clip,{selection:{kind:'track',ids:['m']}})));
+  assert.deepEqual(clip.tracks.map(t=>[t.start,t.end]),[[1,3],[8,10]]);
+});
+test('linha do tempo: ordem das faixas, repetição, velocidade e nada vazio',()=>{
+  const clip={...base(),pieces:[{id:'b',start:30,end:40},{id:'a',start:10,end:20},{id:'b2',start:30,end:40}],
+    effects:{speed:2,overlays:[{kind:'text',text:'Oi',start:32,end:34},{kind:'image',start:11,end:12}]},
+    tracks:[{id:'m',kind:'audio',name:'Música',start:0,end:5,offset:0,linked:false},{id:'v',kind:'video',name:'Câmera',start:20,end:22,offset:0,linked:true}]};
+  const items=L.layout({clips:[clip],globalTracks:[]},clip,'clip',{cues:[{id:0,start:12,end:14,text:'fala'}]});
+  assert.deepEqual([...new Set(items.map(i=>i.lane))],['video','caption','text','media','audio']);
+  const at=(kind,id)=>items.filter(i=>i.kind===kind&&i.id===id).map(i=>[i.left,i.width]);
+  assert.deepEqual(at('piece','b2'),[[10,5]]);
+  assert.deepEqual(at('overlay','0'),[[1,1],[11,1]]);
+  assert.deepEqual(at('caption','cue:0'),[[6,1]]);
+  assert.deepEqual(at('track','m'),[[0,5]]);
+  assert.deepEqual(at('track','v'),[[0,1],[10,1]]);
+  assert.deepEqual([...new Set(L.layout({clips:[base()],globalTracks:[]},base(),'clip',{}).map(i=>i.lane))],['video']);
+});
+test('montagem põe os cortes marcados em sequência e trava o exportado',()=>{
+  const clips=[{...base(),title:'A',effects:{speed:2}},{id:2,start:0,end:9,selected:false},{id:3,start:50,end:60,selected:true,exported:true}];
+  const project={clips,globalTracks:[{id:'g',kind:'audio',name:'Trilha',start:2,end:9}]};
+  const items=L.layout(project,clips[0],'montage',{lengthOf:c=>(c.end-c.start)/(c.effects?.speed||1)});
+  assert.deepEqual(items.map(i=>[i.kind,i.id,i.left,i.width,!!i.locked]),[['cut','1',0,15,false],['cut','3',15,10,true],['track','g',2,7,false]]);
+  assert.ok(!L.layout(project,clips[0],'clip',{}).some(i=>i.id==='g'));
+});
+test('encaixe usa o ponto mais perto dentro da distância; Alt desliga',()=>{
+  assert.deepEqual(L.snap(5.05,[0,5,9],.1),{time:5,point:5});
+  assert.deepEqual(L.snap(5.3,[0,5,9],.1),{time:5.3,point:null});
+  assert.deepEqual(L.snap(5.05,[0,5,9],0),{time:5.05,point:null});
+});
+test('Ctrl soma, Shift pega o intervalo e clicar em outro tipo recomeça',()=>{
+  const items=['a','b','c','d'].map(id=>({kind:'piece',id})),none={kind:'clip',ids:[]};
+  let s=L.select(none,items[0],items,{});assert.deepEqual(s,{kind:'piece',ids:['a']});
+  s=L.select(s,items[2],items,{shift:true});assert.deepEqual(s.ids,['a','b','c']);
+  s=L.select(s,items[1],items,{ctrl:true});assert.deepEqual(s.ids,['a','c']);
+  assert.deepEqual(L.select(s,{kind:'track',id:'t'},items,{ctrl:true}),{kind:'track',ids:['t']});
+  assert.deepEqual(L.select({kind:'piece',ids:['a']},items[0],items,{ctrl:true}),none);
+});
+test('cada atalho chama a ação certa e nenhum age ao digitar ou com janela aberta',()=>{
+  const press=(key,mods={},target={})=>K.actionFor({key,...mods,target:{closest:s=>target.match&&s.includes(target.match)?{}:null}});
+  for(const [key,mods,action] of [[' ',{},'play'],['b',{ctrlKey:true},'split'],['s',{},'split'],['q',{},'cut-left'],['W',{},'cut-right'],['Delete',{},'delete'],['Backspace',{},'delete'],
+    ['z',{ctrlKey:true},'undo'],['y',{ctrlKey:true},'redo'],['Z',{ctrlKey:true,shiftKey:true},'redo'],['c',{ctrlKey:true},'copy'],['v',{ctrlKey:true},'paste'],
+    ['ArrowLeft',{},'frame-back'],['ArrowRight',{},'frame-forward'],['ArrowLeft',{shiftKey:true},'second-back'],['ArrowRight',{shiftKey:true},'second-forward'],['i',{},'mark-in'],['o',{},'mark-out'],['m',{},'marker']])
+    assert.equal(press(key,mods),action,key);
+  assert.equal(press('b'),null);assert.equal(press('s',{ctrlKey:true}),null);assert.equal(press('q',{altKey:true}),null);
+  for(const key of ['q',' ','Delete'])assert.equal(press(key,{},{match:'textarea'}),null);
+  assert.equal(press(' ',{},{match:'button'}),null);assert.equal(press('q',{},{match:'button'}),'cut-left');
+  assert.equal(press('ArrowLeft',{},{match:'[type="range"]'}),null);assert.equal(press('q',{},{match:'dialog'}),null);
+  assert.ok(K.KEYS.every(k=>k.combo&&k.label&&k.action));
+});

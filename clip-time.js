@@ -35,6 +35,17 @@
     return list;
   }
 
+  // Os tempos das faixas presas contam do início do corte: se ele muda, elas continuam na mesma fala.
+  function rebase(tracks,shift) {
+    if (!tracks?.length || !shift) return tracks;
+    return tracks.flatMap(t => {
+      if (!t.linked) return [t];
+      const start = round(t.start-shift), end = round(t.end-shift);
+      if (end < .01) return [];
+      return [start < 0 ? {...t,start:0,end,offset:round((t.offset || 0)-start)} : {...t,start,end}];
+    });
+  }
+
   function withPieces(clip,list) {
     if (total(list) < MIN_CLIP-EPS) throw new Error('Deixe pelo menos um segundo de vídeo no corte.');
     if (list.length > MAX_PIECES) throw new Error('Este corte já tem o máximo de '+MAX_PIECES+' trechos.');
@@ -42,6 +53,7 @@
     const plain = list.length === 1 && Object.keys(list[0]).every(key => ['id','start','end'].includes(key));
     if (plain) delete next.pieces;
     else next.pieces = list;
+    if (next.tracks) next.tracks = rebase(clip.tracks,round(next.start-clip.start));
     return next;
   }
 
@@ -82,6 +94,19 @@
     // O fim de um trecho só conta quando nenhum outro começa ali.
     const found = inside.length ? inside : list.filter(r => Math.abs(at-r.end) <= EPS);
     return found.map(r => round(r.outputStart+at-r.start));
+  }
+
+  // Onde um intervalo da fonte aparece na saída. Uma parte por aparição.
+  function mapRange(clip,from,to,kept = null) {
+    const parts = [];
+    for (const r of spans(clip,kept)) {
+      const a = Math.max(from-clip.start,r.start), b = Math.min(to-clip.start,r.end);
+      if (b-a < EPS) continue;
+      const start = round(r.outputStart+a-r.start), last = parts.at(-1);
+      if (last && Math.abs(last.start+last.length-start) < .002 && Math.abs(last.until-a) < .002) { last.length = round(last.length+b-a); last.until = b; }
+      else parts.push({start,length:round(b-a),until:b});
+    }
+    return parts.map(({start,length}) => ({start,length}));
   }
 
   function toSource(clip,output,kept = null) {
@@ -132,5 +157,5 @@
     return withPieces(clip,list);
   }
 
-  return {pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
+  return {rebase,mapRange,pieces,openingRanges,normalize,withPieces,keep,played,locate,duration,toOutput,toSource,split,trim,remove,move,cutLeft,cutRight,insert,MIN_PIECE,MIN_CLIP,MAX_PIECES};
 });
