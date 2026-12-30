@@ -97,7 +97,7 @@
   },true);
   // O vídeo acabou: a narração também.
   draftVideo.addEventListener('pause',() => { if (session?.recorder?.state === 'recording') finish(true); });
-  $('#record-voice').onclick = () => { $('#media-menu').hidePopover?.(); record(); };
+  $('#record-voice').onclick = () => { $('#audio-menu').hidePopover?.(); record(); };
 
   $('#detach-audio').onclick = async event => {
     const project = draftProject, c = project?.clips[draftIndex], button = event.currentTarget;

@@ -1,5 +1,14 @@
 # 0.12.0
 
+## Editor novo
+
+- **Jeito de app de celular**: prévia grande, linha do tempo com o cursor parado no meio e ferramentas em ícones no rodapé. Toque em um item para ver as ferramentas dele; os ajustes sobem em um painel.
+- **Quadros do vídeo na linha do tempo**, para achar o ponto certo sem precisar tocar.
+- **Cortes** e **Falas** ficam em uma gaveta, no botão "Cortes" do topo e em "Falas" no rodapé.
+- **Quadrado (1:1)** entrou na lista de formatos.
+- Os avisos mostram só o que precisa de atenção. A nota da análise continua em "Falas".
+- Corrigido: um tempo inválido em "Começo" ou "Fim" travava o editor. Agora o tempo anterior volta sozinho.
+
 ## Melhorar áudio e imagem
 
 - **Melhorar áudio**: um botão liga redução de ruído, voz mais clara e volume igualado.
@@ -12,7 +21,7 @@
 - **Remover fundo**: recorta a pessoa e coloca atrás dela um desfoque, uma cor ou uma imagem sua. Funciona sem internet, com ou sem placa de vídeo, e mostra quanto tempo leva neste PC. Feito para pessoas; não funciona com a tela dividida.
 - **Cortes horizontais**: ao gerar, escolha "Horizontal" para cortes curtos em 16:9, com a legenda que quiser.
 - **Câmera lenta suave**: cria quadros novos nos trechos lentos.
-- **Suavizar pele**: retoque com intensidade, em "Mais ajustes".
+- **Suavizar pele**: retoque com intensidade, em "Melhorar".
 
 Nitidez, granulado, luz piscando, fundo, câmera lenta suave, pele e as melhorias de som aparecem em "Ver resultado", não na prévia ao vivo.
 

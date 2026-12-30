@@ -91,5 +91,11 @@
     return Math.round((straight ? from+delta*rate : to)*1e6)/1e6;
   }
 
-  return {LANES,layout,snap,select,rows,travel};
+  // Pontos por segundo. O cursor fica no meio, então o zoom mínimo cabe na metade direita.
+  function fit(width,total,wanted) {
+    const least = Math.max(80,width/2-40)/total, most = Math.max(least,240);
+    return {least,most,scale:Math.min(most,Math.max(least,wanted ?? least))};
+  }
+
+  return {LANES,layout,snap,select,rows,travel,fit};
 });

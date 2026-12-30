@@ -378,6 +378,7 @@
     applyPreviewAudio(at);
     $('#clip-preview-clock').textContent = fmt(Math.max(0,Math.min(length,elapsed))) + ' / ' + fmt(length);
     $('#clip-toggle-play').textContent = draftVideo.paused ? 'Reproduzir' : 'Pausar';
+    $('#clip-toggle-play').classList.toggle('is-playing',!draftVideo.paused);
     $('#clip-toggle-audio').textContent = draftVideo.muted ? 'Ativar som' : 'Silenciar';
     $('#clip-toggle-audio').setAttribute('aria-pressed',String(draftVideo.muted));
   }
@@ -385,7 +386,7 @@
   function updateMode() {
     const vertical = project && model.clipFormat(clip,project.horizontal) === 'vertical';
     const compose = Boolean(project && draftPreviewMode.value === 'clip' && (vertical || effects.hasVisual(clip?.effects)));
-    outputFormat.value = vertical ? 'vertical' : 'horizontal';
+    outputFormat.value = clip?.square ? 'square' : vertical ? 'vertical' : 'horizontal';
     stage.hidden = !compose;
     $('#editor-horizontal-hint').hidden = !project || vertical;
     draftVideo.classList.toggle('editor-video-source',compose);
@@ -428,13 +429,20 @@
     if (Number.isFinite(item.aiScore ?? item.score)) scores.push('Nota da análise: ' + (item.aiScore ?? item.score) + '/100');
     if (Number.isFinite(item.heatmapScore)) scores.push('Mais reproduzidos: ' + item.heatmapScore + '/100');
     if (item.contextAdjusted) scores.push('Limites ajustados para completar a fala');
+    if (item.estimate) scores.push(item.estimate);
     $('#clip-reason-scores').textContent = scores.join(' · ');
     updateMode();
   }
 
   outputFormat.onchange = () => {
     if (!clip || clip.exported || draftSubmitting) return;
-    clip.format = outputFormat.value;
+    // O quadrado guarda a composição que já estava em uso e só muda a moldura.
+    const square = outputFormat.value === 'square';
+    if (!square) clip.format = outputFormat.value;
+    if (square !== Boolean(clip.square)) clip.square = square;
+    window.studio5?.refresh();
+    window.trackStudio?.refresh();
+    queueEditorSave();
     draftPreviewMode.value = 'clip';
     draftPreviewMode.onchange();
     renderDraftCuts();
@@ -982,7 +990,7 @@
     resetGallery:() => thumbnailObserver.disconnect(),
     updateCount(current) {
       const selected = current.clips.filter(item => item.selected && !item.exported).length;
-      $('#editor-cut-count').textContent = '('+selected+' de '+current.clips.length+')';
+      $('#editor-cut-count').textContent = selected+' de '+current.clips.length;
     },
     previewCaption(text,cue,time) {
       const pink = clip?.captionStyle === 'pink';

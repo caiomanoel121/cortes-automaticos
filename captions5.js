@@ -271,7 +271,7 @@
   preview.addEventListener('change',paint);
   const observer=new ResizeObserver(paint);
   [canvas,player,native].forEach(node=>observer.observe(node));
-  document.querySelector('#square5')?.addEventListener('change',()=>requestAnimationFrame(paint));
+  document.querySelector('#clip-output-format')?.addEventListener('change',()=>requestAnimationFrame(paint));
   function useLook(data) {
     const items=rows(current());
     if(items.length&&!current().exported) save(items.map(item=>withLook(item,data)));

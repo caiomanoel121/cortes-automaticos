@@ -534,7 +534,7 @@ function updateDraftOpening(clip) {
   displayedOpening = hook;
   const note = hook ? 'O trecho em +' + (hook.start-clip.start).toFixed(1) + ' s abre o corte e aparece uma única vez.' : '';
   const alerts = $('#draft-quality-alerts');
-  alerts.textContent=[...[clip.adjustment,clip.estimate,note].filter(Boolean),...Object.values(clip.warnings||{}),...(clip.frameUnchecked?['Enquadramento não verificado']:[])].join(' · ');
+  alerts.textContent=[...[clip.adjustment,note].filter(Boolean),...Object.values(clip.warnings||{}),...(clip.frameUnchecked?['Enquadramento não verificado']:[])].join(' · ');
   alerts.hidden=!alerts.textContent;
 }
 
@@ -589,7 +589,10 @@ function readDraftBounds(exact) {
   });
   const media = draftMediaBounds(clip);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < media.start || end-start < 1 || end > media.end + 0.001) {
-    $('#draft-message').textContent = 'Use tempos dentro do trecho de vídeo disponível e deixe pelo menos um segundo entre início e fim.';
+    // Volta ao tempo que valia, para o editor não ficar preso no erro.
+    for (const field of ['start','end']) $('#draft-' + field).value = formatBound(clip[field]);
+    $('#draft-message').textContent = 'Esse tempo não serve, então o anterior foi mantido. Use o tempo do vídeo original, de ' +
+      formatBound(media.start) + ' a ' + formatBound(media.end) + ', com pelo menos um segundo entre começo e fim.';
     return false;
   }
   const changed = clip.start !== start || clip.end !== end;

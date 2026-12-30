@@ -1,13 +1,7 @@
 (()=>{
 'use strict';
 const get=id=>document.getElementById(id);
-const preview=get('sequence5'),square=get('square5');
-square.onchange=()=>{
- const clip=draftProject?.clips[draftIndex];
- if(!clip||clip.exported)return;
- clip.square=square.checked;
- refresh();renderDraftCuts();queueEditorSave();window.trackStudio?.refresh();
-};
+const preview=get('sequence5');
 let playing=false,owner=null,beginPending,sequence=0;
 const maps=new WeakMap();
 let pending=Promise.resolve(),timer;
@@ -46,9 +40,7 @@ function refresh(){
  get('skip5').checked=!!draftProject?.skipPauses;
  get('pauses-row').hidden=!draftProject?.canSkipPauses;
  schedule();
- square.checked=!!clip?.square;
- square.disabled=!!clip?.exported;
- get('clip-player').classList.toggle('square5',square.checked);
+ get('clip-player').classList.toggle('square5',!!clip?.square);
 }
 function stop(){
  sequence++;

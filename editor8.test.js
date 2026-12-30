@@ -383,15 +383,23 @@ test('cada atalho chama a ação certa e nenhum age ao digitar ou com janela abe
 
 const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8').replace(/\r\n/g,'\n');
 const page=read('index.html');
-test('painel da direita: cada ferramenta existe uma vez, com até 5 à vista',()=>{
-  const {INSPECTOR,kindOf}=require('./editor-inspector');
+test('barra de ferramentas: cada ferramenta existe uma vez e é alcançada por um botão',()=>{
+  const {DOCK,ICONS,kindOf}=require('./editor-inspector');
   const tools=[...page.matchAll(/data-tool="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(tools).size,tools.length);
   const used=new Set();
-  for(const [kind,{title,main,more}] of Object.entries(INSPECTOR)){
-    assert.ok(title&&main.length&&main.length<=5,kind);
-    assert.equal(new Set([...main,...more]).size,main.length+more.length,kind);
-    for(const id of [...main,...more]){assert.ok(tools.includes(id),id);used.add(id);}
+  for(const [kind,{title,items}] of Object.entries(DOCK)){
+    assert.ok(title&&items.length,kind);
+    assert.equal(new Set(items.map(i=>i.id)).size,items.length,kind);
+    const own=items.flatMap(i=>i.tools||[]);
+    assert.equal(new Set(own).size,own.length,kind);
+    for(const item of items){
+      assert.ok(item.label&&ICONS[item.icon],kind+' '+item.id);
+      assert.equal([item.tools,item.action,item.menu].filter(Boolean).length,1,kind+' '+item.id);
+      assert.ok(!item.tools||item.tools.length&&item.tools.length<=5,item.id);
+      if(item.menu)assert.match(page,new RegExp('id="'+item.menu+'"[^>]*popover'));
+    }
+    for(const id of own){assert.ok(tools.includes(id),id);used.add(id);}
   }
   assert.deepEqual([...tools].filter(id=>!used.has(id)),[]);
   const clip={effects:{overlays:[{kind:'text'},{kind:'image'}]}},kind=(k,...ids)=>kindOf({kind:k,ids},clip);
@@ -418,7 +426,7 @@ test('o visual do editor usa só as cores aprovadas e os arquivos entram no inst
   assert.deepEqual(colors,[]);
   for(const [,size] of css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g))assert.ok(['12','14','16','22','28','0'].includes(size),size);
   const files=JSON.parse(read('package.json')).build.files,server=read('server.js');
-  for(const file of ['editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','editor-theme.css']){
+  for(const file of ['editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-strip.js','editor-screen.js','editor-theme.css']){
     assert.ok(files.includes(file),file);assert.ok(server.includes("'"+file+"'"),file);assert.ok(page.includes('/'+file),file);
   }
 });
