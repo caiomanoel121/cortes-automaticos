@@ -14,7 +14,7 @@
     const long = prefs.isLong(duration.value);
     for (const button of picks) button.setAttribute('aria-pressed', String(state[button.dataset.pick] === button.dataset.value));
     for (const row of document.querySelectorAll('[data-short-only]')) row.hidden = long;
-    if (state.layout === 'full') $('#pick-corner').hidden = true;
+    if (['full','wide'].includes(state.layout)) $('#pick-corner').hidden = true;
     $('#long-video-note').hidden = !long;
     // Vídeos longos ignoram o estilo, mas ainda podem levar a legenda gravada.
     $('#burn-on-export').checked = state.captionStyle !== 'off';

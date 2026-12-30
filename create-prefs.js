@@ -4,9 +4,9 @@
 })(globalThis, () => {
   'use strict';
   const DEFAULTS = Object.freeze({layout: 'split', corner: 'tl', captionStyle: 'clean', autoExport: false});
-  const allowed = {layout: ['split', 'full', 'webcam'], corner: ['tl', 'tr', 'bl', 'br'],
+  const allowed = {layout: ['split', 'full', 'webcam', 'wide'], corner: ['tl', 'tr', 'bl', 'br'],
     captionStyle: ['clean', 'bold', 'pink', 'gold', 'box', 'off']};
-  const layouts = {split: 'Câmera em cima', full: 'Tela cheia', webcam: 'Só câmera'};
+  const layouts = {split: 'Câmera em cima', full: 'Tela cheia', webcam: 'Só câmera', wide: 'Horizontal'};
   const captions = {clean: 'legenda clássica', bold: 'legenda destaque', pink: 'legenda rosa',
     gold: 'legenda amarela', box: 'legenda em caixa', off: 'sem legenda'};
   const longDurations = {600: 'de 10 minutos', 1200: 'de 20 minutos', 'variable-long': 'de 10 a 30 minutos'};

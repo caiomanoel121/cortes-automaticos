@@ -10,6 +10,7 @@
 - Novos ajustes: tom frio ou quente, nitidez, granulado e redução de luz piscando.
 
 - **Remover fundo**: recorta a pessoa e coloca atrás dela um desfoque, uma cor ou uma imagem sua. Funciona sem internet, com ou sem placa de vídeo, e mostra quanto tempo leva neste PC. Feito para pessoas; não funciona com a tela dividida.
+- **Cortes horizontais**: ao gerar, escolha "Horizontal" para cortes curtos em 16:9, com a legenda que quiser.
 - **Câmera lenta suave**: cria quadros novos nos trechos lentos.
 - **Suavizar pele**: retoque com intensidade, em "Mais ajustes".
 

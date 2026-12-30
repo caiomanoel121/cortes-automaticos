@@ -4327,12 +4327,13 @@ async function handleQueue(req,res) {
 }
 function simpleOptions(value) {
   const pick = (v,list) => list.includes(v) ? v : list[0];
-  return {layout:pick(value.layout,['full','split','webcam']),corner:pick(value.corner,['tl','tr','bl','br']),
+  return {layout:pick(value.layout,['full','split','webcam','wide']),corner:pick(value.corner,['tl','tr','bl','br']),
     captionStyle:pick(value.captionStyle,Object.keys(composition.captionStyles)),hook:value.hook !== false,cover:value.cover !== false,
     request:String(value.request || '').replace(/\s+/g,' ').trim().slice(0,300)};
 }
 
 function simpleClip(options,title) {
+  if (options.layout === 'wide') return {format:'horizontal',captionStyle:options.captionStyle};
   const layout = composition.preset(options.layout === 'full' ? 'gameplay' : 'split');
   layout.webcam.source = {x:options.corner[1] === 'r' ? .75 : 0,y:options.corner[0] === 'b' ? .75 : 0,w:.25,h:.25};
   if (options.layout === 'webcam') { layout.gameplay.visible = false; layout.webcam.box = {x:0,y:0,w:1,h:1}; }
@@ -4449,7 +4450,7 @@ async function generateProject(body,respond,item) {
     }
     if (body.simple && !longClip) {
       input.simple = simpleOptions(body.simple);
-      input.horizontal = false;
+      input.horizontal = input.simple.layout === 'wide';
       input.ai = {...ai,hook:input.simple.hook,request:input.simple.request};
     }
     const videoJob = {
