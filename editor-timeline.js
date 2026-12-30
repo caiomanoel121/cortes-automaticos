@@ -71,14 +71,24 @@
 
   // Linhas dentro de uma faixa: itens que se cruzam não ficam um sobre o outro.
   function rows(items) {
-    const ends = [];
-    return items.map(item => {
-      let row = ends.findIndex(end => end <= item.left+.001);
+    const ends = [], result = [];
+    const order = items.map((_,i) => i).sort((a,b) => items[a].left-items[b].left);
+    for (const i of order) {
+      let row = ends.findIndex(end => end <= items[i].left+.001);
       if (row < 0) row = ends.length;
-      ends[row] = item.left+item.width;
-      return row;
-    });
+      ends[row] = items[i].left+items[i].width;
+      result[i] = row;
+    }
+    return result;
   }
 
-  return {LANES,layout,snap,select,rows};
+  // Leva um ponto da linha do tempo para outro lugar e devolve o tempo na gravação.
+  // Se o trecho vizinho volta no tempo, segue em linha reta.
+  function travel(source,at,delta,rate,edge) {
+    const nudge = edge === 'end' ? .001 : 0, from = source(at-nudge)+nudge, to = source(at+delta-nudge)+nudge;
+    const straight = (to-from)*delta < 0;
+    return Math.round((straight ? from+delta*rate : to)*1e6)/1e6;
+  }
+
+  return {LANES,layout,snap,select,rows,travel};
 });

@@ -117,9 +117,9 @@ body#app-shell, body#app-shell.simple-mode, #app-shell #workspace.workspace-main
 }
 
 /* Com o editor aberto, a barra vira uma coluna e a tela é toda dele. */
-#app-shell.pro050 #stored-projects { display:none; }
+[data-page-panel=review]:has(#draft-review:not(.hidden)) #stored-projects { display:none; }
 @media (min-width:851px) {
-  #app-shell.pro050:has([data-page-panel=review]:not([hidden])) .workspace-nav-tools { flex-direction:column; margin:auto 0 0; }
+  #app-shell:has([data-page-panel=review]:not([hidden]) #draft-review:not(.hidden)) .workspace-nav-tools { flex-direction:column; margin:auto 0 0; }
 }
 #app-shell svg.workspace-logo { width:34px; height:34px; flex:none; background:none; box-shadow:none; }
 #app-shell:has([data-page-panel="create"]:not([hidden])) #workspace.workspace-main { background:var(--ui-bg); }

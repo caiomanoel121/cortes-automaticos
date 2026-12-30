@@ -9,6 +9,3 @@
 .pilot-extra label{padding:8px 0}
 .pilot-extra input{accent-color:#ac87ff;width:16px;height:16px}
 #duration-limits small{color:#ffaf9a;grid-column:1/-1}
-#app-shell.pro050 .workspace-body{max-width:1650px}
-#app-shell.pro050 #workspace{padding-inline:20px}
-#app-shell.pro050 [data-draft-quick-only],#app-shell:not(.pro050) [data-draft-editor-only]{display:none!important}

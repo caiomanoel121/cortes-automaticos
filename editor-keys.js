@@ -28,9 +28,9 @@
   const typing = 'textarea,select,input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]),[contenteditable="true"]';
   function actionFor(event) {
     const {target} = event, name = String(event.key).toLowerCase();
-    if (event.altKey || event.isComposing || target?.closest?.(typing) || target?.closest?.('dialog,[role="dialog"]')) return null;
+    if (event.altKey || event.isComposing || target?.closest?.(typing) || target?.closest?.('dialog,[role="dialog"],[popover]')) return null;
     if (name === ' ' && target?.closest?.('button,summary,a,input')) return null;
-    if (name.startsWith('arrow') && target?.closest?.('[type="range"],[role="tablist"],[data-arrows]')) return null;
+    if (name.startsWith('arrow') && target?.closest?.('[type="range"],[role="tablist"]')) return null;
     const found = KEYS.find(k => k.match.includes(name) && k.ctrl === !!(event.ctrlKey || event.metaKey) && k.shift === !!event.shiftKey);
     return found?.action ?? null;
   }

@@ -69,7 +69,7 @@ test('editor enquadra 1:1, abre pelo texto e volta edições pelo desfazer únic
     ResizeObserver:class{observe(){}},Option:class{},performance};
   require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'captions5.js'),'utf8'),ctx);
   ctx.window.captionStudio.refresh();
-  get('[data-add]').onclick();
+  ctx.window.captionStudio.add();
   const overlay=get('#clip-player').children[0];
   assert.equal(overlay.style.width,'400px');
   assert.equal(overlay.style.left,'100px');
@@ -83,7 +83,7 @@ test('editor enquadra 1:1, abre pelo texto e volta edições pelo desfazer únic
   assert.equal(clip.customCaptions[0].text,'Nova legenda');
   await step('redo');
   assert.equal(clip.customCaptions[0].text,'Casa azul');
-  get('[data-remove]').onclick();
+  clip.customCaptions=[];store.commit('Apagar legenda');ctx.window.captionStudio.refresh();
   assert.equal(overlay.children.length,0);
   await step('undo');
   assert.equal(overlay.children[0].textContent,'Casa azul');

@@ -5,7 +5,7 @@ function harness(local=true){
  const events=[];
  const context=vm.createContext({document:{querySelectorAll:()=>[]},draftSubmitting:false,usingLocalVideo:local,
  flushEditorSave:async()=>{},flushCaptionDrafts:async()=>events.push('saved'),window:{cortesSecure:{chooseLocalVideo:async()=>null},cortesLayout:{showPage:p=>events.push(p)}},
- api:async(route)=>{events.push(route);return {draft:{}}},stopPolling(){},$:()=>({pause(){}}),draftVideo:{pause(){}},releaseSourcePreview(){},showDraftReview(){},enterEditMode:()=>events.push('edit'),toast:e=>{throw Error(e)}});
+ api:async(route)=>{events.push(route);return {draft:{}}},stopPolling(){},$:()=>({pause(){}}),draftVideo:{pause(){}},releaseSourcePreview(){},showDraftReview:()=>events.push('edit'),toast:e=>{throw Error(e)}});
  vm.runInContext(source.slice(source.indexOf('let openingEditor'),source.indexOf('function setVideoSource')),context);
  return {events,open:context.openInternalEditor};
 }

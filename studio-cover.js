@@ -94,11 +94,10 @@
   const launch = document.createElement('button');
   launch.className = 'secondary';
   launch.id = 'draft-cover';
-  launch.style.cssText = 'width:auto;flex:none;padding:4px 10px;font-size:13px;height:32px';
   launch.type = 'button';
   launch.textContent = 'Capa';
   launch.title = 'Abrir estúdio de capas';
-  document.querySelector('#draft-edit').after(launch);
+  document.querySelector('#editor-export').before(launch);
 
   launch.onclick = () => {
     const project = draftProject;

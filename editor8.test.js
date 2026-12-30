@@ -380,3 +380,102 @@ test('cada atalho chama a ação certa e nenhum age ao digitar ou com janela abe
   assert.equal(press('ArrowLeft',{},{match:'[type="range"]'}),null);assert.equal(press('q',{},{match:'dialog'}),null);
   assert.ok(K.KEYS.every(k=>k.combo&&k.label&&k.action));
 });
+
+const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8').replace(/\r\n/g,'\n');
+const page=read('index.html');
+test('painel da direita: cada ferramenta existe uma vez, com até 5 à vista',()=>{
+  const {INSPECTOR,kindOf}=require('./editor-inspector');
+  const tools=[...page.matchAll(/data-tool="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(tools).size,tools.length);
+  const used=new Set();
+  for(const [kind,{title,main,more}] of Object.entries(INSPECTOR)){
+    assert.ok(title&&main.length&&main.length<=5,kind);
+    assert.equal(new Set([...main,...more]).size,main.length+more.length,kind);
+    for(const id of [...main,...more]){assert.ok(tools.includes(id),id);used.add(id);}
+  }
+  assert.deepEqual([...tools].filter(id=>!used.has(id)),[]);
+  const clip={effects:{overlays:[{kind:'text'},{kind:'image'}]}},kind=(k,...ids)=>kindOf({kind:k,ids},clip);
+  assert.deepEqual([kind('clip'),kind('piece','a'),kind('overlay','0'),kind('overlay','1'),kind('overlay','9'),kind('track','t'),kind('caption')],['clip','piece','text','media','clip','track','caption']);
+});
+test('tela única: sem abas e modos antigos, um só Exportar, ids sem repetir',()=>{
+  assert.doesNotMatch(page,/data-editor-tab|data-draft-(quick|editor)-only|data-mode=/);
+  assert.equal([...page.matchAll(/popovertarget="export-menu"/g)].length,1);
+  const ids=[...page.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(ids.filter((id,i)=>ids.indexOf(id)!==i),[]);
+  for(const m of page.matchAll(/popovertarget="([^"]+)"/g))assert.match(page,new RegExp('id="'+m[1]+'"[^>]*popover'));
+});
+test('todo controle usado pelos arquivos do editor existe na página',()=>{
+  const made=new Set(['draft-cover']);
+  for(const file of ['project-review.js','clip-editor.js','captions5.js','tracks-ui.js','workflow-ui.js'])for(const m of read(file).matchAll(/\bid="([\w-]+)"|\.id\s*=\s*'([\w-]+)'/g))made.add(m[1]||m[2]);
+  for(const file of ['project-review.js','clip-editor.js','editor-screen.js','captions5.js','tracks-ui.js','workflow-ui.js'])
+    for(const [,id] of read(file).matchAll(/\$\('#([\w-]+)'\)|querySelector\('#([\w-]+)'\)/g).map(m=>[0,m[1]||m[2]]))
+      assert.ok(made.has(id)||page.includes('id="'+id+'"'),file+' #'+id);
+  for(const [,id] of read('studio5.js').matchAll(/get\('([\w-]+)'\)/g))assert.ok(page.includes('id="'+id+'"'),'studio5 '+id);
+});
+test('o visual do editor usa só as cores aprovadas e os arquivos entram no instalador',()=>{
+  const css=read('editor-theme.css').replace(/\/\*[\s\S]*?\*\//g,'');
+  const colors=[...css.matchAll(/:[^;{}]*#[0-9a-f]{3,8}\b[^;{}]*/gi)].map(m=>m[0]).filter(s=>!/#(000|fff)/i.test(s));
+  assert.deepEqual(colors,[]);
+  for(const [,size] of css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g))assert.ok(['12','14','16','22','28','0'].includes(size),size);
+  const files=JSON.parse(read('package.json')).build.files,server=read('server.js');
+  for(const file of ['editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','editor-theme.css']){
+    assert.ok(files.includes(file),file);assert.ok(server.includes("'"+file+"'"),file);assert.ok(page.includes('/'+file),file);
+  }
+});
+test('blocos que não se cruzam ficam na mesma linha, em qualquer ordem',()=>{
+  const {rows}=require('./editor-timeline');
+  assert.deepEqual(rows([{left:32,width:3},{left:0,width:3},{left:3,width:3},{left:4,width:1}]),[0,0,0,1]);
+});
+test('esticar um item para fora do trecho não volta no tempo do vídeo',()=>{
+  const {travel}=require('./editor-timeline');
+  // saída 0–3 = fonte 41–44, saída 3–15 = fonte 40–52, saída 15–20 = fonte 60–65
+  const source=out=>out<3?41+out:out<15?37+out:45+out;
+  assert.equal(travel(source,3,1,1,'end'),45,'segue em linha reta');
+  assert.equal(travel(source,14,3,1,'start'),62,'pausa tirada: acompanha o vídeo');
+  assert.equal(travel(source,3.5,-1,1,'start'),39.5);
+  assert.equal(travel(source,1,1,2,'start'),43,'dentro do trecho vale a posição real');
+});
+test('separar em dois cortes reparte os trechos, os tempos e as faixas',()=>{
+  const {splitSelection,joinSelections}=require('./project-store'),studio=require('./studio-model');
+  const clip={id:1,title:'Corte',start:40,end:75,pieces:[{id:'a',start:40,end:52},{id:'b',start:55,end:75},{id:'c',start:41,end:44}],
+    tracks:[{id:'l',linked:true,start:2,end:30,offset:0},{id:'s',linked:false,start:0,end:30,offset:0}],effects:{speed:2}};
+  const parts=splitSelection(clip,60,9,'b');
+  assert.deepEqual(parts.map(p=>[p.id,p.start,p.end,p.pieces.map(x=>[x.start,x.end])]),[[1,40,60,[[40,52],[55,60]]],[9,41,75,[[60,75],[41,44]]]]);
+  assert.deepEqual(parts.map(p=>p.title),['Corte · Parte 1','Corte · Parte 2']);
+  studio.split(clip,parts);
+  assert.deepEqual(parts.map(p=>p.tracks.map(t=>[t.linked,t.start,t.end,t.offset])),[[[true,2,20,0],[false,0,8.5,0]],[[true,1,29,0],[false,0,21.5,8.5]]]);
+  assert.equal(new Set(parts.flatMap(p=>p.tracks.map(t=>t.id))).size,4);
+  assert.throws(()=>splitSelection(clip,55.02,9,'b'),/cursor/);
+  assert.throws(()=>splitSelection({...clip,pieces:clip.pieces.slice(0,2)},74.5,9,'b'),/um segundo/);
+  assert.equal(clip.pieces.length,3);
+  const joined=joinSelections(parts[0],parts[1]);
+  studio.join(parts[0],parts[1],joined);
+  assert.deepEqual([joined.start,joined.end,joined.pieces.map(x=>[x.start,x.end])],[40,75,[[40,52],[55,60],[60,75],[41,44]]]);
+  assert.equal(new Set(joined.pieces.map(p=>p.id)).size,4);
+  assert.deepEqual(joined.tracks.map(t=>[t.linked,t.start,t.end]),[[true,2,20],[false,0,8.5],[true,2,30],[false,8.5,30]]);
+});
+test('juntar cortes afastados cria dois trechos; encostados continuam um só',()=>{
+  const {joinSelections}=require('./project-store'),studio=require('./studio-model');
+  const far=joinSelections({id:1,start:50,end:60},{id:2,start:10,end:20});
+  assert.deepEqual([far.start,far.end,far.pieces.map(p=>[p.start,p.end])],[10,60,[[50,60],[10,20]]]);
+  const first={id:1,start:50,end:60,tracks:[{id:'a',linked:true,start:1,end:2}]};
+  studio.join(first,{id:2,start:10,end:20},far);
+  assert.equal(far.tracks[0].start,41,'a faixa presa ao vídeo segue o mesmo instante');
+  const near=joinSelections({id:1,start:10,end:20},{id:2,start:20,end:30});
+  assert.deepEqual([near.start,near.end,near.pieces],[10,30,undefined]);
+  assert.throws(()=>joinSelections({id:1,start:1,end:3}),/próximo/);
+});
+test('arrastar um corte na montagem leva para qualquer posição',()=>{
+  const {moveSelection}=require('./project-store'),ids=(...a)=>a.map(id=>({id}));
+  assert.deepEqual(moveSelection(ids(1,2,3,4),1,2).map(c=>c.id),[2,3,1,4]);
+  assert.deepEqual(moveSelection(ids(1,2,3,4),4,-3).map(c=>c.id),[4,1,2,3]);
+  for(const step of [0,1.5,9,-1,NaN,undefined])assert.throws(()=>moveSelection(ids(1,2,3),1,step),/movido/);
+});
+test('desfazer mostra o nome da ação que a operação devolveu',()=>{
+  const {createStore}=require('./editor-store'),store=createStore({save:async()=>{},structural:async()=>({}),wait:()=>0,cancel(){}});
+  store.open({id:'p',clips:[{id:1,title:'a',start:0,end:9,selected:true}]});
+  store.edit('Editar',p=>{p.clips[0].title='b';return 'Dividir';});
+  assert.equal(store.undoLabel,'Dividir');
+  store.edit('Título',p=>{p.clips[0].title='c';});
+  assert.equal(store.undoLabel,'Título');
+});

@@ -322,13 +322,8 @@ async function loadAISettings() {
     toast(`Não consegui carregar a configuração de IA: ${error.message}`);
   }
 }
-function leaveEditor() {
-  document.body.classList.remove('pro050');
-  $('#draft-review').dataset.mode = 'quick';
-}
 function renderJob(job) {
   if (!job) return;
-  if (job.phase !== 'review') leaveEditor();
   renderDiagnostics(job.diagnostics,true);
   $('#draft-review').classList.add('hidden');
   if (job.phase === 'review' && job.draft) {
@@ -395,7 +390,6 @@ function setProjectStatusVisible(visible) {
   window.cortesLayout.setReviewAvailable(visible);
 }
 function showIdle() {
-  leaveEditor();
   setProjectStatusVisible(false);
   stopPolling();
   reviewResult = null;
@@ -1170,7 +1164,6 @@ async function openInternalEditor(id){
     releaseSourcePreview();
     window.cortesLayout.showPage('review',{focus:true});
     showDraftReview(draft);
-    enterEditMode();
   }catch(error){toast(error.message);}
   finally{openingEditor=false;buttons.forEach(b=>b.disabled=false);}
 }

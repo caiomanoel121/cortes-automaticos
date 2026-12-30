@@ -1,3 +1,4 @@
+const Time = require('./clip-time');
 const fs = require('node:fs');
 const {isDeepStrictEqual} = require('node:util');
 const path = require('node:path');
@@ -123,9 +124,18 @@ function prepareSelections(proposals, edits, duration) {
   });
 }
 
-function splitSelection(clip,at,nextId) {
+function splitSelection(clip,at,nextId,pieceId) {
   if (!Number.isFinite(at)) throw new Error('Posicione o cursor dentro do corte.');
   const time = Math.round(at*1000)/1000;
+  if (clip.pieces) {
+    const name = String(clip.title || 'Corte').slice(0,78), bare = {...clip,tracks:undefined}, id = randomUUID();
+    const {pieces} = Time.split(bare,pieceId,time,id), middle = pieces.findIndex(p => p.id === id);
+    return [pieces.slice(0,middle),pieces.slice(middle)].map((list,i) => {
+      const part = {...bare,...Time.withPieces(bare,list),title:name+' · Parte '+(i+1),...(i ? {id:nextId} : {})};
+      if (list.length > 1) part.pieces = list; else delete part.pieces;
+      return {...part,tracks:clip.tracks,[i ? 'suggestedStart' : 'suggestedEnd']:i ? part.start : part.end};
+    });
+  }
   if (time-clip.start < 1 || clip.end-time < 1) {
     throw new Error('Deixe pelo menos um segundo em cada parte do corte.');
   }
@@ -137,17 +147,27 @@ function splitSelection(clip,at,nextId) {
 }
 
 function joinSelections(first,second) {
-  if (!second || Math.abs(first.end-second.start) > .001) {
-    throw new Error('Ajuste o fim deste corte para coincidir com o começo do próximo.');
-  }
+  if (!second) throw new Error('Não há um próximo corte para juntar.');
   const properties = ['format','layout','faceTrack','effects','captionStyle','burnCaptions',
     'captionAlternative','captionEdits','captionTimes'];
   if (properties.some(key => !isDeepStrictEqual(first[key] ?? null,second[key] ?? null))) {
     throw new Error('Os dois trechos precisam ter os mesmos efeitos, enquadramento e configurações de legenda.');
   }
   const selected = first.selected || second.selected;
-  return {...first,end:second.end,suggestedEnd:second.end,manualBounds:true,selected,
+  const joined = {...first,end:second.end,suggestedEnd:second.end,manualBounds:true,selected,
     discardReason:selected ? undefined : first.discardReason,title:first.title?.replace(/ · Parte 1$/,'')};
+  if (!first.pieces && !second.pieces && Math.abs(first.end-second.start) <= .001) return joined;
+  const pieces = [...Time.pieces(first),...Time.pieces(second)].map(({start,end}) => ({id:randomUUID(),start,end}));
+  Object.assign(joined,Time.withPieces({...first,tracks:undefined},pieces),{pieces,tracks:first.tracks});
+  return {...joined,suggestedStart:joined.start,suggestedEnd:joined.end};
 }
 
-module.exports = {projectStore,prepareSelections,splitSelection,joinSelections,writeAtomicJson};
+function moveSelection(clips,id,step) {
+  const from = clips.findIndex(clip => clip.id === id), to = from+step;
+  if (from < 0 || !Number.isInteger(step) || !step || !clips[to]) throw new Error('Este corte não pode ser movido.');
+  const list = clips.filter((_,i) => i !== from);
+  list.splice(to,0,clips[from]);
+  return list;
+}
+
+module.exports = {projectStore,prepareSelections,splitSelection,joinSelections,moveSelection,writeAtomicJson};

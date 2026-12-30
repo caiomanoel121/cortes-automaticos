@@ -51,14 +51,11 @@
 #app-shell.simple-mode .pick-captionStyle [data-value=box]:before{background:white;color:#301733;border-radius:4px;width:72px;text-shadow:none}
 #app-shell.simple-mode .pick-captionStyle [data-value=off]:before{content:"—"}
 #app-shell.simple-mode .create-footer{margin:16px 0 2px;display:flex;flex-direction:column-reverse;align-items:center;gap:6px}
-#app-shell.simple-mode #generate,#app-shell.simple-mode #draft-edit,#app-shell.simple-mode #progress-bar{background:linear-gradient(105deg,#fc449e,#ff8769 68%,#ffb65f);border:0;color:#260e23;font-weight:850;box-shadow:0 5px 22px #ed417c30}
-#app-shell.simple-mode #draft-review[data-mode=quick] .clip-card-picture{height:auto;aspect-ratio:9/16;border-radius:10px;background:#170d25}
-#app-shell.simple-mode #draft-review[data-mode=quick] .clip-card-picture canvas{object-fit:contain}
-#app-shell.simple-mode #draft-review[data-mode=quick] .clip-card-open{height:auto;max-height:none;border-radius:13px}
-#app-shell.simple-mode #draft-review[data-mode=quick] .clip-card-open[aria-pressed=true]{border-color:#ff69a7;background:#512340}
+#app-shell.simple-mode #generate,
+#app-shell.simple-mode #progress-bar{background:linear-gradient(105deg,#fc449e,#ff8769 68%,#ffb65f);border:0;color:#260e23;font-weight:850;box-shadow:0 5px 22px #ed417c30}
 #app-shell.simple-mode #results .cut-cover{width:85px;aspect-ratio:9/16;object-fit:contain;background:#130d20;border-radius:9px;flex-shrink:0}
 #app-shell.simple-mode #results .clip-play{display:none}
-@media(max-width:1000px){#app-shell.simple-mode .pick-captionStyle button{flex:1 1 27%}#app-shell.simple-mode .source-card{padding:18px}}
+@media(max-width:1000px) {#app-shell.simple-mode .pick-captionStyle button{flex:1 1 27%}#app-shell.simple-mode .source-card{padding:18px}}
 
 
 #app-shell.simple-mode #results .clip-select{display:flex;gap:12px;align-items:center}
@@ -66,7 +63,7 @@
 #app-shell.simple-mode #results .preview-shell video{max-height:56vh;object-fit:contain}
 #app-shell.simple-mode #results .review-clip.selected{background:#44213e;box-shadow:inset 3px 0 #ff68a9}
 #app-shell.simple-mode #results #result-editor{background:#5c254a;border:1px solid #f565a2;padding:10px 14px}
-@media(max-height:900px){#app-shell.simple-mode .create-layout{margin-top:0}#app-shell.simple-mode .workspace-view[data-page-panel=create]{padding-top:8px}#app-shell.simple-mode .source-card{padding-block:16px}#app-shell.simple-mode .choice-group{margin-top:10px}#app-shell.simple-mode .create-heading{margin-bottom:9px}#app-shell.simple-mode .create-footer{margin-top:10px}}
+@media(max-height:900px) {#app-shell.simple-mode .create-layout{margin-top:0}#app-shell.simple-mode .workspace-view[data-page-panel=create]{padding-top:8px}#app-shell.simple-mode .source-card{padding-block:16px}#app-shell.simple-mode .choice-group{margin-top:10px}#app-shell.simple-mode .create-heading{margin-bottom:9px}#app-shell.simple-mode .create-footer{margin-top:10px}}
 
 #app-shell.simple-mode .cut-extras .simple-toggle{justify-content:flex-start;gap:9px;color:#efddee;font-size:14px;cursor:pointer;margin-top:12px}
 #app-shell.simple-mode .cut-extras .simple-toggle input{accent-color:#fa61a1;width:17px;height:17px}

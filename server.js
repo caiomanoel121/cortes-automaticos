@@ -16,7 +16,7 @@ const {projectQueue,refusal} = require('./project-queue');
 const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {toAss:highlightCaptions} = require('./subtitle-highlight');
 
-const { projectStore, prepareSelections, splitSelection, joinSelections, writeAtomicJson } = require('./project-store');
+const { projectStore, prepareSelections, splitSelection, joinSelections, moveSelection, writeAtomicJson } = require('./project-store');
 const {relatedClips,cleanTranscript,filterRecognitionLoops,groundClip,reviewTitle,spokenSentences,matchedSpeech} = require('./video-analysis');
 const {runTool,stopVideoProcess,createVideoEncoder} = require('./video-process');
 const {frameSchema,scenePrompt,describeScenes} = require('./publication-context');
@@ -71,7 +71,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','tracks-ui.css','captions5.js','captions5.css','studio5.js','studio5.css','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','clip-editor.css','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -3665,11 +3665,8 @@ async function handleProjects(req,res,action,params) {
       return json(res,200,{cutState,draft:projectDraft(next,'Corte removido. O arquivo original foi preservado.',proposals[Math.min(index,proposals.length-1)].id)});
     }
     if(action==='move-cut'){
-      const index=proposals.findIndex(c=>c.id===body.clipId);
-      const target=index+body.step;
-      if(exported.size || index<0 || ![-1,1].includes(body.step) || !proposals[target])
-        return json(res,400,{error:'Este corte não pode ser movido.'});
-      [proposals[index],proposals[target]]=[proposals[target],proposals[index]];
+      if(exported.size)return json(res,400,{error:'Este corte não pode ser movido depois de uma exportação.'});
+      proposals.splice(0,proposals.length,...moveSelection(proposals,body.clipId,body.step));
       commitEdit();
       previous.addedClipId=body.clipId;
       return json(res,200,{cutState,draft:projectDraft(next,'Ordem da montagem atualizada.',body.clipId)});
@@ -3683,7 +3680,7 @@ async function handleProjects(req,res,action,params) {
       const variants = next.comparison ? Object.values(next.comparison.variants).flat() : proposals;
       const nextId = action === 'join-cut' ? body.clipId : variants.reduce((highest,clip) => Math.max(highest,clip.id),-1)+1;
       if (action === 'split') {
-        const parts = splitSelection(proposals[index],body.at,nextId);
+        const parts = splitSelection(proposals[index],body.at,nextId,body.pieceId);
         studio5.split(proposals[index],parts);
         for (const part of parts) {
           if (part.grounding && !part.titleEdited) {

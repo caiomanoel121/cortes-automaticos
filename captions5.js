@@ -1,15 +1,13 @@
 (() => {
   'use strict';
   const root = document.querySelector('#captions5');
-  const lane = document.querySelector('#caption5-lane');
-  if (!root || !lane) return;
+  const look = document.querySelector('#captions5-look');
+  if (!root || !look) return;
   const current = () => draftProject?.clips[draftIndex];
   const defaults = {font:'Arial',size:6,color:'#ffffff',outline:2,background:false,y:80};
   const round = n => Math.round(n*1000)/1000;
   let selected=0, owner, oldCues, bounds, pendingFocus;
   root.innerHTML = `
-    <div class="c5-row"><button type="button" data-add>＋ Nova frase</button>
-    <button type="button" class="secondary" data-reset>Usar transcrição</button></div>
     <small data-info role="status"></small>
     <select data-list aria-label="Frase selecionada"></select>
     <div data-fields>
@@ -17,17 +15,22 @@
       <div class="c5-row"><label>Início (s)<input type="number" step="0.001" data-start></label>
       <label>Fim (s)<input type="number" step="0.001" data-end></label></div>
       <div class="c5-row"><button type="button" class="secondary" data-split>Dividir frase</button>
-      <button type="button" class="secondary" data-remove>Excluir</button></div>
+      <button type="button" class="secondary" data-reset>Voltar à transcrição</button></div>
+    </div>`;
+  look.innerHTML = `
+    <div data-look>
       <div class="c5-row"><label>Fonte<select data-key="font"><option>Arial</option><option>Verdana</option><option>Georgia</option><option>Impact</option></select></label>
       <label>Cor<input type="color" data-key="color"></label></div>
       <label>Tamanho<input type="range" min="2" max="12" data-key="size"></label>
       <label>Contorno<input type="range" min="0" max="6" data-key="outline"></label>
       <label>Posição vertical<input type="range" min="5" max="95" data-key="y"></label>
-      <label><input type="checkbox" data-key="background"> Fundo preto</label>
+      <label class="editor-check"><input type="checkbox" data-key="background"> Fundo preto</label>
       <button type="button" class="secondary" data-all>Aplicar estilo a todas do corte</button>
     </div>
     <small>Tempos relativos ao corte. O SRT salva texto e tempos, sem estilo.</small>`;
-  const find = selector => root.querySelector(selector);
+  const find = selector => root.querySelector(selector) ?? look.querySelector(selector);
+  const inputs = [...look.querySelectorAll('[data-key]')];
+  const styleRow = document.querySelector('#caption-style-row');
   const list=find('[data-list]'), text=find('textarea'), info=find('[data-info]');
   const from=find('[data-start]'), to=find('[data-end]');
   const preview=document.querySelector('#clip-preview-captions');
@@ -60,7 +63,7 @@
     if(rebuild) refresh();
     else {
       list.options[selected].textContent=label(items[selected],c);
-      timeline(c,items);
+      window.cortesScreen?.draw();
       paint();
     }
   }
@@ -74,7 +77,7 @@
     seekDraftTime(Math.max(c.start,Math.min(c.end,item.start)));
     if(focus){
       window.trackStudio?.close?.();
-      document.querySelector('#editor-tab-captions').click();
+      window.cortesScreen?.select('caption',[c.customCaptions?String(index):'cue:'+previewCues[index]?.id]);
     }
     refresh();
     if(focus) text.focus();
@@ -86,27 +89,6 @@
   function label(item,c) {
     return (item.start<c.start||item.end>c.end?'⚠ ':'')+round(item.start-c.start)+' s · '+(item.text.slice(0,70)||'Sem texto');
   }
-  function timeline(c,items) {
-    const zoom=document.querySelector('#timeline-zoom').value;
-    const media=draftMediaBounds(c);
-    const margin=zoom==='full'?Infinity:zoom==='clip'?0:zoom==='minute'?60:15;
-    const start=Math.max(media.start,c.start-margin), end=Math.min(media.end,c.end+margin);
-    const fragment=document.createDocumentFragment();
-    items.forEach((item,i)=>{
-      const a=Math.max(start,c.start,item.start), b=Math.min(end,c.end,item.end);
-      if(b<=a)return;
-      const button=document.createElement('button');
-      button.type='button';
-      button.style.left=100*(a-start)/(end-start)+'%';
-      button.style.width=100*(b-a)/(end-start)+'%';
-      button.title=button.textContent=label(item,c);
-      button.setAttribute('aria-pressed',String(i===selected));
-      button.onpointerdown=e=>e.stopPropagation();
-      button.onclick=e=>{e.stopPropagation();choose(i);};
-      fragment.append(button);
-    });
-    lane.replaceChildren(fragment);
-  }
   function refresh() {
     const c=current();
     if(c!==owner) selected=0;
@@ -116,14 +98,14 @@
     bounds=c?.start+':'+c?.end;
     root.hidden=!c||c.exported;
     draftCaptionPanel.hidden=Boolean(c?.customCaptions&&!c.exported);
-    lane.replaceChildren();
+    if(styleRow)styleRow.hidden=Boolean(c?.customCaptions);
     if(root.hidden){paint();return;}
     const items=rows(c);
     if(pendingFocus && items.length)selected=pendingFocus.index;
     selected=Math.max(0,Math.min(items.length-1,selected));
     const item=items[selected];
     find('[data-reset]').hidden=!c.customCaptions;
-    list.hidden=find('[data-fields]').hidden=!item;
+    list.hidden=find('[data-fields]').hidden=find('[data-look]').hidden=!item;
     list.replaceChildren(...items.map((row,i)=>new Option(label(row,c),i,false,i===selected)));
     info.textContent=!item?'Adicione uma frase na posição atual.':c.customCaptions?
       'Legendas personalizadas · '+items.length:'Editar cria uma cópia personalizada da transcrição.';
@@ -131,11 +113,10 @@
       text.value=item.text;
       from.value=round(item.start-c.start);
       to.value=round(item.end-c.start);
-      root.querySelectorAll('[data-key]').forEach(input=>{
+      inputs.forEach(input=>{
         input[input.type==='checkbox'?'checked':'value']=item[input.dataset.key];
       });
     }
-    timeline(c,items);
     paint();
   }
   function paint() {
@@ -190,26 +171,23 @@
     });
   }
   list.onchange=()=>choose(Number(list.value),false);
-  find('[data-add]').onclick=()=>{
-    const c=current(), items=rows(c);
+  function add() {
+    const c=current();
+    if(!c||c.exported)return;
+    const items=rows(c);
     const start=Math.max(c.start,Math.min(draftTime(),c.end-.1));
     selected=items.length;
     items.push({...defaults,text:'Nova legenda',start,end:Math.min(c.end,start+2)});
     save(items);
     choose(selected);
     text.select();
-  };
+  }
   find('[data-reset]').onclick=()=>{
     if(!confirm('Substituir todas as frases personalizadas pela transcrição?'))return;
     current().customCaptions=null;
     queueEditorSave();
     refresh();
     refreshDraftCaptions();
-  };
-  find('[data-remove]').onclick=()=>{
-    const items=rows(current());
-    items.splice(selected,1);
-    save(items);
   };
   find('[data-split]').onclick=()=>{
     const items=rows(current()), row=items[selected];
@@ -244,18 +222,17 @@
     items[selected].text=text.value;
     save(items,false);
   };
-  root.querySelectorAll('[data-key]').forEach(input=>input.oninput=()=>{
+  inputs.forEach(input=>input.oninput=()=>{
     const items=rows(current());
     items[selected][input.dataset.key]=input.type==='checkbox'?input.checked:
       input.type==='range'?input.valueAsNumber:input.value;
     save(items,false);
   });
-  document.querySelector('#timeline-zoom').addEventListener('change',refresh);
   preview.addEventListener('change',paint);
   const observer=new ResizeObserver(paint);
   [canvas,player,native].forEach(node=>observer.observe(node));
   document.querySelector('#square5')?.addEventListener('change',()=>requestAnimationFrame(paint));
-  window.captionStudio={refresh,paint};
+  window.captionStudio={refresh,paint,add,pick(index){if(index!==selected){selected=index;refresh();}}};
 })();
 
 

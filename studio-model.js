@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto'),Time=require('./clip-time');
 const mime={mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',mkv:'video/x-matroska',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac',aac:'audio/aac',m4a:'audio/mp4',opus:'audio/ogg'};
 function type(file){return mime[path.extname(file).slice(1).toLowerCase()]}
 function resolve(record,asset){
@@ -26,17 +26,20 @@ function split(clip,parts){
  if(!clip.tracks?.length)return;
  for(const [i,part] of parts.entries()){
   part.tracks=clip.tracks.flatMap(t=>{
-   const cut=(parts[0].end-clip.start)/(t.linked?1:clip.effects?.speed||1);
-   if(i===0)return t.start<cut?[{...t,end:Math.min(t.end,cut)}]:[];
-   return t.end>cut?[{...t,id:randomUUID(),start:Math.max(0,t.start-cut),end:t.end-cut,offset:(t.offset||0)+Math.max(0,cut-t.start)}]:[];
+   // Presa ao vídeo: tempo da gravação. Solta: tempo do corte pronto.
+   const cut=Time.duration(parts[0])/(clip.effects?.speed||1);
+   const from=t.linked?part.start-clip.start:i?cut:0,to=t.linked?part.end-clip.start:i?Infinity:cut;
+   if(t.start>=to||t.end<=from)return [];
+   return [{...t,...(i?{id:randomUUID()}:{}),start:Math.max(0,t.start-from),end:Math.min(t.end,to)-from,offset:(t.offset||0)+Math.max(0,from-t.start)}];
   });
  }
 }
 function join(first,second,out){
- out.tracks=[...(first.tracks||[]),...(second.tracks||[]).map(t=>{
-  const shift=(first.end-first.start)/(t.linked?1:first.effects?.speed||1);
-  return {...t,id:randomUUID(),start:t.start+shift,end:t.end+shift};
- })];
+ const place=(clip,after,fresh)=>(clip.tracks||[]).map(t=>{
+  const shift=t.linked?clip.start-out.start:after;
+  return {...t,...(fresh?{id:randomUUID()}:{}),start:t.start+shift,end:t.end+shift};
+ });
+ out.tracks=[...place(first,0),...place(second,Time.duration(first)/(first.effects?.speed||1),true)];
  if(first.customCaptions||second.customCaptions){
   const rows=[...(first.customCaptions||[]),...(second.customCaptions||[])];
   out.customCaptions=[...new Map(rows.map(r=>[JSON.stringify(r),r])).values()].sort((a,b)=>a.start-b.start);

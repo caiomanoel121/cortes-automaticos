@@ -1,7 +1,7 @@
 (() => {
   'use strict';
-  const panel = $('#tracks-panel'), open = $('#open-tracks'), lanes = $('#tracks-lanes');
-  if (!panel || !open || !lanes) return;
+  const panel = $('#tracks-panel'), more = $('#tracks-more');
+  if (!panel || !more) return;
   const stage = $('#clip-stage'), player = $('#clip-player');
   const clip = () => draftProject?.clips[draftIndex];
   const speed = c => c.effects?.speed || 1;
@@ -10,7 +10,7 @@
   const round = n => Math.round(n * 1000) / 1000;
   const pct = n => n * 100 + '%';
   const cache = new Map();
-  let global = false, selected, project, zoom = 1, snap = true, frame, context, bus;
+  let global = false, selected, project, active = false, frame, context, bus;
   const list = () => global ? draftProject.globalTracks : clip().tracks;
   function edit(change) {
     if(draftSubmitting)return;
@@ -53,19 +53,17 @@
   function show(scope,id) {
     global = scope;
     selected = id;
-    panel.hidden = false;
-    panel.scrollTop = 0;
+    active = true;
+    window.cortesScreen?.select('track',[id],scope ? 'montage' : 'clip');
     refresh();
   }
   function close() {
-    panel.hidden = true;
-    open.setAttribute('aria-pressed','false');
+    active = false;
     sync();
   }
-  open.onclick = () => panel.hidden ? show(global,selected) : close();
-  document.querySelectorAll('[data-editor-tab]').forEach(tab => tab.addEventListener('click',close));
-  async function choose(old) {
-    const current = clip(), scope = global;
+  async function choose(old,target = global) {
+    const current = clip(), scope = target;
+    global = scope;
     draftVideo.pause();
     try {
       if (!window.cortesSecure?.chooseTrack) throw Error('Abra o aplicativo para escolher uma mídia local.');
@@ -77,44 +75,27 @@
       edit(() => {
         if (old) Object.assign(old,{asset,name,hasAudio:media.hasAudio});
         else {
-          const start = round(Math.max(0, cursor(null)));
+          // Imagem em vídeo acompanha a fala; música e narração seguem o tempo final.
+          const linked = !scope && kind === 'video';
+          const start = round(Math.max(0, cursor({linked})));
           selected = crypto.randomUUID();
           list().push({id:selected,asset,name,kind,hasAudio:media.hasAudio,start,end:round(start+duration),offset:0,
-            x:.05,y:.05,w:.4,h:.4,opacity:1,volume:1,hidden:false,locked:false,muted:false,linked:false});
+            x:.05,y:.05,w:.4,h:.4,opacity:1,volume:1,hidden:false,locked:false,muted:false,linked});
         }
       });
+      show(scope,old ? old.id : selected);
     } catch (error) {
-      const note = el(panel,'div','tr-warning',error.message);
-      note.setAttribute('role','alert');
-      note.scrollIntoView({block:'nearest'});
+      $('#draft-message').textContent = error.message;
     }
   }
   function inspector() {
     panel.replaceChildren();
-    const row = () => el(panel,'div','tr-row');
-    const head = row();
-    el(head,'strong','','Faixas');
-    button(head,'Fechar',close);
-    const tabs = row();
-    button(tabs,'Corte',() => show(false),false,!global);
-    button(tabs,'Montagem',() => show(true),false,global);
-    el(panel,'small','',global ? 'Tempo absoluto · somente no vídeo da montagem.' : 'Acompanha este corte em todas as exportações.');
-    button(panel,'+ Adicionar vídeo ou áudio',() => choose(),!global && clip().exported).classList.add('tr-add');
-    const items = list();
-    if (!items.length) {
-      el(panel,'small','','Posicione o cursor onde a nova faixa deve começar.');
-      return;
-    }
-    const t = items.find(item => item.id === selected) || items.at(-1);
-    selected = t.id;
-    const pick = el(panel,'select');
-    pick.setAttribute('aria-label','Faixa selecionada');
-    for (const item of [...items].reverse()) {
-      const option = el(pick,'option','',(item.kind === 'video' ? 'Vídeo · ' : 'Áudio · ') + item.name);
-      option.value = item.id;
-    }
-    pick.value = t.id;
-    pick.onchange = () => show(global,pick.value);
+    more.replaceChildren();
+    const row = () => el(more,'div','tr-row');
+    const items = list(), t = items.find(item => item.id === selected);
+    if (!t) return;
+    el(panel,'strong','',t.name);
+    el(panel,'small','',global ? 'Toca só na montagem.' : 'Acompanha este corte em todas as exportações.');
     const i = items.indexOf(t), video = t.kind === 'video', locked = t.locked || (!global && clip().exported);
     const controls = row();
     function toggle(key,label,alt) {
@@ -126,6 +107,7 @@
     if (video) toggle('hidden','Ocultar','Mostrar');
     const warning = el(panel,'small','tr-warning');
     warning.id = 'tr-source';
+    const mix = el(panel,'div','tr-row');
     if (t.end > span(t)+.001) el(panel,'small','tr-warning','A parte além do limite será preservada no projeto.');
     function field(parent,label,key,min,max,factor=1) {
       const input = el(el(parent,'label','',label),'input');
@@ -143,17 +125,16 @@
     field(times,'Início (s)','start',0,t.end-.01);
     field(times,'Fim (s)','end',t.start+.01,864000);
     field(times,'Pular (s)','offset',0,864000);
-    const mix = row();
     if (t.hasAudio !== false) field(mix,'Volume (%)','volume',0,200,100);
-    if (video) field(mix,'Opacidade (%)','opacity',0,100,100);
+    if (video) field(row(),'Opacidade (%)','opacity',0,100,100);
     if (!global) {
-      button(panel,t.linked ? 'Vinculada à fala · desvincular' : 'Vincular à fala e à velocidade',() => edit(() => {
+      button(more,t.linked ? 'Soltar da fala' : 'Prender à fala e à velocidade',() => edit(() => {
         const ratio = t.linked ? 1/speed(clip()) : speed(clip());
         t.start = round(t.start * ratio);
         t.end = round(t.end * ratio);
         t.linked = !t.linked;
       }),locked,t.linked);
-      el(panel,'small','',t.linked ? 'Tempos na mídia original.' : 'Tempo de saída · desvio da origem '+round(t.start-t.offset)+' s');
+      el(more,'small','',t.linked ? 'Tempos na mídia original.' : 'Tempo de saída · desvio da origem '+round(t.start-t.offset)+' s');
     }
     if (video) {
       const box = row();
@@ -165,38 +146,27 @@
       button(order,'↓ Descer',() => move(-1),locked || i === 0);
       button(order,'Tela cheia',() => edit(() => Object.assign(t,{x:0,y:0,w:1,h:1})),locked);
     }
-    const actions = row();
     function copy(props) {
       selected = crypto.randomUUID();
       items.splice(i+1,0,{...t,...props,id:selected});
     }
     if (video) {
       const silent = t.hasAudio === false;
-      button(panel,silent ? 'Vídeo sem áudio' : 'Separar áudio',() => edit(() => {
+      button(more,silent ? 'Vídeo sem áudio' : 'Separar áudio',() => edit(() => {
         copy({name:'Áudio · '+t.name.slice(0,192),kind:'audio',hidden:false,muted:false});
         t.muted = true;
       }),locked || silent);
     }
-    button(actions,'Dividir',() => {
-      const at = round(cursor(t));
-      if (at <= t.start+.01 || at >= t.end-.01) {
-        warning.textContent = 'Posicione o cursor dentro da faixa.';
-        return;
-      }
-      edit(() => { copy({start:at,offset:round(t.offset+at-t.start)}); t.end = at; });
-    },locked);
-    button(actions,'Duplicar',() => edit(() => copy({})),locked);
-    button(actions,'Excluir',() => edit(() => items.splice(i,1)),locked).classList.add('tr-delete');
     if(!t.locked){
       const sameClock=items.filter(x=>x.linked===t.linked);
       const previousEnd=Math.max(0,...sameClock.filter(x=>x!==t&&x.start<t.start).map(x=>x.end));
       const gap=t.start-previousEnd;
       const later=sameClock.filter(x=>x.start>=t.start);
-      button(panel,'Fechar espaço e mover seguintes',()=>edit(()=>{
+      button(more,'Fechar espaço e mover seguintes',()=>edit(()=>{
         for(const item of later){item.start=round(item.start-gap);item.end=round(item.end-gap);}
       }),locked||gap<=.001||later.some(x=>x.locked));
     }
-    button(panel,'Localizar ou substituir arquivo',() => choose(t),locked);
+    button(panel,'Trocar ou localizar arquivo',() => choose(t),locked);
   }
 
   function drag(event,t,move) {
@@ -204,7 +174,7 @@
     event.preventDefault();
     event.stopPropagation();
     draftVideo.pause();
-    const node = event.currentTarget, before = snapshot(), old = {...t};
+    const node = event.currentTarget, old = {...t};
     node.setPointerCapture(event.pointerId);
     node.onpointermove = e => {
       move(e.clientX-event.clientX,e.clientY-event.clientY,old,e);
@@ -214,9 +184,8 @@
       node.onpointermove = node.onlostpointercapture = null;
       if (!list().includes(t)) return;
       selected = t.id;
-      panel.hidden = false;
-      if (JSON.stringify(old) !== JSON.stringify(t)) save(before);
-      else refresh();
+      if (JSON.stringify(old) !== JSON.stringify(t)) queueEditorSave();
+      show(global,t.id);
     };
   }
   const waveCache=new Map();
@@ -241,65 +210,6 @@
       const ctx=canvas.getContext('2d');ctx.fillStyle='#76f9df';
       data.peaks.forEach((p,i)=>ctx.fillRect(i*2,24-p*24,1.5,Math.max(1,p*48)));
     });
-  }
-  function timeline() {
-    const scroll = lanes.querySelector('.tr-scroll')?.scrollLeft || 0;
-    lanes.replaceChildren();
-    if (!list().length && panel.hidden) return;
-    const tools = el(lanes,'div','tr-row');
-    button(tools,global ? 'Montagem' : 'Faixas do corte',() => show(global,selected));
-    button(tools,'−',() => {zoom /= 2; timeline();},zoom <= 1);
-    el(tools,'span','',zoom+'×');
-    button(tools,'+',() => {zoom *= 2; timeline();},zoom >= 16);
-    button(tools,'Encaixar',() => {snap = !snap; timeline();},false,snap);
-    el(tools,'small','',round(span(null))+' s');
-    const scroller = el(lanes,'div','tr-scroll');
-    const body = el(scroller,'div','tr-body');
-    body.style.width = pct(zoom);
-    for (const t of [...list()].reverse()) {
-      const duration = Math.max(.01,span(t));
-      const row = el(body,'div','tr-lane');
-      const block = button(row,'',() => show(global,t.id),false,t.id === selected);
-      block.className = 'tr-block tr-'+t.kind;
-      block.title = t.name+' · '+t.start+' – '+t.end+' s';
-      el(block,'i','tr-in');
-      el(block,'span','',(t.locked ? '▣ ' : '')+(t.muted ? 'M · ' : '')+t.name);
-      el(block,'i','tr-out');
-      const position = () => {
-        block.style.left = pct(Math.min(.985,t.start/duration));
-        block.style.width = pct(Math.max(.015,(Math.min(duration,t.end)-t.start)/duration));
-      };
-      position();
-      waveform(block,t,Math.min(duration,t.end)-t.start);
-      const mark = el(row,'i','tr-mark');
-      mark.dataset.linked = t.linked ? '1':'0';
-      block.onpointerdown = e => {
-        const width = row.clientWidth, start = e.target.matches('.tr-in'), end = e.target.matches('.tr-out');
-        const points = [0,duration,cursor(t),...list().filter(o => o !== t && o.linked === t.linked).flatMap(o => [o.start,o.end])];
-        drag(e,t,(dx,dy,old,ev) => {
-          let delta = duration * dx / width;
-          if (snap && !ev.altKey) {
-            let best = 6*duration/width, shift = 0;
-            for (const p of points) for (const edge of start ? [old.start] : end ? [old.end] : [old.start,old.end]) {
-              const diff = p-edge-delta;
-              if (Math.abs(diff)<best) {best = Math.abs(diff); shift = diff;}
-            }
-            delta += shift;
-          }
-          if (start) {
-            t.start = round(clamp(old.start+delta,Math.max(0,old.start-old.offset),old.end-.01));
-            t.offset = Math.max(0,round(old.offset+t.start-old.start));
-          } else if (end) t.end = round(Math.max(old.start+.01,old.end+delta));
-          else {
-            t.start = round(Math.max(0,old.start+delta));
-            t.end = round(old.end+t.start-old.start);
-          }
-          position();
-        });
-      };
-    }
-    scroller.scrollLeft = scroll;
-    sync();
   }
   const layer = el(player,'div','tr-layer');
   function fit() {
@@ -356,31 +266,26 @@
       return;
     }
     const time = timing();
-    for (const mark of lanes.querySelectorAll('.tr-mark')) {
-      const linked = mark.dataset.linked === '1';
-      const duration = global ? time.total : linked ? c.end-c.start : length(c);
-      mark.style.left = pct(clamp(cursor({linked},time)/Math.max(.01,duration),0,1));
-    }
     for (const entry of cache.values()) {
       const {media,box,t,scope} = entry;
       const at = scope ? time.offset+time.local : t.linked ? time.source : time.local;
       const pos = t.offset+at-t.start;
-      const active = !media.error && (!scope || c.selected) && time.source >= 0 && time.source < c.end-c.start &&
+      const live = !media.error && (!scope || c.selected) && time.source >= 0 && time.source < c.end-c.start &&
         at >= t.start && at < t.end && !(pos >= media.duration);
-      const editable = !panel.hidden && scope === global && !t.locked && (scope || !c.exported);
-      if (scope === global && t.id === selected && !panel.hidden) {
+      const editable = active && scope === global && !t.locked && (scope || !c.exported);
+      if (scope === global && t.id === selected && active) {
         const warning = panel.querySelector('#tr-source');
         if (warning && media.error) warning.textContent = 'Arquivo ausente ou incompatível. Localize a mídia novamente.';
       }
-      box.hidden = !active || t.hidden || t.kind !== 'video';
+      box.hidden = !live || t.hidden || t.kind !== 'video';
       if (!box.hidden) {
         box.classList.toggle('tr-edit',editable);
         box.classList.toggle('tr-selected',editable && t.id === selected);
         Object.assign(box.style,{left:pct(t.x),top:pct(t.y),width:pct(t.w),height:pct(t.h)});
         media.style.opacity = t.opacity;
       }
-      if (!active || draftVideo.paused || draftVideo.seeking || draftVideo.readyState < 3) media.pause();
-      if (!active || !media.readyState) continue;
+      if (!live || draftVideo.paused || draftVideo.seeking || draftVideo.readyState < 3) media.pause();
+      if (!live || !media.readyState) continue;
       mix(entry,t);
       media.playbackRate = t.linked ? speed(c) : 1;
       media.retrySeek = media.seeking;
@@ -398,14 +303,14 @@
     if (project !== draftProject) {project = draftProject; global = false; selected = null;}
     project.globalTracks ??= [];
     c.tracks ??= [];
-    open.setAttribute('aria-pressed',String(!panel.hidden));
-    if (!panel.hidden) inspector();
-    if (c.previewAvailable === false) { prune(new Set()); timeline(); return; }
-    const active = new Set();
+    if (active && list()?.some(t => t.id === selected)) inspector();
+    else active = false;
+    if (c.previewAvailable === false) { prune(new Set()); return; }
+    const used = new Set();
     let z = 0;
     for (const scope of [false,true]) for (const t of scope ? project.globalTracks : c.tracks) {
       const key = [project.id,scope,t.id,t.asset].join('/');
-      active.add(key);
+      used.add(key);
       if (!cache.has(key)) cache.set(key,mediaFor(t));
       const entry = cache.get(key);
       Object.assign(entry,{t,scope});
@@ -425,8 +330,7 @@
         });
       };
     }
-    prune(active);
-    timeline();
+    prune(used);
     fit();
     sync();
   }
@@ -451,5 +355,7 @@
   }
   for (const event of ['play','pause','seeking','seeked','timeupdate','volumechange','ratechange','waiting'])
     draftVideo.addEventListener(event,sync);
-  window.trackStudio = {refresh,close,release};
+  window.trackStudio = {refresh,close,release,wave:waveform,
+    add:scope => choose(undefined,scope),
+    pick(scope,id) { global = scope; selected = id; active = true; refresh(); }};
 })();

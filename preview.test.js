@@ -20,7 +20,7 @@ function player(clip) {
     updateDraftCaptionPreview = () => {};
   `,context);
   return {
-    play(){ $('#draft-play').onclick(); },
+    play(){ vm.runInContext('startDraftPlayback(clip);scheduleDraftFrame();draftVideo.play()',context); },
     range(){ return [video.currentTime+clip.sourceOffset,vm.runInContext('draftEnd',context)]; },
     advance(){ video.currentTime=this.range()[1]-clip.sourceOffset; video.ontimeupdate(); },
     video,run:code=>vm.runInContext(code,context),

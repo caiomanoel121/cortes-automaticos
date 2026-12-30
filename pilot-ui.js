@@ -4,15 +4,6 @@ const el=id=>document.getElementById(id);
 const create=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 function remember(k,v){document.cookie='pilot_'+k+'='+v+'; max-age=31536000; path=/; SameSite=Strict'}
 const saved=k=>document.cookie.split('; ').find(c=>c.startsWith('pilot_'+k+'='))?.split('=')[1];
-// Editar um corte abre o editor; "Voltar aos cortes" fecha.
-function mode(pro){
- document.body.classList.toggle('pro050',pro);
- el('draft-review').dataset.mode=pro?'edit':'quick';
- if(typeof draftProject!=='undefined' && draftProject?.clips?.length)updateDraftSelection();
- if(typeof draftProject!=='undefined'&&draftProject?.clips?.length)window.cortesEditor?.updateMode();
-}
-el('draft-show-list').onclick=()=>mode(false);
-window.cortesMode=mode;
 const settings=create('details','');settings.className='quality-options pilot-extra';
 settings.append(create('summary','Análise e assistência de IA'));
 const toggles={};

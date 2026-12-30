@@ -118,11 +118,12 @@
       }
     }
     function edit(label,change,options) {
+      let named;
       commit();
-      try { change(project); }
+      try { named = change(project); }
       catch (error) { apply(project,base); throw error; }
       guard();
-      return commit(label,options);
+      return commit(typeof named === 'string' ? named : label,options);
     }
 
     async function step(from,to,side) {

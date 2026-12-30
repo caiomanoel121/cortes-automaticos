@@ -1,4 +1,5 @@
 // Mostra a interface no navegador com dados falsos. Não abre projetos nem processa vídeos.
+// Uso: node scripts/preview-ui.cjs [porta] [pasta] ; PREVIA_VIDEO=arquivo.mp4 toca um vídeo de teste no editor.
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[3]||path.join(__dirname,'..')),port=Number(process.argv[2])||4179;
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
@@ -42,15 +43,44 @@ const replies={
   '/api/projects/list':{projects,page:1,hasOlder:false},
   '/api/projects/pilot-history':{items:[]},'/api/queue':{items:[],running:false},
 };
-http.createServer((req,res)=>{
+const track=(id,name,kind,start,end,linked)=>({id,asset:'11111111-1111-4111-8111-111111111111',name,kind,hasAudio:true,start,end,offset:0,x:.05,y:.05,w:.4,h:.4,opacity:1,volume:1,hidden:false,locked:false,muted:false,linked});
+const cut=(id,title,start,end,extra)=>({id,title,start,end,selected:true,exported:false,format:'vertical',reason:'A fala tem começo, meio e fim.',score:82,warnings:{},...extra});
+const draft={id:'previa',title:'Live de sábado',duration:600,horizontal:false,hasFullVideo:true,canGenerateMore:true,canSkipPauses:true,learning:false,discardReasons:{},memoryProfile:'Geral',whisperAlignment:true,
+  globalTracks:[track('g1','Trilha de fundo','audio',2,30,false)],
+  clips:[cut(1,'O erro que quase acabou com a live',40,75,{pieces:[{id:'a',start:40,end:52},{id:'b',start:55,end:75},{id:'c',start:41,end:44}],
+      effects:{overlays:[{kind:'text',text:'Olha isso',style:'hook',start:41,end:44,x:50,y:20,toX:50,toY:20,size:7,color:'#ffffff',opacity:100,animate:false}]},
+      tracks:[track('t1','Música animada','audio',0,20,false)],markers:[{id:'m1',time:60,label:''}]}),
+    cut(2,'A melhor jogada da noite',120,150,{format:'horizontal'}),cut(3,'Resposta para quem está começando',300,341,{exported:true})]};
+const cues=(from,to)=>Array.from({length:Math.floor((to-from)/3)},(_,i)=>({id:i,start:from+i*3,end:from+i*3+2.6,original:['Olha o que aconteceu aqui','eu não esperava por isso','e foi assim que terminou'][i%3]}));
+const body=req=>new Promise(done=>{let s='';req.on('data',c=>s+=c).on('end',()=>{try{done(JSON.parse(s))}catch{done({})}})});
+http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),name=url.pathname==='/'?'index.html':url.pathname.slice(1);
   if(name.startsWith('api/')){
     const generate=url.pathname==='/api/generate',code=url.searchParams.get('code');
-    let body=replies[url.pathname]||{};
-    if(url.pathname==='/api/projects/list'&&/vazio=1/.test(req.headers.referer||''))body={projects:[],page:1,hasOlder:false};
-    if(generate)body={error:'Prévia da interface.',...(code?{code}:{})};
+    let reply=replies[url.pathname]||{};
+    if(url.pathname==='/api/projects/list'&&/vazio=1/.test(req.headers.referer||''))reply={projects:[],page:1,hasOlder:false};
+    if(/^\/api\/projects\/(editor|manual)$/.test(url.pathname))reply={draft};
+    if(url.pathname==='/api/review/original'&&process.env.PREVIA_VIDEO){
+      const size=fs.statSync(process.env.PREVIA_VIDEO).size,[,from=0,to]=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'')||[],last=to?Math.min(Number(to),size-1):size-1;
+      res.writeHead(206,{'content-type':'video/mp4','accept-ranges':'bytes','content-range':'bytes '+from+'-'+last+'/'+size,'content-length':last-from+1});
+      return fs.createReadStream(process.env.PREVIA_VIDEO,{start:Number(from),end:last}).on('error',()=>res.destroy()).pipe(res);
+    }
+    const cuts=/^\/api\/projects\/(move-cut|split|join-cut|delete-cut)$/.exec(url.pathname);
+    if(cuts){
+      const store=require('../project-store'),b=await body(req),at=draft.clips.findIndex(c=>c.id===b.clipId);
+      try{
+        if(cuts[1]==='move-cut')draft.clips=store.moveSelection(draft.clips,b.clipId,b.step);
+        if(cuts[1]==='split')draft.clips.splice(at,1,...store.splitSelection(draft.clips[at],b.at,Math.max(...draft.clips.map(c=>c.id))+1,b.pieceId));
+        if(cuts[1]==='join-cut')draft.clips.splice(at,2,store.joinSelections(draft.clips[at],draft.clips[at+1]));
+        if(cuts[1]==='delete-cut')draft.clips.splice(at,1);
+        reply={draft:{...draft,currentClipId:b.clipId}};
+      }catch(error){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:error.message}));}
+    }
+    if(url.pathname==='/api/projects/captions'){const {from,to}=await body(req);reply={cues:cues(from,to)};}
+    if(/waveform$|track-peaks$/.test(url.pathname))reply={peaks:Array.from({length:200},(_,i)=>Math.abs(Math.sin(i/7))*.8+.1)};
+    if(generate)reply={error:'Prévia da interface.',...(code?{code}:{})};
     res.writeHead(generate?400:200,{'content-type':'application/json; charset=utf-8'});
-    return res.end(JSON.stringify(body));
+    return res.end(JSON.stringify(reply));
   }
   if(!/^[\w-]+\.(html|js|css|png)$/.test(name)||!fs.existsSync(path.join(root,name))){res.writeHead(404);return res.end();}
   let data=fs.readFileSync(path.join(root,name));

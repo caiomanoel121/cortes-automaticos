@@ -9,10 +9,6 @@
 #captions5 input[type=color] {height:32px;padding:2px;cursor:pointer}
 #captions5 small {color:#bdb5d1;line-height:1.45}
 #app-shell #captions5 button {min-height:31px;padding:5px 8px;white-space:normal}
-#caption5-lane:not(:empty) {position:relative;margin:3px 0 3px var(--track-label,95px);height:24px;background:#151523;border-radius:5px}
-#caption5-lane:not(:empty)::before {content:"Legendas";position:absolute;right:100%;width:var(--track-label,95px);font:600 11px/24px "Segoe UI",sans-serif;color:#f8d58e}
-#app-shell #caption5-lane button {position:absolute;min-width:0;min-height:0;height:24px;overflow:hidden;padding:0 3px;white-space:nowrap;text-overflow:ellipsis;text-align:left;background:#62441e;color:#ffedc3;border:1px solid #926832;border-radius:5px;font-size:11px}
-#app-shell #caption5-lane button:is(:hover,[aria-pressed=true]) {background:#885b21;border-color:#ffd789}
 .clip-caption-on-frame.c5-muted {display:none!important}
 .clip-caption-on-frame:not(.c5-muted) {pointer-events:auto;cursor:text}
 .c5-overlay {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:12}

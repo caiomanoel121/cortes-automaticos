@@ -5,10 +5,9 @@
   <title>Cortes Automáticos</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ai.css"><link rel="stylesheet" href="/review.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/ai-api.css"><link rel="stylesheet" href="/comfort.css">
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/dashboard.css">
-  <link rel="stylesheet" href="/clip-editor.css">
   <link rel="stylesheet" href="/app-polish.css">
   <link rel="stylesheet" href="/simple-mode.css">
-<link rel="stylesheet" href="/pilot.css"><link rel="stylesheet" href="/tracks-ui.css"><link rel="stylesheet" href="/captions5.css"><link rel="stylesheet" href="/studio5.css"><link rel="stylesheet" href="/diag-ui.css"><link rel="stylesheet" href="/ui-theme.css"><script defer src="/diag-ui.js"></script></head>
+<link rel="stylesheet" href="/pilot.css"><link rel="stylesheet" href="/captions5.css"><link rel="stylesheet" href="/diag-ui.css"><link rel="stylesheet" href="/editor-theme.css"><link rel="stylesheet" href="/ui-theme.css"><script defer src="/diag-ui.js"></script></head>
 <body id="app-shell">
   <a class="skip-to-content" href="#workspace">Ir para o conteúdo</a>
   <aside class="workspace-nav">
@@ -206,379 +205,312 @@
           <div class="card-title"><h2 id="status-title" tabindex="-1">Processamento</h2></div>
           <div id="idle" hidden></div>
           <div id="progress-panel" class="progress-panel hidden"><div class="progress-track"><div id="progress-bar"></div></div><div class="progress-meta"><span id="progress-message">Preparando…</span><b id="progress-percent">0%</b></div><div id="phase-list" class="phase-list"><div data-phase="download"><span class="phase-icon">1</span><div><b id="source-phase-title">Baixando vídeo</b><small id="source-phase-detail">Salvando o arquivo localmente</small></div></div><div data-phase="transcribe"><span class="phase-icon">2</span><div><b>Transcrevendo</b><small>Reconhecendo as falas</small></div></div><div data-phase="ranking"><span class="phase-icon">3</span><div><b>Encontrando momentos</b><small>Selecionando trechos da live</small></div></div><div data-phase="export"><span class="phase-icon">4</span><div><b>Exportando cortes</b><small>Renderizando vídeo e legendas</small></div></div></div><div class="bounds-actions progress-actions"><button id="pause-processing" class="secondary" type="button" hidden>Pausar processamento</button><button id="cancel" class="secondary" type="button">Cancelar processamento</button></div></div>
-          <section id="draft-review" class="results hidden" aria-labelledby="draft-title" data-mode="quick">
+          <section id="draft-review" class="results hidden" aria-labelledby="draft-title">
             <header class="editor-top">
-              <div class="editor-project"><h2 id="draft-title" tabindex="-1"></h2></div>
-              <p id="draft-message" role="status"></p>
+              <button id="editor-back" class="secondary" type="button">← Voltar</button>
+              <div class="editor-project"><h2 id="draft-title" tabindex="-1"></h2><span id="editor-save-state" role="status">Salvo</span></div>
               <div class="editor-actions">
-                <button id="draft-show-list" class="secondary" type="button" data-draft-editor-only>Voltar aos cortes</button>
-                <button id="draft-save" class="secondary" type="button" data-draft-editor-only>Salvar revisão</button>
-                <label id="montage-option" data-draft-editor-only title="Gera também um MP4 na ordem da lista, no formato do primeiro corte"><input type="checkbox" id="draft-montage"> Incluir montagem</label>
-                <button id="draft-solo" class="secondary" type="button" title="Exporta o corte aberto e mantém a seleção do projeto">Exportar só este</button>
-                <button id="draft-export" class="primary" type="button">Exportar seleção</button>
+                <button id="editor-undo" type="button" class="secondary" aria-label="Desfazer" title="Desfazer" disabled>↶</button>
+                <button id="editor-redo" type="button" class="secondary" aria-label="Refazer" title="Refazer" disabled>↷</button>
+                <button id="editor-export" class="primary" type="button" popovertarget="export-menu">Exportar</button>
               </div>
             </header>
-            <nav id="studio-bar" data-draft-editor-only aria-label="Ferramentas do Estúdio">
-<button type="button" data-panel="layout">Editar</button>
-<button type="button" id="open-tracks">Faixas</button>
-<button type="button" data-panel="audio">Áudio</button>
-<button type="button" data-panel="captions">Legendas</button>
-<button type="button" data-panel="overlay">Elementos</button>
-<button type="button" data-panel="effects">Efeitos</button>
-<button type="button" data-panel="timing">Tempos</button>
-<button type="button" id="assist5">IA</button>
-<button type="button" id="sequence5">Assistir montagem</button>
-<button type="button" id="focus5" aria-pressed="false">Ampliar</button>
-</nav>
-<div class="editor-workbench">
-              <aside class="editor-library" aria-label="Cortes sugeridos">
-                <header class="editor-panel-heading"><h3>Meus cortes</h3><span id="editor-cut-count"></span></header>
-                <div class="editor-library-body">
+            <p id="draft-message" role="status"></p>
+            <div id="export-menu" class="editor-menu" popover>
+              <button id="draft-solo" type="button">Este corte</button>
+              <button id="draft-export" type="button">Selecionados</button>
+              <button id="draft-export-montage" type="button">Montagem em um vídeo só<small>Os cortes separados também são salvos</small></button>
+              <label><input type="checkbox" id="export-captions"> Gravar legenda no vídeo deste corte</label>
+            </div>
+            <div class="editor-workbench">
+              <aside class="editor-library" aria-label="Cortes e texto">
+                <div class="editor-switch" role="tablist" aria-label="Painel da esquerda">
+                  <button id="library-tab-cuts" type="button" role="tab" aria-controls="library-cuts" aria-selected="true">Cortes <span id="editor-cut-count"></span></button>
+                  <button id="library-tab-text" type="button" role="tab" aria-controls="library-text" aria-selected="false" tabindex="-1">Texto</button>
+                </div>
+                <div id="library-cuts" class="editor-library-body" role="tabpanel" aria-labelledby="library-tab-cuts">
                   <div id="draft-cuts" class="draft-cuts"></div>
+                  <button id="cut-menu-open" type="button" class="secondary" popovertarget="cut-menu">Corte aberto…</button>
+                  <button id="draft-add-manual" type="button" class="secondary" title="Cria um corte de 30 s a partir do cursor">Novo corte no cursor</button>
                   <div class="editor-add-cuts">
                     <label for="draft-add-count" class="editor-visually-hidden">Quantidade de cortes extras</label>
                     <select id="draft-add-count"><option value="1">1 corte</option><option value="3">3 cortes</option><option value="5">5 cortes</option><option value="10">10 cortes</option></select>
-                    <button id="draft-add-cut" class="secondary" type="button"><span aria-hidden="true">＋</span> Gerar mais</button>
+                    <button id="draft-add-cut" class="secondary" type="button">Gerar mais</button>
                   </div>
-                  <section id="clip-editor-reason" class="clip-editor-reason" data-draft-editor-only hidden>
-  <h3>Por que a IA sugeriu este trecho?</h3>
-  <p id="clip-reason-text"></p><blockquote id="clip-evidence" hidden></blockquote><small id="clip-reason-scores"></small>
-</section>
+                </div>
+                <div id="library-text" class="editor-library-body" role="tabpanel" aria-labelledby="library-tab-text" hidden>
+                  <h3>O que é dito neste corte</h3>
+                  <p id="draft-speech"></p>
+                  <section id="clip-editor-reason" class="clip-editor-reason" hidden>
+                    <h3>Por que a IA sugeriu este corte</h3>
+                    <p id="clip-reason-text"></p><blockquote id="clip-evidence" hidden></blockquote><small id="clip-reason-scores"></small>
+                  </section>
+                  <button id="draft-audit-captions" class="secondary" type="button">Checar legendas selecionadas</button>
+                  <section id="caption-audit-results" class="subtitle-editor" hidden aria-label="Checagem de legendas">
+                    <p id="caption-audit-status" role="status"></p>
+                    <ul id="caption-audit-list" class="workflow-list"></ul>
+                  </section>
+                  <p id="draft-learning-note" class="hidden">Para registrar, marque os cortes aprovados, indique o motivo dos descartes e ajuste os tempos que quiser ensinar.</p>
+                  <button id="draft-learn" class="secondary hidden" type="button">Registrar escolhas para a IA</button>
+                  <details id="draft-comparison-controls" class="review-subtitles hidden">
+                    <summary>Comparar com e sem aprendizado</summary>
+                    <button id="draft-compare" class="secondary" type="button">Gerar comparação</button>
+                    <div id="draft-comparison-groups" class="hidden">
+                      <label for="draft-comparison-view">Grupo que você está revisando</label>
+                      <select id="draft-comparison-view">
+                        <option value="original">Sugestões originais</option>
+                        <option value="off">Sem aprendizado</option>
+                        <option value="on">Com aprendizado</option>
+                      </select>
+                      <p id="draft-comparison-scores"></p>
+                      <button id="draft-rate" class="secondary" type="button">Registrar avaliação deste grupo</button>
+                    </div>
+                  </details>
                 </div>
               </aside>
+              <div id="cut-menu" class="editor-menu" popover>
+                <button id="draft-duplicate" type="button">Duplicar</button>
+                <button id="move-before" type="button">Mover para cima</button>
+                <button id="move-after" type="button">Mover para baixo</button>
+                <button id="draft-join-next" type="button">Juntar com o próximo</button>
+                <button id="delete-cut" type="button">Apagar corte</button>
+              </div>
               <section class="editor-monitor" aria-label="Prévia do corte">
                 <header class="editor-panel-heading">
-                  <h3 data-draft-editor-only>Prévia</h3>
-                  <h3 id="draft-preview-title" hidden></h3><label data-draft-quick-only style="flex:1;min-width:0">Nome do corte<input id="quick-clip-name" maxlength="90" style="width:100%"></label>
-                  <button id="draft-edit" class="secondary" type="button" data-draft-quick-only>Abrir editor</button>
+                  <label class="editor-name"><span class="editor-visually-hidden">Nome do corte</span><input id="clip-publish-title" maxlength="90" placeholder="Nome do corte"></label>
                   <label for="draft-preview-mode" class="editor-visually-hidden">Reproduzir</label>
-                  <select id="draft-preview-mode" data-draft-editor-only><option value="clip">Corte selecionado</option><option value="full">Vídeo completo</option></select>
+                  <select id="draft-preview-mode"><option value="clip">Este corte</option><option value="full">Vídeo completo</option></select>
                 </header>
+                <p id="draft-quality-alerts" hidden></p>
                 <div id="clip-player" class="clip-player">
-                <video id="draft-video" controls playsinline preload="metadata" aria-label="Prévia do vídeo original"></video>
-                <div class="clip-native-caption-frame" aria-hidden="true">
-                  <span id="clip-caption-on-video" class="clip-caption-on-frame" hidden></span>
-                </div>
-                <div id="clip-stage" class="clip-stage" hidden>
-                  <div id="clip-canvas-area" class="clip-canvas-area">
-                    <canvas id="clip-canvas" width="360" height="640" aria-label="Prévia do corte editado"></canvas>
-                    <button type="button" id="clip-overlay-handle" class="clip-layer-box" title="Arrastar o elemento selecionado" aria-label="Arrastar o elemento selecionado" hidden>✥</button>
-                    <button id="clip-gameplay-box" type="button" class="clip-layer-box" data-layer="gameplay" aria-label="Arrastar gameplay"><span>Gameplay</span><i class="clip-size-handle" aria-hidden="true"></i></button>
-                    <button id="clip-webcam-box" type="button" class="clip-layer-box" data-layer="webcam" aria-label="Arrastar webcam"><span>Webcam</span><i class="clip-size-handle" aria-hidden="true"></i></button>
-                    <button id="clip-title-box" type="button" class="clip-layer-box" data-layer="title" aria-label="Arrastar título">Mover título</button>
-                    <button id="clip-caption-box" type="button" class="clip-layer-box" data-layer="captions" aria-label="Arrastar posição das legendas">Mover legendas</button>
-                    <span id="clip-caption-on-frame" class="clip-caption-on-frame" hidden></span>
+                  <video id="draft-video" playsinline preload="metadata" aria-label="Prévia do vídeo original"></video>
+                  <div class="clip-native-caption-frame" aria-hidden="true">
+                    <span id="clip-caption-on-video" class="clip-caption-on-frame" hidden></span>
+                  </div>
+                  <div id="clip-stage" class="clip-stage" hidden>
+                    <div id="clip-canvas-area" class="clip-canvas-area">
+                      <canvas id="clip-canvas" width="360" height="640" aria-label="Prévia do corte editado"></canvas>
+                      <button type="button" id="clip-overlay-handle" class="clip-layer-box" title="Arrastar o elemento selecionado" aria-label="Arrastar o elemento selecionado" hidden>✥</button>
+                      <button id="clip-gameplay-box" type="button" class="clip-layer-box" data-layer="gameplay" aria-label="Arrastar gameplay"><span>Gameplay</span><i class="clip-size-handle" aria-hidden="true"></i></button>
+                      <button id="clip-webcam-box" type="button" class="clip-layer-box" data-layer="webcam" aria-label="Arrastar webcam"><span>Webcam</span><i class="clip-size-handle" aria-hidden="true"></i></button>
+                      <button id="clip-title-box" type="button" class="clip-layer-box" data-layer="title" aria-label="Arrastar título">Mover título</button>
+                      <button id="clip-caption-box" type="button" class="clip-layer-box" data-layer="captions" aria-label="Arrastar posição das legendas">Mover legendas</button>
+                      <span id="clip-caption-on-frame" class="clip-caption-on-frame" hidden></span>
+                    </div>
                   </div>
                 </div>
-              </div>
-                <div id="clip-transport" class="clip-timeline-controls" hidden>
-              <button id="clip-toggle-play" type="button" class="secondary">Reproduzir</button>
-              <button id="clip-toggle-audio" type="button" class="secondary" aria-pressed="false">Silenciar</button>
-              <input id="draft-preview-seek" type="range" min="0" max="1" value="0" step="0.05" aria-label="Posição no corte" data-draft-quick-only>
-              <output id="draft-preview-elapsed" data-draft-quick-only>00:00 / 00:00</output>
-              <output id="clip-preview-clock" data-draft-editor-only>00:00</output>
-            </div>
-                <fieldset id="clip-caption-options" class="clip-caption-options" data-draft-editor-only>
-                  <legend class="editor-visually-hidden">Legendas do corte</legend>
-                  <label class="clip-toggle"><input type="checkbox" id="clip-preview-captions" checked> Ver legenda na prévia</label>
-                  <label class="clip-toggle"><input type="checkbox" id="draft-caption-burn"> Gravar legenda no MP4</label>
-                </fieldset>
+                <div id="clip-transport" class="clip-transport">
+                  <button id="clip-toggle-play" type="button" class="secondary">Reproduzir</button>
+                  <output id="clip-preview-clock">00:00 / 00:00</output>
+                  <button id="clip-toggle-audio" type="button" class="secondary" aria-pressed="false">Silenciar</button>
+                  <label class="clip-toggle"><input type="checkbox" id="clip-preview-captions" checked> Ver legenda</label>
+                </div>
               </section>
-              <aside class="editor-properties" aria-label="Propriedades do corte" data-draft-editor-only>
-                <div id="tracks-panel" hidden></div><header class="editor-panel-heading"><h3 id="tool5-title">Ajustes do corte</h3><label title="Centraliza o vídeo sem esticar"><input type="checkbox" id="square5"> 1:1</label></header>
-                <label class="editor-output-format" for="clip-output-format">Formato de exportação
-                  <select id="clip-output-format">
-                    <option value="horizontal">Horizontal (16:9)</option>
-                    <option value="vertical">Vertical (9:16)</option>
-                  </select>
-                </label>
-                <div class="editor-tabs" role="tablist" aria-label="Ajustes">
-                  <button id="editor-tab-layout" type="button" role="tab" aria-controls="editor-layout-panel" aria-selected="true" data-editor-tab="layout">Vídeo</button>
-                  <button id="editor-tab-timing" type="button" role="tab" aria-controls="editor-timing-panel" aria-selected="false" tabindex="-1" data-editor-tab="timing">Tempos</button>
-                  <button id="editor-tab-captions" type="button" role="tab" aria-controls="editor-captions-panel" aria-selected="false" tabindex="-1" data-editor-tab="captions">Legendas</button>
-                  <button id="editor-tab-effects" type="button" role="tab" aria-controls="editor-effects-panel" aria-selected="false" tabindex="-1" data-editor-tab="effects">Efeitos</button>
-                  <button id="editor-tab-audio" type="button" role="tab" aria-controls="editor-audio-panel" aria-selected="false" tabindex="-1" data-editor-tab="audio">Áudio</button>
-                  <button id="editor-tab-overlay" type="button" role="tab" aria-controls="editor-overlay-panel" aria-selected="false" tabindex="-1" data-editor-tab="overlay">Elementos</button>
-                </div>
+              <aside class="editor-properties" aria-label="Ajustes do item selecionado">
+                <header class="editor-panel-heading"><h3 id="inspector-title">Corte</h3></header>
                 <div class="editor-properties-body">
-                  <section id="editor-layout-panel" role="tabpanel" aria-labelledby="editor-tab-layout" data-editor-panel="layout">
-                    <p id="editor-horizontal-hint" class="view-hint" hidden>Escolha Vertical para editar o enquadramento e as camadas.</p>
-                    <aside id="clip-inspector" class="clip-inspector" aria-label="Camadas do corte" hidden>
-                      <div class="face-tools" aria-label="Acompanhamento de rosto">
-                        <button id="clip-follow-selected" type="button" class="secondary">Acompanhar rosto selecionado</button>
-                        <button id="clip-follow-speaker" type="button" class="secondary">Seguir quem está falando</button>
-                        <button id="clip-follow-stop" type="button" class="secondary" hidden>Parar acompanhamento</button>
-                        <small id="clip-follow-status" role="status"></small>
+                  <small id="inspector-note" hidden></small>
+                  <div id="inspector-main"></div>
+                  <details id="inspector-more"><summary>Mais ajustes</summary><div id="inspector-more-body"></div></details>
+                  <div id="inspector-stock" hidden>
+                    <div data-tool="format"><label for="clip-output-format">Formato</label>
+                      <select id="clip-output-format"><option value="horizontal">Horizontal (16:9)</option><option value="vertical">Vertical (9:16)</option></select></div>
+                    <div data-tool="square"><label class="editor-check" title="Centraliza o vídeo sem esticar"><input type="checkbox" id="square5"> Quadrado (1:1)</label></div>
+                    <div data-tool="layers">
+                      <p id="editor-horizontal-hint" class="view-hint" hidden>No formato vertical você também pode posicionar a câmera e o jogo.</p>
+                      <fieldset data-lock="composition" data-needs="vertical">
+                        <label>Posição da câmera
+                          <select id="clip-layout">
+                            <option value="original">Enquadramento do projeto</option>
+                            <option value="gameplay">Gameplay em tela cheia</option>
+                            <option value="split">Webcam acima + gameplay</option>
+                            <option value="pip">Webcam sobre a gameplay</option>
+                            <option value="custom">Personalizado</option>
+                          </select>
+                        </label>
+                        <div id="clip-layer-controls" hidden>
+                          <label class="editor-check"><input id="clip-show-gameplay" type="checkbox"> Gameplay</label>
+                          <label class="editor-check"><input id="clip-show-webcam" type="checkbox"> Webcam</label>
+                          <label>Camada para ajustar
+                            <select id="clip-active-layer">
+                              <option value="gameplay">Gameplay</option><option value="webcam">Webcam</option>
+                              <option value="title">Título</option><option value="captions">Legendas</option>
+                            </select>
+                          </label>
+                          <button id="clip-edit-source" type="button" class="secondary" aria-pressed="false">Marcar área no original</button>
+                          <p id="clip-layout-hint" class="view-hint">Arraste a moldura na prévia para mover e use o canto para redimensionar.</p>
+                          <div id="clip-geometry" class="editor-fx-grid">
+                            <label id="clip-x-label">X <input id="clip-layer-x" type="range" min="0" max="100" step="1" aria-label="Posição horizontal da camada"></label>
+                            <label>Y <input id="clip-layer-y" type="range" min="0" max="100" step="1" aria-label="Posição vertical da camada"></label>
+                            <label id="clip-width-label">Largura <input id="clip-layer-w" type="range" min="8" max="100" step="1"></label>
+                            <label id="clip-height-label">Altura <input id="clip-layer-h" type="range" min="8" max="100" step="1"></label>
+                          </div>
+                        </div>
+                      </fieldset>
+                    </div>
+                    <div data-tool="background"><fieldset data-lock="composition" data-needs="layout"><label>Cor de fundo
+                      <select id="clip-background"><option value="black">Escuro</option><option value="navy">Azul</option><option value="white">Claro</option></select></label></fieldset></div>
+                    <div data-tool="title"><fieldset data-lock="composition" data-needs="layout"><label>Título na tela nos primeiros 4 segundos<input id="clip-title-text" type="text" maxlength="72" placeholder="Opcional"></label></fieldset></div>
+                    <div data-tool="copy-layout"><fieldset data-lock="composition" data-needs="layout"><button id="clip-copy-layout" type="button" class="secondary">Aplicar enquadramento aos outros cortes</button></fieldset></div>
+                    <div data-tool="find-webcam"><fieldset data-lock="composition" data-needs="vertical"><button id="clip-find-webcam" type="button" class="secondary">Achar a câmera</button>
+                      <p id="clip-finder-status" class="view-hint" role="status"></p></fieldset></div>
+                    <div data-tool="bounds" class="clip-trim">
+                      <h4>Início e fim no vídeo original</h4>
+                      <div class="editor-fx-grid">
+                        <label>Começo <input id="draft-start" type="text" inputmode="text" placeholder="00:00"></label>
+                        <label>Fim <input id="draft-end" type="text" inputmode="text" placeholder="00:00"></label>
+                        <button id="draft-extend-start" class="secondary" type="button">Começar 5 s antes</button>
+                        <button id="draft-extend-end" class="secondary" type="button">Terminar 5 s depois</button>
+                        <button id="trim-left" type="button" class="secondary" title="Desloca o corte mantendo a duração">Deslocar −1 s</button>
+                        <button id="trim-right" type="button" class="secondary" title="Desloca o corte mantendo a duração">Deslocar +1 s</button>
                       </div>
-                <fieldset id="clip-composition">
-                  <legend class="editor-visually-hidden">Camadas</legend>
-                  <label>Formato do quadro
-                    <select id="clip-layout">
-                      <option value="original">Enquadramento do projeto</option>
-                      <option value="gameplay">Gameplay em tela cheia</option>
-                      <option value="split">Webcam acima + gameplay</option>
-                      <option value="pip">Webcam sobre a gameplay</option>
-                      <option value="custom">Personalizado</option>
-                    </select>
-                  </label>
-                  <div id="clip-layer-controls" hidden>
-                    <label class="clip-toggle"><input id="clip-show-gameplay" type="checkbox"> Gameplay</label>
-                    <label class="clip-toggle"><input id="clip-show-webcam" type="checkbox"> Webcam</label>
-                    <label>Camada para ajustar
-                      <select id="clip-active-layer">
-                        <option value="gameplay">Gameplay</option><option value="webcam">Webcam</option>
-                        <option value="title">Título</option><option value="captions">Legendas</option>
-                      </select>
-                    </label>
-                    <button id="clip-edit-source" type="button" class="secondary" aria-pressed="false">Marcar área no original</button>
-                    <button id="clip-copy-layout" type="button" class="secondary">Aplicar aos outros cortes</button>
-                    <p id="clip-layout-hint" class="view-hint">Arraste a moldura para mover e use o canto para redimensionar.</p>
-                    <div id="clip-geometry" class="clip-geometry">
-                      <label id="clip-x-label">X <input id="clip-layer-x" type="range" min="0" max="100" step="1" aria-label="Posição horizontal da camada"></label>
-                      <label>Y <input id="clip-layer-y" type="range" min="0" max="100" step="1" aria-label="Posição vertical da camada"></label>
-                      <label id="clip-width-label">Largura <input id="clip-layer-w" type="range" min="8" max="100" step="1"></label>
-                      <label id="clip-height-label">Altura <input id="clip-layer-h" type="range" min="8" max="100" step="1"></label>
+                      <button id="trim-speech" type="button" class="secondary" title="Apara as bordas pelas legendas, com margem de 150 ms">Ajustar à fala</button>
+                      <small id="bounds-pieces" hidden>Este corte tem vários trechos. Ajuste as bordas na linha do tempo.</small>
                     </div>
-                    <label>Título na tela <input id="clip-title-text" type="text" maxlength="72" placeholder="Opcional"></label>
-                    <label>Cor de fundo
-                      <select id="clip-background"><option value="black">Escuro</option><option value="navy">Azul</option><option value="white">Claro</option></select>
-                    </label>
-                  </div>
-                  <details id="clip-webcam-automatic" class="simple-details"><summary>Detecção opcional</summary>
-                    <button id="clip-find-webcam" type="button" class="secondary">Sugerir área da webcam</button>
-                    <p id="clip-finder-status" class="view-hint" role="status"></p>
-                  </details>
-                </fieldset>
-              </aside>
-                  </section>
-                  <section id="editor-timing-panel" role="tabpanel" aria-labelledby="editor-tab-timing" data-editor-panel="timing" hidden>
-                    <label class="editor-publish-title">Título do corte<input id="clip-publish-title" maxlength="90"></label>
-                    <details class="simple-details clip-trim" open><summary>Início e fim do corte</summary>
-            <div class="draft-time">
-              <label>Começo <input id="draft-start" type="text" inputmode="text" placeholder="00:00"></label>
-              <label>Fim <input id="draft-end" type="text" inputmode="text" placeholder="00:00"></label>
-            </div>
-            <div class="draft-time">
-              <label>Arrastar início <input id="draft-start-range" type="range" min="0" step="0.1"></label>
-              <label>Arrastar fim <input id="draft-end-range" type="range" min="0" step="0.1"></label>
-            </div>
-            <div class="bounds-actions">
-              <button id="draft-extend-start" class="secondary" type="button">Começar 5 s antes</button>
-              <button id="draft-extend-end" class="secondary" type="button">Terminar 5 s depois</button>
-            </div>
-            <p id="draft-duration" class="view-hint" aria-live="polite"></p>
-            <div class="bounds-actions">
-              <button id="draft-play" class="secondary" type="button">Assistir trecho</button>
-              <button id="draft-wave" class="secondary" type="button">Ver onda de áudio</button>
-              <button id="draft-join-next" class="secondary" type="button" title="Os cortes precisam ser contíguos e ter os mesmos ajustes" disabled>Juntar com o corte seguinte</button>
-            </div>
-            <canvas id="draft-waveform" width="720" height="64" class="hidden" aria-label="Forma de onda perto do início do trecho"></canvas>
-            </details>
-                  </section>
-                  <section id="editor-captions-panel" role="tabpanel" aria-labelledby="editor-tab-captions" data-editor-panel="captions" hidden>
-                    <div id="captions5"></div><details id="draft-caption-panel" class="review-subtitles">
-              <summary>Corrigir legendas antes de exportar</summary>
-              <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
-                <p id="draft-caption-status" role="status"></p>
-                <input hidden type="checkbox" id="draft-whisperx">
-                <small id="draft-whisperx-status" role="status"></small>
-                <label for="draft-caption-style">Estilo da legenda · uma palavra por vez</label>
-                <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa</option><option value="box">Branca com fundo escuro</option></select>
-                <div id="draft-caption-list"></div>
-                <small>Clique no tempo para ouvir a frase. Use a opção abaixo da prévia para escolher se a legenda será gravada no vídeo.</small>
-                <label class="draft-caption-burn"><input type="checkbox" id="draft-caption-auto-learn"> Aprender com as correções ao exportar</label>
-                <div class="bounds-actions">
-                  <button type="button" id="draft-caption-learn" class="secondary" disabled>Ensinar correções à IA</button>
-                </div>
-                <small id="draft-caption-learning-status" role="status">A IA aprende trocas de palavras para futuras legendas do mesmo perfil.</small>
-                <details class="review-subtitles" id="draft-caption-compare-panel">
-                  <summary>Comparar com uma nova transcrição</summary>
-                  <div class="subtitle-editor">
-                    <div class="bounds-actions"><button id="draft-align-captions" type="button" class="secondary">Refazer tempos com Large-v3</button></div>
-                    <strong>Large-v3 completo</strong>
-                    <select hidden id="draft-compare-model"><option value="large-v3">Large-v3</option></select>
-                    
-                    <div class="bounds-actions">
-                      <button id="draft-compare-captions" type="button" class="secondary">Gerar comparação</button>
-                      <button id="draft-cancel-captions" type="button" class="secondary" hidden>Cancelar</button>
-                      <button id="draft-apply-captions" type="button" class="ai-action" disabled>Usar a nova legenda</button>
-                    </div>
-                    <p id="draft-compare-captions-status" role="status"></p>
-                    <div id="draft-caption-comparison" class="caption-comparison" hidden>
-                      <label>Legenda atual<textarea id="draft-compare-current" readonly rows="8"></textarea></label>
-                      <label>Legenda nova<textarea id="draft-compare-new" readonly rows="8"></textarea></label>
-                    </div>
-                  </div>
-                </details>
-              </fieldset>
-            </details>
-                  </section>
-                  <section id="editor-effects-panel" role="tabpanel" aria-labelledby="editor-tab-effects" data-editor-panel="effects" hidden>
 
-                    <fieldset id="clip-effects-form" class="editor-fx-fields">
-                      <legend class="editor-visually-hidden">Efeitos de vídeo e exportação</legend>
-                      <label>Aparência<select data-effect="look"><option value="original">Original</option><option value="mono">Preto e branco</option><option value="warm">Quente</option><option value="cool">Frio</option><option value="vivid">Cores vivas</option></select></label>
+                    <fieldset data-tool="volume" data-lock="fx"><label>Volume (%) <output>100</output><input data-effect="volume" type="range" min="0" max="200" step="1" value="100"></label>
+                      <label class="editor-check"><input type="checkbox" data-effect="mute"> Sem som</label></fieldset>
+                    <fieldset data-tool="speed" data-lock="fx"><label>Velocidade<select data-effect="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1× · Original</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></fieldset>
+                    <div data-tool="follow" class="face-tools"><div data-needs="vertical">
+                      <button id="clip-follow-speaker" type="button" class="secondary">Seguir quem está falando</button>
+                      <button id="clip-follow-selected" type="button" class="secondary">Escolher o rosto para seguir</button>
+                      <button id="clip-follow-stop" type="button" class="secondary" hidden>Parar acompanhamento</button>
+                      <small id="clip-follow-status" role="status"></small></div></div>
+                    <fieldset data-tool="look" data-lock="fx"><label>Aparência<select data-effect="look"><option value="original">Original</option><option value="mono">Preto e branco</option><option value="warm">Quente</option><option value="cool">Frio</option><option value="vivid">Cores vivas</option></select></label>
                       <label>Brilho <output>0</output><input data-effect="brightness" type="range" min="-40" max="40" step="1" value="0"></label>
                       <label>Contraste <output>100</output><input data-effect="contrast" type="range" min="50" max="180" step="1" value="100"></label>
-                      <label>Saturação <output>100</output><input data-effect="saturation" type="range" min="0" max="200" step="1" value="100"></label>
-                      <label>Zoom <output>100</output><input data-effect="zoom" type="range" min="100" max="200" step="1" value="100"></label>
-                      <div class="editor-fx-grid">
-                        <label>Deslocar zoom horizontal <output>0</output><input data-effect="panX" type="range" min="-100" max="100" step="1" value="0"></label>
-                        <label>Deslocar zoom vertical <output>0</output><input data-effect="panY" type="range" min="-100" max="100" step="1" value="0"></label>
-                      </div>
-                      <label>Girar quadro<select data-effect="rotate"><option value="0">0°</option><option value="90">90° à direita</option><option value="180">180°</option><option value="270">90° à esquerda</option></select></label>
-                      <div class="editor-fx-grid"><label class="editor-check"><input type="checkbox" data-effect="flipX"> Espelhar na horizontal</label><label class="editor-check"><input type="checkbox" data-effect="flipY"> Espelhar na vertical</label></div>
-                      <div class="editor-fx-grid"><label>Entrada do vídeo (s)<input data-effect="videoIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do vídeo (s)<input data-effect="videoOut" type="number" min="0" max="5" step="0.1"></label></div>
-                      <label>Cor da transição<select data-effect="fadeColor"><option value="black">Preto</option><option value="white">Branco</option></select></label>
-                      <label class="editor-check"><input type="checkbox" data-effect="stabilize"> Estabilizar na exportação</label>
-                      <label>Velocidade<select data-effect="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1× · Original</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
-                      <div class="editor-fx-grid">
-                        <label>Resolução<select data-effect="resolution"><option value="original">Padrão do app</option><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></label>
-                        <label>Quadros por segundo<select data-effect="fps"><option value="original">Padrão do app</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
-                      </div>
-                      <div class="editor-fx-grid"><button id="clip-effects-copy" type="button" class="secondary">Aplicar aos cortes marcados</button><button id="clip-effects-reset" type="button" class="secondary">Restaurar efeitos e áudio</button></div>
-                    </fieldset>
-                  </section><section id="editor-audio-panel" role="tabpanel" aria-labelledby="editor-tab-audio" data-editor-panel="audio" hidden>
-
-                    <fieldset id="clip-audio-form" class="editor-fx-fields">
-                      <legend class="editor-visually-hidden">Ajustes de áudio</legend>
-                      <label>Volume (%) <output>100</output><input data-effect="volume" type="range" min="0" max="200" step="1" value="100"></label>
-                      <label class="editor-check"><input type="checkbox" data-effect="mute"> Remover som do corte</label>
-                      <div class="editor-fx-grid"><label>Entrada do som (s)<input data-effect="audioIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do som (s)<input data-effect="audioOut" type="number" min="0" max="5" step="0.1"></label></div>
-                      <label class="editor-check"><input type="checkbox" data-effect="denoise"> Reduzir ruído constante</label>
+                      <label>Saturação <output>100</output><input data-effect="saturation" type="range" min="0" max="200" step="1" value="100"></label></fieldset>
+                    <fieldset data-tool="zoom" data-lock="fx"><label>Zoom <output>100</output><input data-effect="zoom" type="range" min="100" max="200" step="1" value="100"></label>
+                      <div class="editor-fx-grid"><label>Zoom na horizontal <output>0</output><input data-effect="panX" type="range" min="-100" max="100" step="1" value="0"></label>
+                      <label>Zoom na vertical <output>0</output><input data-effect="panY" type="range" min="-100" max="100" step="1" value="0"></label></div></fieldset>
+                    <fieldset data-tool="rotate" data-lock="fx"><label>Girar<select data-effect="rotate"><option value="0">0°</option><option value="90">90° à direita</option><option value="180">180°</option><option value="270">90° à esquerda</option></select></label>
+                      <label class="editor-check"><input type="checkbox" data-effect="flipX"> Espelhar na horizontal</label><label class="editor-check"><input type="checkbox" data-effect="flipY"> Espelhar na vertical</label></fieldset>
+                    <fieldset data-tool="fades" data-lock="fx"><div class="editor-fx-grid"><label>Entrada do vídeo (s)<input data-effect="videoIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do vídeo (s)<input data-effect="videoOut" type="number" min="0" max="5" step="0.1"></label></div>
+                      <label>Transição de entrada e saída<select data-effect="transition"><option value="fade">Dissolver</option><option value="wipeX">Varredura horizontal</option><option value="wipeY">Varredura vertical</option></select></label>
+                      <label>Cor da transição<select data-effect="fadeColor"><option value="black">Preto</option><option value="white">Branco</option></select></label></fieldset>
+                    <fieldset data-tool="stabilize" data-lock="fx"><label class="editor-check"><input type="checkbox" data-effect="stabilize"> Estabilizar a imagem</label></fieldset>
+                    <fieldset data-tool="cleanup" data-lock="fx"><label class="editor-check"><input type="checkbox" data-effect="denoise"> Reduzir ruído constante</label>
                       <label class="editor-check"><input type="checkbox" data-effect="voice"> Realçar voz</label>
-                      <label class="editor-check"><input type="checkbox" data-effect="normalizeAudio"> Nivelar variações de volume</label>
-                      <small>A limpeza de áudio e volumes acima de 100% são aplicados na exportação.</small>
-                    </fieldset>
-                  </section><section id="editor-overlay-panel" role="tabpanel" aria-labelledby="editor-tab-overlay" data-editor-panel="overlay" hidden>
+                      <label class="editor-check"><input type="checkbox" data-effect="normalizeAudio"> Nivelar variações de volume</label></fieldset>
+                    <fieldset data-tool="sound-fades" data-lock="fx"><div class="editor-fx-grid"><label>Entrada do som (s)<input data-effect="audioIn" type="number" min="0" max="5" step="0.1"></label><label>Saída do som (s)<input data-effect="audioOut" type="number" min="0" max="5" step="0.1"></label></div>
+                      <label>Curva de entrada e saída<select data-effect="audioCurve"><option value="tri">Linear</option><option value="qsin">Senoidal</option><option value="qua">Quadrática</option></select></label></fieldset>
+                    <fieldset data-tool="resolution" data-lock="fx"><div class="editor-fx-grid"><label>Resolução<select data-effect="resolution"><option value="original">Padrão do app</option><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></label>
+                      <label>Quadros por segundo<select data-effect="fps"><option value="original">Padrão do app</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label></div></fieldset>
+                    <fieldset data-tool="copy-effects" data-lock="fx"><button id="clip-effects-copy" type="button" class="secondary">Aplicar aos cortes marcados</button><button id="clip-effects-reset" type="button" class="secondary">Restaurar vídeo e áudio</button></fieldset>
 
-                    <fieldset id="clip-overlay-form" class="editor-fx-fields">
-                      <legend class="editor-visually-hidden">Elementos do corte</legend>
-                      <div class="editor-fx-grid">
-                        <label id="clip-title-preset-label">Estilo do título
-                          <select id="clip-title-preset">
-                            <option value="hook">Gancho de abertura</option><option value="lower">Nome na tela</option>
-                            <option value="card">Chamada em destaque</option><option value="context">Faixa de contexto</option>
-                            <option value="plain">Texto simples</option>
-                          </select>
-                        </label>
-                        <button type="button" class="secondary" id="clip-add-text">Adicionar título</button>
-                        <button type="button" class="secondary" id="clip-add-box">Adicionar forma</button>
-                        <label class="editor-image-input">Adicionar imagem<input type="file" id="clip-add-image" accept="image/*"></label>
-                      </div>
-                      <small role="status" id="clip-overlay-status"></small>
-                      <label id="clip-overlay-list-row">Elemento<select id="clip-overlay-list"></select></label>
-                      <div id="clip-overlay-fields" class="editor-fx-fields" hidden>
-                        <label id="clip-overlay-text-row">Texto<input data-overlay="text" maxlength="120"></label>
-                        <button id="clip-overlay-suggested-title" type="button" class="secondary" hidden>Usar o título sugerido do corte</button>
-                        <label id="clip-overlay-style-row">Estilo
-                          <select data-overlay="style">
-                            <option value="plain">Texto simples</option><option value="hook">Gancho de abertura</option>
-                            <option value="lower">Nome na tela</option><option value="card">Chamada em destaque</option>
-                            <option value="context">Faixa de contexto</option>
-                          </select>
-                        </label>
-                        <div class="editor-fx-grid">
-                          <label>Início no original (s)<input data-overlay="start" type="number" min="0" step="any"></label>
-                          <label>Fim no original (s)<input data-overlay="end" type="number" min="0" step="any"></label>
-                          <button id="clip-overlay-mark-start" type="button" class="secondary">Iniciar no cursor</button>
-                          <button id="clip-overlay-mark-end" type="button" class="secondary">Terminar no cursor</button>
-                        </div>
-                        <div class="editor-fx-grid">
-                          <label>Posição horizontal (%)<input data-overlay="x" type="number" min="0" max="100" step="1"></label>
-                          <label>Posição vertical (%)<input data-overlay="y" type="number" min="0" max="100" step="1"></label>
-                          <label>Tamanho (%)<input data-overlay="size" type="number" min="1" max="100" step=".5"></label>
-                          <label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label>
-                        </div>
-                        <label id="clip-overlay-color-row">Cor <input data-overlay="color" type="color"></label>
-                        <label id="clip-overlay-chroma">Remover fundo da imagem<select data-overlay="chroma"><option value="none">Nenhum</option><option value="green">Fundo verde</option><option value="blue">Fundo azul</option></select></label>
-                        <label class="editor-check"><input data-overlay="animate" type="checkbox"> Animar posição</label>
-                        <div class="editor-fx-grid" id="clip-overlay-end-position" hidden>
-                          <label>Posição horizontal final (%)<input data-overlay="toX" type="number" min="0" max="100" step="1"></label>
-                          <label>Posição vertical final (%)<input data-overlay="toY" type="number" min="0" max="100" step="1"></label>
-                        </div>
-                        <div class="editor-fx-grid"><button id="clip-overlay-up" type="button" class="secondary">Trazer à frente</button><button id="clip-overlay-down" type="button" class="secondary">Enviar para trás</button></div>
-                        <button id="clip-overlay-delete" type="button" class="secondary">Remover elemento</button>
-                      </div>
-                    </fieldset>
-                  </section>
+                    <div data-tool="caption-text" id="captions5"></div>
+                    <div data-tool="caption-style" id="caption-style-row"><label for="draft-caption-style">Estilo</label>
+                      <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa</option><option value="box">Branca com fundo escuro</option></select></div>
+                    <div data-tool="caption-burn"><label class="editor-check"><input type="checkbox" id="draft-caption-burn"> Gravar legenda no MP4</label></div>
+                    <div data-tool="caption-look" id="captions5-look"></div>
+                    <div data-tool="caption-words"><details id="draft-caption-panel" class="review-subtitles">
+                      <summary>Corrigir todas as palavras</summary>
+                      <fieldset id="draft-caption-fields" class="subtitle-editor" aria-label="Legendas do corte">
+                        <p id="draft-caption-status" role="status"></p>
+                        <input hidden type="checkbox" id="draft-whisperx">
+                        <small id="draft-whisperx-status" role="status"></small>
+                        <div id="draft-caption-list"></div>
+                        <label class="editor-check"><input type="checkbox" id="draft-caption-auto-learn"> Aprender com as correções ao exportar</label>
+                        <button type="button" id="draft-caption-learn" class="secondary" disabled>Ensinar correções à IA</button>
+                        <small id="draft-caption-learning-status" role="status">A IA aprende trocas de palavras para futuras legendas do mesmo perfil.</small>
+                        <details class="review-subtitles" id="draft-caption-compare-panel">
+                          <summary>Comparar com uma nova transcrição</summary>
+                          <div class="subtitle-editor">
+                            <button id="draft-align-captions" type="button" class="secondary">Refazer tempos com Large-v3</button>
+                            <strong>Large-v3 completo</strong>
+                            <select hidden id="draft-compare-model"><option value="large-v3">Large-v3</option></select>
+                            <button id="draft-compare-captions" type="button" class="secondary">Gerar comparação</button>
+                            <button id="draft-cancel-captions" type="button" class="secondary" hidden>Cancelar</button>
+                            <button id="draft-apply-captions" type="button" class="ai-action" disabled>Usar a nova legenda</button>
+                            <p id="draft-compare-captions-status" role="status"></p>
+                            <div id="draft-caption-comparison" class="caption-comparison" hidden>
+                              <label>Legenda atual<textarea id="draft-compare-current" readonly rows="8"></textarea></label>
+                              <label>Legenda nova<textarea id="draft-compare-new" readonly rows="8"></textarea></label>
+                            </div>
+                          </div>
+                        </details>
+                      </fieldset>
+                    </details></div>
+
+                    <fieldset data-tool="overlay-text" data-lock="fx"><label id="clip-overlay-text-row">Texto<input data-overlay="text" maxlength="120"></label>
+                      <button id="clip-overlay-suggested-title" type="button" class="secondary" hidden>Usar o nome do corte</button></fieldset>
+                    <fieldset data-tool="overlay-style" data-lock="fx"><label>Estilo<select data-overlay="style"><option value="plain">Texto simples</option><option value="hook">Gancho de abertura</option><option value="lower">Nome na tela</option><option value="card">Chamada em destaque</option><option value="context">Faixa de contexto</option></select></label></fieldset>
+                    <fieldset data-tool="overlay-color" data-lock="fx"><label id="clip-overlay-color-row">Cor <input data-overlay="color" type="color"></label></fieldset>
+                    <fieldset data-tool="overlay-size" data-lock="fx"><label>Tamanho (%)<input data-overlay="size" type="number" min="1" max="100" step=".5"></label></fieldset>
+                    <fieldset data-tool="overlay-file" data-lock="fx"><label id="clip-overlay-file-row" class="editor-image-input">Trocar imagem<input type="file" id="clip-overlay-file" accept="image/*"></label></fieldset>
+                    <fieldset data-tool="overlay-chroma" data-lock="fx"><label id="clip-overlay-chroma">Remover fundo da imagem<select data-overlay="chroma"><option value="none">Nenhum</option><option value="green">Fundo verde</option><option value="blue">Fundo azul</option></select></label></fieldset>
+                    <fieldset data-tool="overlay-time" data-lock="fx"><div class="editor-fx-grid">
+                      <label>Início no original (s)<input data-overlay="start" type="number" min="0" step="any"></label>
+                      <label>Fim no original (s)<input data-overlay="end" type="number" min="0" step="any"></label>
+                      <button id="clip-overlay-mark-start" type="button" class="secondary">Iniciar no cursor</button>
+                      <button id="clip-overlay-mark-end" type="button" class="secondary">Terminar no cursor</button></div></fieldset>
+                    <fieldset data-tool="overlay-place" data-lock="fx"><div class="editor-fx-grid">
+                      <label>Posição horizontal (%)<input data-overlay="x" type="number" min="0" max="100" step="1"></label>
+                      <label>Posição vertical (%)<input data-overlay="y" type="number" min="0" max="100" step="1"></label></div></fieldset>
+                    <fieldset data-tool="overlay-motion" data-lock="fx"><label class="editor-check"><input data-overlay="animate" type="checkbox"> Animar posição</label>
+                      <div class="editor-fx-grid" id="clip-overlay-end-position" hidden>
+                        <label>Posição horizontal final (%)<input data-overlay="toX" type="number" min="0" max="100" step="1"></label>
+                        <label>Posição vertical final (%)<input data-overlay="toY" type="number" min="0" max="100" step="1"></label></div></fieldset>
+                    <fieldset data-tool="overlay-order" data-lock="fx"><div class="editor-fx-grid"><button id="clip-overlay-up" type="button" class="secondary">Trazer à frente</button><button id="clip-overlay-down" type="button" class="secondary">Enviar para trás</button></div></fieldset>
+                    <fieldset data-tool="overlay-opacity" data-lock="fx"><label>Opacidade (%)<input data-overlay="opacity" type="number" min="0" max="100" step="1"></label></fieldset>
+
+                    <div data-tool="track-main" id="tracks-panel" class="track-tools"></div>
+                    <div data-tool="track-more" id="tracks-more" class="track-tools"></div>
+                    <div data-tool="cut"><p id="cut-summary"></p>
+                      <button id="cut-open" type="button" class="secondary">Abrir este corte</button>
+                      <button id="cut-remove" type="button" class="secondary">Tirar da montagem</button></div>
+                  </div>
                 </div>
               </aside>
-              <section id="clip-timeline" class="clip-timeline" aria-label="Linha do tempo" data-draft-editor-only hidden>
-                <header class="editor-panel-heading timeline-heading"><h3>Linha do tempo</h3>
-                  <div class="timeline-tools"><label id="pauses-row"><input type="checkbox" id="skip5"> Tirar pausas</label>
-<button id="editor-undo" type="button" class="secondary" title="Desfazer" disabled>↶ Desfazer</button>
-<button id="editor-redo" type="button" class="secondary" title="Refazer" disabled>↷ Refazer</button>
-<button id="delete-cut" type="button" class="secondary" title="Remover o corte da sequência">Remover</button>
-                    <label for="timeline-zoom" class="editor-visually-hidden">Zoom da linha do tempo</label>
-                    <select id="timeline-zoom"><option value="context">15 s de contexto</option><option value="clip">Só o corte</option><option value="minute">1 min de contexto</option><option value="full">Vídeo inteiro</option></select>
-                    <button id="editor-show-trim" type="button" class="secondary">Tempos exatos</button>
-                    <button id="timeline-wave-toggle" type="button" class="secondary" aria-pressed="false">Onda de áudio</button>
-                    <button id="draft-add-manual" type="button" class="secondary">Novo trecho</button>
-                    <button id="draft-split" type="button" class="secondary" title="Dividir no cursor (S)" disabled>Dividir</button>
-                    <button type="button" class="secondary" id="trim-left" title="Deslocar o trecho mantendo a duração">−1 s</button>
-                    <button type="button" class="secondary" id="trim-right" title="Deslocar o trecho mantendo a duração">+1 s</button>
-                    <button type="button" class="secondary" id="trim-speech" title="Aparar as bordas pelas legendas, com margem de 150 ms">Ajustar à fala</button>
-                    <button id="draft-mark-in" type="button" class="secondary" title="Começar o corte no cursor (I)" disabled>Marcar início</button>
-                    <button id="draft-mark-out" type="button" class="secondary" title="Terminar o corte no cursor (O)" disabled>Marcar fim</button>
-                    <button type="button" class="secondary" id="move-before">Subir corte</button>
-                    <button type="button" class="secondary" id="move-after">Descer corte</button>
-                    <button id="draft-duplicate" type="button" class="secondary" disabled>Duplicar</button>
+              <section id="clip-timeline" class="clip-timeline" aria-label="Linha do tempo">
+                <div class="timeline-tools">
+                  <div class="editor-switch" role="group" aria-label="O que a linha do tempo mostra">
+                    <button id="scope-clip" type="button" aria-pressed="true">Este corte</button>
+                    <button id="scope-montage" type="button" aria-pressed="false">Montagem</button>
                   </div>
-                </header>
-                <div class="clip-timeline-body">
-                  <div id="assembly-strip" aria-label="Sequência da montagem" hidden></div>
-                  <div class="clip-ruler"><div aria-hidden="true" id="clip-ruler-labels"></div>
-                    <input id="clip-playhead" class="clip-playhead" aria-label="Posição no corte" type="range" min="0" max="1" step=".01" value="0">
-                  </div>
-                  <div class="timeline-trim-row">
-                    <span>Recorte</span>
-                    <div id="timeline-trim-rail" class="timeline-trim-rail">
-                      <div id="timeline-selection"></div>
-                      <button id="timeline-start" type="button" role="slider" aria-label="Início do corte" title="Arrastar início"><span></span></button>
-                      <button id="timeline-end" type="button" role="slider" aria-label="Fim do corte" title="Arrastar fim"><span></span></button>
-                    </div>
-                  </div>
-                  <div id="tracks-lanes"></div><div id="caption5-lane"></div><div id="clip-tracks" class="clip-tracks" aria-label="Trilhas">
-                  <div class="clip-track-row"><button type="button" data-track="gameplay">Gameplay</button><div class="clip-track-lane" data-lane="gameplay" aria-hidden="true"></div></div>
-                  <div class="clip-track-row"><button type="button" data-track="webcam">Webcam</button><div class="clip-track-lane" data-lane="webcam" aria-hidden="true"></div></div>
-                  <div class="clip-track-row"><button type="button" data-track="title">Título</button><div class="clip-track-lane" data-lane="title" aria-hidden="true"></div></div>
-                  <div class="clip-track-row"><button type="button" data-track="overlay">Elementos</button><div class="clip-track-lane" data-lane="overlay" aria-label="Elementos no tempo"></div></div>
-                  <div class="clip-track-row"><button type="button" data-track="audio">Áudio</button><div class="clip-track-lane" data-lane="audio"><canvas id="clip-audio-wave" width="768" height="40" aria-label="Forma de onda no corte"></canvas></div></div>
-                  <div class="clip-track-row"><button type="button" data-track="captions">Legendas</button><div class="clip-track-lane" data-lane="captions" aria-hidden="true"></div></div>
-                    <div class="clip-timeline-cursor" aria-hidden="true"></div>
+                  <button id="tool-split" type="button" class="secondary" title="Dividir no cursor (S)">Dividir</button>
+                  <button id="tool-delete" type="button" class="secondary" title="Apagar o que está selecionado (Delete)">Apagar</button>
+                  <button id="tool-text" type="button" class="secondary" popovertarget="text-menu">+ Texto</button>
+                  <button id="tool-media" type="button" class="secondary" popovertarget="media-menu">+ Mídia</button>
+                  <button type="button" class="secondary" popovertarget="item-menu">Mais…</button>
+                  <button id="sequence5" type="button" class="secondary" hidden>Assistir montagem</button>
+                  <label id="pauses-row" class="editor-check"><input type="checkbox" id="skip5"> Tirar pausas</label>
+                  <span class="timeline-gap"></span>
+                  <button id="editor-shortcuts-open" type="button" class="secondary">Atalhos</button>
+                  <label class="timeline-zoom">Zoom<input id="timeline-zoom" type="range" min="0" max="100" step="1" value="0"></label>
+                </div>
+                <div id="text-menu" class="editor-menu" popover>
+                  <button type="button" data-add-text="plain">Texto simples</button><button type="button" data-add-text="hook">Gancho de abertura</button>
+                  <button type="button" data-add-text="lower">Nome na tela</button><button type="button" data-add-text="card">Chamada em destaque</button>
+                  <button type="button" data-add-text="context">Faixa de contexto</button><button type="button" id="add-caption">Legenda no cursor</button>
+                </div>
+                <div id="media-menu" class="editor-menu" popover>
+                  <button id="add-track" type="button">Vídeo, música ou narração</button>
+                  <label class="editor-image-input" data-clip-only>Imagem<input type="file" id="clip-add-image" accept="image/*"></label>
+                  <button id="clip-add-box" type="button" data-clip-only>Forma</button>
+                </div>
+                <div id="item-menu" class="editor-menu" popover>
+                  <button type="button" data-action="copy">Copiar <kbd>Ctrl + C</kbd></button>
+                  <button type="button" data-action="paste">Colar no cursor <kbd>Ctrl + V</kbd></button>
+                  <button type="button" data-action="cut-left">Apagar à esquerda do cursor <kbd>Q</kbd></button>
+                  <button type="button" data-action="cut-right">Apagar à direita do cursor <kbd>W</kbd></button>
+                  <button type="button" data-action="mark-in">Começar o corte aqui <kbd>I</kbd></button>
+                  <button type="button" data-action="mark-out">Terminar o corte aqui <kbd>O</kbd></button>
+                  <button type="button" data-action="marker">Marcador <kbd>M</kbd></button>
+                  <button id="draft-split" type="button">Separar em dois cortes</button>
+                  <button id="timeline-wave-toggle" type="button" aria-pressed="false">Mostrar onda do áudio</button>
+                </div>
+                <small id="clip-overlay-status" role="status"></small>
+                <div id="timeline-scroll" class="timeline-scroll">
+                  <div id="timeline-body" class="timeline-body">
+                    <div id="timeline-ruler" class="timeline-ruler"></div>
+                    <div id="timeline-lanes"></div>
+                    <div id="clip-playhead" class="timeline-playhead" role="slider" tabindex="0" aria-label="Posição no corte" aria-valuemin="0"></div>
                   </div>
                 </div>
               </section>
             </div>
-            <details class="review-subtitles editor-tools" data-draft-editor-only><summary>Transcrição, checagem e aprendizado</summary>
-              <div class="editor-tools-body">
-                <details class="review-subtitles"><summary>Transcrição do trecho</summary><p id="draft-speech"></p></details>
-                <p id="draft-learning-note" class="hidden">Para registrar, marque os cortes aprovados, indique o motivo dos descartes e ajuste os tempos que quiser ensinar.</p>
-                <div class="bounds-actions">
-                  <button id="draft-audit-captions" class="secondary" type="button">Checar legendas selecionadas</button>
-                  <button id="draft-learn" class="secondary hidden" type="button">Registrar escolhas para a IA</button>
-                </div>
-                <section id="caption-audit-results" class="subtitle-editor" hidden aria-label="Checagem de legendas">
-  <p id="caption-audit-status" role="status"></p>
-  <ul id="caption-audit-list" class="workflow-list"></ul>
-</section>
-<details id="draft-comparison-controls" class="review-subtitles hidden">
-<summary>Comparar com e sem aprendizado</summary>
-              <button id="draft-compare" class="secondary" type="button">Gerar comparação</button>
-              <div id="draft-comparison-groups" class="hidden">
-                <label for="draft-comparison-view">Grupo que você está revisando</label>
-                <select id="draft-comparison-view">
-                  <option value="original">Sugestões originais</option>
-                  <option value="off">Sem aprendizado</option>
-                  <option value="on">Com aprendizado</option>
-                </select>
-                <p id="draft-comparison-scores"></p>
-                <button id="draft-rate" class="secondary" type="button">Registrar avaliação deste grupo</button>
-              </div>
-            </details>
-              </div>
-            </details>
+            <dialog id="editor-shortcuts" aria-labelledby="editor-shortcuts-title"><h3 id="editor-shortcuts-title">Atalhos</h3><dl id="editor-shortcuts-list"></dl><form method="dialog"><button class="secondary">Fechar</button></form></dialog>
           </section>
           <div id="results" class="results hidden">
             <div class="result-toolbar">
@@ -879,10 +811,14 @@
   <script src="/app.js"></script>
   <script src="/clip-time.js"></script>
   <script src="/editor-store.js"></script>
+  <script src="/editor-inspector.js"></script>
+  <script src="/editor-actions.js"></script>
+  <script src="/editor-timeline.js"></script>
+  <script src="/editor-keys.js"></script>
   <script src="/project-review.js"></script>
   <script src="/clip-effects.js"></script>
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/tracks-ui.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script></body>
 </html>

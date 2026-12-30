@@ -226,6 +226,7 @@
             renderDraftCuts();
             loadDraftClip();
             if (Number.isFinite(problem.at)) draftVideo.currentTime = problem.at;
+            window.cortesScreen?.select('caption',[],undefined,true);
             draftCaptionPanel.scrollIntoView({block:'nearest'});
           }));
           const description = document.createElement('span');

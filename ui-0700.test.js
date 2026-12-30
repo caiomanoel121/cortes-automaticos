@@ -169,8 +169,7 @@ test('barra tem três destinos e Meus cortes reúne os projetos',()=>{
 });
 test('a troca Simples e Profissional não existe mais; Editar abre o editor',()=>{
   for(const file of ['pilot-ui.js','project-review.js','index.html'])assert.doesNotMatch(read(file),/basic050|#pro050|Profissional/,file);
-  assert.match(read('pilot-ui.js'),/window\.cortesMode\s*=\s*mode/);
-  assert.match(read('project-review.js'),/window\.cortesMode\(true\)/);
+  for(const file of ['app.js','pilot-ui.js','project-review.js','ui-theme.css','pilot.css'])assert.doesNotMatch(read(file),/cortesMode|enterEditMode|leaveEditor|pro050/,file);
   assert.doesNotMatch(read('pilot-ui.js'),/remember\('mode'/);
 });
 
@@ -182,12 +181,12 @@ test('tema usa as cores aprovadas, com contraste, e não alcança o editor',()=>
   const lum=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
   const ratio=(a,b)=>{const [x,y]=[lum(v(a)),lum(v(b))].sort((m,n)=>n-m);return (x+.05)/(y+.05)};
   for(const [a,b] of [['text','bg'],['muted','field'],['on-action','action']])assert.ok(ratio(a,b)>=4.5,a+'/'+b);
-  assert.doesNotMatch(css,/#draft-review|#clip-timeline|\.editor-/);
+  assert.doesNotMatch(css.replace(/:has\([^{]*?#draft-review:not\(\.hidden\)\)/g,''),/#draft-review|#clip-timeline|\.editor-/);
   assert.equal([...html.matchAll(/href="\/([\w-]+\.css)"/g)].at(-1)[1],'ui-theme.css');
   shipped(['ui-theme.css']);
 });
 test('com o editor aberto, a lista de projetos não divide a tela',()=>{
-  assert.match(read('ui-theme.css'),/#app-shell\.pro050 #stored-projects[^{]*\{\s*display:none/);
+  assert.match(read('ui-theme.css'),/:has\(#draft-review:not\(\.hidden\)\) #stored-projects[^{]*\{\s*display:none/);
 });
 test('o app tem logo e ícone próprios',()=>{
   const ico=fs.readFileSync(path.join(__dirname,'build/icon.ico')),n=ico.readUInt16LE(4);
@@ -201,17 +200,6 @@ test('o app tem logo e ícone próprios',()=>{
 
 const vm=require('node:vm');
 const fn=(file,name)=>{const s=read(file).replace(/\r\n/g,'\n'),a=s.search(new RegExp('^(async )?function '+name+'\\(','m'));assert.notEqual(a,-1,name);return s.slice(a,s.indexOf('\n}\n',a)+3)};
-test('exportar ou voltar ao início fecha o editor e devolve a lista de projetos',()=>{
-  const run=job=>{
-    const classes=new Set(['pro050']),review={dataset:{mode:'edit'},classList:{add(){}}};
-    vm.runInNewContext(fn('app.js','leaveEditor')+fn('app.js','renderJob')+'renderJob(job)',{job,renderDiagnostics(){},showDraftReview(){},showResults(){},refreshStoredProjects(){},
-      $:()=>review,document:{body:{classList:{remove:c=>classes.delete(c)}}}});
-    return [classes.has('pro050'),review.dataset.mode];
-  };
-  assert.deepEqual(run({phase:'done',result:{}}),[false,'quick']);
-  assert.deepEqual(run({phase:'review',draft:{}}),[true,'edit'],'revisão aberta continua no editor');
-  assert.match(fn('app.js','showIdle'),/leaveEditor\(\)/);
-});
 test('o que já foi baixado da IA conta no espaço livre',()=>{
   const {downloadedBytes}=require('./model-engine.cjs'),dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ia-'));
   try{

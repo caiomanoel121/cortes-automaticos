@@ -33,7 +33,7 @@ test('autosave waits for caption drafts and keeps the WhisperX choice',async()=>
   const state={window:{cortesStoreFactory:{createStore:o=>{state.options=o;return {subscribe(){}}},payload(){}},addEventListener(){}},
     draftReview:node(),$:node,jobPollActive:false,draftWhisperX:{checked:true},draftProject:{id:1},setTimeout(){},
     flushCaptionDrafts:async()=>{calls.push('legendas')},api:async(path,body)=>{calls.push([path,body.whisperX])}};
-  vm.runInNewContext(section('project-review.js','const cortesStore = ','function drawAssembly'),state);
+  vm.runInNewContext(section('project-review.js','const cortesStore = ','function updateDraftSelection'),state);
   await state.options.save({id:1,clips:[]});
   assert.deepEqual(calls,['legendas',['/api/projects/save',true]]);
 });
@@ -54,7 +54,7 @@ test('missing source ends sequence without waiting for metadata',()=>{
 });
 test('paused overlay catches up after dragging during a pending seek',()=>{
   const state={draftVideo:{paused:true},draftProject:{id:1},layer:{},el:()=>({style:{}}),
-    panel:{hidden:true},lanes:{querySelectorAll:()=>[]},clip:()=>({start:0,end:10}),
+    panel:{},active:false,clip:()=>({start:0,end:10}),
     timing:()=>({source:3,local:3}),frame:null,cancelAnimationFrame(){},cache:new Map(),global:false,selected:null};
   vm.runInNewContext(section('tracks-ui.js','function mediaFor','function refresh()'),state);
   const t={kind:'audio',start:0,end:10,offset:0,volume:1};
