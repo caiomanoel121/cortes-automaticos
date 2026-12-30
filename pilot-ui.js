@@ -30,30 +30,41 @@ window.cortesSecure.getAiPerformance().then(performanceFields).catch(()=>{});
 const msg=create('small','');msg.setAttribute('role','alert');el('duration-limits').append(msg);
 for(const id of ['clip-min','clip-max'])el(id).addEventListener('input',()=>msg.textContent=validPilotBounds()?'':'Use de 1 a 1800 s. O máximo deve ser igual ou maior que o mínimo.');
 const panel=document.createElement('dialog');panel.id='pilot-notices';
-panel.innerHTML='<header><h2>Notificações</h2><button class="secondary">Fechar</button></header><p>Azul · não lidas &nbsp; / &nbsp; Vermelho · pendentes</p><button class="secondary" id="mark050">Marcar todas como lidas</button><section></section>';
+panel.innerHTML='<header><h2>Notificações</h2><button class="secondary">Fechar</button></header><p>Azul · não lidas &nbsp; / &nbsp; Vermelho · pendentes</p><button class="secondary" id="mark050">Marcar todas como lidas</button><button class="secondary" id="clear050">Limpar todas</button><button class="secondary" id="unclear050" hidden>Desfazer</button><section></section>';
 const logs=create('button','Abrir pasta de logs');
 logs.className='secondary';
 logs.onclick=async()=>{try{if(await window.cortesSecure.openLogs())throw Error()}catch{logs.textContent='Não foi possível abrir os logs'}};
 panel.querySelector('section').before(logs);
 document.body.append(panel);panel.querySelector('button').onclick=()=>panel.close();
-let items=[],writing=Promise.resolve();
+let items=[],writing=Promise.resolve(),before=null;
+// Avisos de um corte voltariam ao abrir o projeto, então fica só a chave do que foi limpo.
+// Erros e avisos de memória saem de vez e podem aparecer de novo.
+const dismissed=(list,gone)=>{
+ const keep=list.filter(x=>!x.cleared&&!gone.includes(x)),old=list.filter(x=>x.cleared);
+ return [...keep,...gone.filter(x=>!x.cleared&&!/^(error\/|memory-)/.test(x.key)).map(x=>({key:x.key,cleared:true})),...old];
+};
+const shown=list=>list.filter(x=>!x.cleared);
+// fim da limpeza
+function clear(gone){before=items;items=dismissed(items,gone);save()}
 const historyApi=body=>api('/api/projects/pilot-history',body);
 function draw(){
- const unread=items.filter(x=>!x.read).length,pending=items.filter(x=>x.pending).length;
+ const live=shown(items),unread=live.filter(x=>!x.read).length,pending=live.filter(x=>x.pending).length;
+ el('mark050').disabled=!unread;el('clear050').disabled=!live.length;el('unclear050').hidden=!before;
  el('unread050').textContent=unread||'';el('pending050').textContent=pending||'';
  el('bell050').setAttribute('aria-label','Notificações, '+unread+' não lidas, '+pending+' pendentes');
  const list=panel.querySelector('section');list.replaceChildren();
- if(!items.length)list.append(create('p','Nenhuma notificação até agora.'));
- for(const item of items){
+ if(!live.length)list.append(create('p','Nenhuma notificação até agora.'));
+ for(const item of live){
    const row=create('article','');
    row.append(create('small',(item.pending?'Pendente':item.solution?'Resolvido':'Informativo')+' · '+new Date(item.date).toLocaleString('pt-BR')),create('p',item.text));
    if(item.solution)row.append(create('p',item.solution));
    function action(label,fn){const b=create('button',label);b.className='secondary';b.onclick=()=>{item.read=true;fn();save()};row.append(b)}
    if(!item.read)action('Marcar como lida',()=>{});
+   action('Limpar',()=>{before=items;items=dismissed(items,[item])});
    if(item.pending){
      if(item.project&&draftProject?.id===item.project&&draftProject.clips.some(c=>c.id===item.clip))action('Corrigir',()=>{
        panel.close();window.cortesLayout.showPage('review',{focus:false});
-       document.querySelectorAll('.clip-card-open')[draftProject.clips.findIndex(c=>c.id===item.clip)]?.click();mode(true);
+       document.querySelectorAll('.clip-card-open')[draftProject.clips.findIndex(c=>c.id===item.clip)]?.click();
      });
      const result=document.createElement('input');
      result.placeholder='Como você resolveu o problema?';result.maxLength=240;
@@ -71,10 +82,12 @@ function save(){
 }
 function add(key,text,pending,project,clip){
  if(items.some(x=>x.key===key))return;
- items.unshift({key,text:text.slice(0,380),pending,project,clip,date:Date.now(),read:false});
+ before=null;items.unshift({key,text:text.slice(0,380),pending,project,clip,date:Date.now(),read:false});
 }
-el('bell050').onclick=()=>{draw();panel.showModal()};
-el('mark050').onclick=()=>{items.forEach(x=>x.read=true);save()};
+el('bell050').onclick=()=>{before=null;draw();panel.showModal()};
+el('mark050').onclick=()=>{shown(items).forEach(x=>x.read=true);save()};
+el('clear050').onclick=()=>clear(shown(items));
+el('unclear050').onclick=()=>{items=before;before=null;save()};
 draw();
 const loaded=historyApi({}).then(data=>{items=data.items||[];draw()}).catch(()=>draw());
 let restricted=false;
@@ -92,8 +105,8 @@ window.pilotUI={async pressure(low){
  });
  save();
 }};
-for(const [error,shown] of [[el('error'),el('error')],[el('create-error'),el('create-error').querySelector('span')]])new MutationObserver(async()=>{
- if(error.hidden||error.classList.contains('hidden')||!shown.textContent.trim())return;
- const text=shown.textContent.trim().slice(0,300);await loaded;add('error/'+text,text,true);save();
+for(const [error,label] of [[el('error'),el('error')],[el('create-error'),el('create-error').querySelector('span')]])new MutationObserver(async()=>{
+ if(error.hidden||error.classList.contains('hidden')||!label.textContent.trim())return;
+ const text=label.textContent.trim().slice(0,300);await loaded;add('error/'+text,text,true);save();
 }).observe(error,{attributes:true,childList:true,subtree:true});
 })();

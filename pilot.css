@@ -6,6 +6,7 @@
 #pilot-notices article{margin-top:14px;border-top:1px solid #443857;padding-top:15px;overflow-wrap:anywhere}
 #pilot-notices small{color:#c8aaff}
 #pilot-notices button{margin:3px}
+#pilot-notices [hidden]{display:none!important}
 .pilot-extra label{padding:8px 0}
 .pilot-extra input{accent-color:#ac87ff;width:16px;height:16px}
 #duration-limits small{color:#ffaf9a;grid-column:1/-1}

@@ -69,3 +69,17 @@ test('o botão do erro abre o login direto',()=>{
   assert.match(read('create-ui.js'),/code === 'youtube'[^\n]*cortesYoutubeLogin/);
   assert.match(read('app.js'),/window\.cortesYoutubeLogin = /);
 });
+test('limpar notificações: some tudo, os avisos do corte não voltam e erros novos aparecem',()=>{
+  const code=read('pilot-ui.js'),from=code.indexOf('const dismissed='),to=code.indexOf('// fim da limpeza');
+  assert.ok(from>0&&to>from);
+  const {dismissed,shown}=vm.runInNewContext('(()=>{'+code.slice(from,to)+';return {dismissed,shown}})()');
+  const list=[{key:'error/a',text:'a'},{key:'memory-1',text:'m'},{key:'p/1/captions',text:'c',project:'p',clip:1},{key:'p/1/adjust',text:'d'}];
+  const all=dismissed(list,list);
+  assert.equal(shown(all).length,0);
+  assert.deepEqual(JSON.parse(JSON.stringify(all)),[{key:'p/1/captions',cleared:true},{key:'p/1/adjust',cleared:true}]);
+  const one=dismissed(list,[list[2]]);
+  assert.equal(shown(one).map(x=>x.key).join(),'error/a,memory-1,p/1/adjust');
+  assert.equal(one.at(-1).cleared,true,'o registro do que foi limpo fica no fim, para não tomar o lugar dos avisos');
+  assert.equal(list.length,4);
+  assert.doesNotMatch(code,/\bmode\(true\)/);
+});
