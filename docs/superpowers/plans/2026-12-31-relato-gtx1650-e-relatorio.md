@@ -53,7 +53,20 @@ Medição: 170 s de fala, RX 5700 XT, uma rodada, com carregamento: Large-v3 17,
    - O arraste passa a valer na área toda, inclusive no vazio abaixo das faixas e nas laterais. Arrastar um item continua movendo o item.
    - Clique no vazio continua levando o cursor até o ponto e soltando a seleção.
    - Testes: arrastar no vazio, na régua, entre faixas e sobre um item.
-7. **Fechamento**: testes completos, revisão, amostra curta e instalador de teste. Publicar só com aprovação.
+7. **Download** (`early-audio.js`, novo `section-relay.js`, `server.js`)
+   - Kick: baixar primeiro a qualidade 160p, só para tirar o áudio, e o vídeo bom em segundo plano, como já é feito no YouTube. Reserva: o download atual.
+   - Trechos do YouTube: servidor local entrega ao ffmpeg pedaços de poucos MB, alguns adiantados. Erro 401/403/404/410 renova o endereço uma vez; depois volta ao método atual. Só escuta em 127.0.0.1, com caminho aleatório.
+   - O servidor local só entra se for bem mais rápido em três vídeos e sem mais erros 403.
+   - Testes: áudio e vídeo da Kick com o mesmo tempo; pausa e retomada; recusa no meio; cancelamento.
+8. **Fechamento**: testes completos, revisão, amostra curta e instalador de teste. Publicar só com aprovação.
 
 ## Divisão
-Tarefas 2, 4 e 5 criam arquivos próprios: um agente para cada uma. Tarefas 1, 3 e 6 e as ligações em `server.js` ficam na sessão principal. Uma revisão única no fim.
+Tarefas 2, 4 e 5 criam arquivos próprios: um agente para cada uma. Tarefas 1, 3, 6 e 7 e as ligações em `server.js` ficam na sessão principal. Uma revisão única no fim.
+
+## Referência: Mister Download Manager
+Licença GPL-3.0: usar as ideias, sem copiar código. Para o YouTube ele também usa o yt-dlp.
+Medições de 31/12/2026, uma rodada cada, internet do PC de desenvolvimento, vídeos públicos:
+- Twitch, 16 pedaços: 1 conexão 13,8 MB/s; 3, 16,5; 8, 11,3. Kick: 8,9; 7,9; 6,4. Dividir mais não ajudou.
+- YouTube, pedidos diretos de 5 MB: 5 de 10 aceitos com 1 conexão (16,1 MB/s) e depois todos recusados, também com 4 e 8. Dividir tem risco de bloqueio.
+- YouTube, trecho de 60 s em 1080p pelo método atual: 45 s para 36,5 MB.
+- Kick, mesmos 40 s: 160p 1,46 MB, 1080p 42,3 MB. Mesmo formato de áudio, início e duração.
