@@ -509,8 +509,21 @@ ipcMain.handle('clips:open-upload', async (event, platform, projectId, name) => 
   await shell.openExternal(uploadPage);
 });
 
+// Windows keeps old pictures of the .exe, so the taskbar gets the icon from its own file.
+const APP_ID = 'br.cortesautomaticos.app';
+const APP_ICON = app.isPackaged ? path.join(process.resourcesPath,'logo-c-fatiado.ico') : path.join(__dirname,'build','icon.ico');
+if (process.platform === 'win32') app.setAppUserModelId('br.cortesautomaticos.app');
+function useOwnTaskbarIcon(window) {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  require('./taskbar-icon').refreshPinned({shell,exe:process.execPath,icon:APP_ICON,appId:APP_ID,
+    folder:path.join(app.getPath('appData'),'Microsoft','Internet Explorer','Quick Launch','User Pinned','TaskBar')});
+  window.setAppDetails({appId:APP_ID,appIconPath:APP_ICON,appIconIndex:0,
+    relaunchCommand:'"'+path.join(path.dirname(process.execPath),'Iniciar.exe')+'"',relaunchDisplayName:'Cortes Automáticos'});
+}
+
 function createWindow(port) {
   mainWindow = new BrowserWindow({
+    icon:APP_ICON,
     width: 1180,
     height: 820,
     minWidth: 780,
@@ -525,6 +538,7 @@ function createWindow(port) {
       sandbox: true
     }
   });
+  useOwnTaskbarIcon(mainWindow);
   // Só o microfone, e só para a tela do app: a câmera nunca é liberada.
   mainWindow.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{
     if(permission!=='media')return callback(true);
@@ -598,8 +612,9 @@ async function appToolsDirectory() {
     ['ffmpeg.exe','ffprobe.exe','ffplay.exe','yt-dlp.exe','node.exe'].every(file => fs.existsSync(path.join(directory,file))) &&
     ['whisper/whisper-cli.exe','whisper/Release/whisper-cli.exe'].some(file => fs.existsSync(path.join(directory,file)));
   if (!ready) {
-    startupWindow = new BrowserWindow({width:520,height:200,resizable:false,closable:false,autoHideMenuBar:true,
+    startupWindow = new BrowserWindow({icon:APP_ICON,width:520,height:200,resizable:false,closable:false,autoHideMenuBar:true,
       title:'Cortes Automáticos',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    useOwnTaskbarIcon(startupWindow);
     const html = '<!doctype html><meta charset="utf-8"><style>body{font:16px Segoe UI,sans-serif;background:#181722;color:#f0edf9;margin:26px}h1{font-size:21px}progress{width:100%}</style><h1>Preparando o Cortes Automáticos</h1><progress aria-label="Instalando dependências"></progress><p id="step">Baixando os componentes do primeiro uso…</p>';
     await startupWindow.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));
     preparingTools = true;

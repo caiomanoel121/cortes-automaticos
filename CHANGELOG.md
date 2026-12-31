@@ -1,3 +1,9 @@
+# 0.13.1
+
+## Correção
+
+- A barra de tarefas mostra a logo nova. O Windows guardava a figura antiga do programa.
+
 # 0.13.0
 
 ## Interface nova

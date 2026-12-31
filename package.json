@@ -119,6 +119,7 @@
       "pix-qrcode.png",
       "maintenance.js",
       "early-audio.js",
+      "taskbar-icon.js",
       "silence-skip.js",
       "maintenance-ui.js",
       "settings-look.js",
