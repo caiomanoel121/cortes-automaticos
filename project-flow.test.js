@@ -1479,7 +1479,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:alignmentId,archive:destination,video,sourceDuration:50,
       captionTiming:2,meta:{title:'Tempos seletivos'},segments,
       input:{localVideo:video,reviewBeforeExport:true,duration:4,count:4,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:9b'},whisperX:true,enhancements:{preciseCaptions:false,transcriptionModel:'large-v3'}},
+        ai:{provider:'ollama',model:'qwen3.5:9b'},whisperX:true,enhancements:{preciseCaptions:false}},
       proposals:raw,completed:[],diagnostics:{}});
     const oldPython = process.env.CORTES_CLIPSAI_PYTHON;
     const processModule = require('./video-process');
@@ -1492,6 +1492,9 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       requested.push(id);
       return fixtureModel;
     };
+    // Escolha fixa: sem ela o modelo depende da placa de vídeo de quem roda o teste.
+    const oldEnhancements = process.env.CORTES_VIDEO_ENHANCEMENTS;
+    process.env.CORTES_VIDEO_ENHANCEMENTS = JSON.stringify({transcriptionModel:'large-v3'});
     process.env.CORTES_CLIPSAI_PYTHON = process.execPath;
     processModule.runTool = async (toolsDir,exe,args,...rest) => {
       if (args.includes('-oj') && args.includes('-of')) {
@@ -1534,6 +1537,8 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       processModule.runTool = runTool;
       if (oldPython === undefined) delete process.env.CORTES_CLIPSAI_PYTHON;
       else process.env.CORTES_CLIPSAI_PYTHON = oldPython;
+      if (oldEnhancements === undefined) delete process.env.CORTES_VIDEO_ENHANCEMENTS;
+      else process.env.CORTES_VIDEO_ENHANCEMENTS = oldEnhancements;
       launch();
     }
   });
