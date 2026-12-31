@@ -19,7 +19,7 @@ function installBridge() {
   ]) api[method] = (...args) => window.labCall(method,args);
   for (const method of [
     'maintenance','saveNarration','openClipUpload','openYoutubeInBrowser','importYoutubeSession',
-    'installUpdate','saveApiKey','clearApiKey','saveGroqCaptionsKey',
+    'installUpdate','saveReport','openReport','saveApiKey','clearApiKey','saveGroqCaptionsKey',
     'clearGroqCaptionsKey','saveClipsAiToken','clearClipsAiToken','choosePython','setupClipsAi'
   ]) api[method] = async () => { throw Error('Recurso indisponível no laboratório Tauri.'); };
   api.onAppUpdateStatus = api.onClipSave = () => console.info('Eventos do Electron indisponíveis no laboratório Tauri.');
@@ -126,6 +126,7 @@ async function handle(action,args,server) {
     case 'modelManual': return require('./model-engine.cjs').manual(value);
     case 'modelPlan': return require('./model-engine.cjs').plan(value,server);
     case 'speechPlan': return server.speechPlan(value);
+    case 'report': return server.report(value,args[1]);
     case 'diagnostics': return require('./diagnostics.cjs').report();
     case 'benchmark': return require('./diagnostics.cjs').start(server,true);
     case 'openLogs': {

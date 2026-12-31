@@ -13,6 +13,9 @@ function runTool(toolsDirectory,exe,args,onLine,envOverrides = null,videoJob = n
     if(child.pid){
       try{
         const pref=JSON.parse(process.env.CORTES_AI_PERFORMANCE||'{}');
+        if(pref.profile==='fast'){
+          const os=require('node:os');os.setPriority(child.pid,os.constants.priority.PRIORITY_ABOVE_NORMAL);
+        }
         if(pref.profile==='light'||pref.profile==='custom'&&pref.priority==='low'){
           const os=require('node:os');os.setPriority(child.pid,os.constants.priority.PRIORITY_BELOW_NORMAL);
         }

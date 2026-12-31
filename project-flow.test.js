@@ -200,6 +200,9 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   });
   t.after(() => { telemetryModule.performanceMonitor = actualMonitor; });
   let mode = 'cancel', requests = 0;
+  const juryRequests = [];
+  let juryRule = () => true;
+  const juryItems = payload => JSON.parse(payload.messages.at(-1).content).map(({id,falas}) => ({id,what:'Resumo '+id,approved:juryRule(falas),title:['Primeiro','Segundo'][id] || 'Momento '+id,description:'',tags:[]}));
   const twoPassCalls = [];
   const maxRequests = [];
   const comparisons = [];
@@ -269,6 +272,13 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         .map(([,start,end,index]) => ({start:Number(start),end:Number(end),title:'Momento '+index,score:90}));
       return Response.json({message:{content:JSON.stringify({clips})}});
     }
+    const jury = payload.messages[0].content.startsWith('Você é o jurado');
+    if (jury) juryRequests.push(payload);
+    if (jury && !['invalid','cancel','retry','pause-ranking'].includes(mode)) {
+      if (Number.isInteger(payload.options?.seed)) comparisons.push(payload);
+      if (payload.messages.some(message => message.content.includes('Exemplos locais de decisões anteriores'))) promptWithExamples = true;
+      return Response.json({message:{content:JSON.stringify({clips:juryItems(payload)})},eval_count:75,eval_duration:1000000000});
+    }
     if (mode === 'two-pass') {
       twoPassCalls.push([payload.model,payload.options.num_ctx]);
       const picks = payload.model === 'qwen3.5:9b'
@@ -305,9 +315,10 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     if (Number.isInteger(payload.options?.seed)) comparisons.push(payload);
     if (payload.messages.some(message => message.content.includes('Exemplos locais de decisões anteriores'))) promptWithExamples = true;
     if (mode === 'pause-ranking') {
-      const later = payload.messages.some(message => message.content.includes('Segunda parte do vídeo.'));
+      const later = jury ? JSON.parse(payload.messages.at(-1).content)[0].id >= 4 : false;
       pauseBatches.push(later ? 'second' : 'first');
       if (later && waitingToPause) return sleep(10000,undefined,{signal:options.signal});
+      if (jury) return Response.json({message:{content:JSON.stringify({clips:juryItems(payload)})}});
       return Response.json({message:{content:JSON.stringify({clips:[later
         ? {start:620,end:640,title:'Segundo bloco',score:85}
         : {start:0,end:18,title:'Primeiro bloco',score:86}]})}});
@@ -318,7 +329,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     if (mode === 'retry' && JSON.parse(options.body).format) {
       return Response.json({error:'falha simulada de modo JSON'},{status:500});
     }
-    let picks = {clips:[{start:0,end:18,title:'Primeiro',score:85},{start:25,end:43,title:'Segundo',score:81}]};
+    let picks = jury ? {clips:juryItems(payload)} : {clips:[{start:0,end:18,title:'Primeiro',score:85},{start:25,end:43,title:'Segundo',score:81}]};
     if (mode === 'silent-guess') picks = {clips:[{start:18,end:33,title:'Trecho sem falas',score:99}]};
     if (mode === 'setup-guess') picks = {clips:[
       {first:1,last:6,title:'Ajuste de FPS',score:99},{first:7,last:9,title:'Virada na partida',score:80}
@@ -429,10 +440,14 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   requests = 0;
   launch();
   assert.equal((await api('/api/projects/open',{id})).status,202);
-  const error = await state('error');
-  assert.match(error.message,/respostas incompletas/);
+  // Sem resposta da jurada, valem os cortes da transcrição, com aviso.
+  const guessed = await state('review');
+  assert.match(guessed.reviewNotice || store.read(id).reviewNotice,/só da transcrição/);
+  assert.equal(guessed.draft.clips.length,2);
   assert.equal(requests,2);
   assert.equal(store.read(id).segments.length,2);
+  const redo = store.read(id);
+  delete redo.proposals; delete redo.reviewNotice;
 
   mode = 'retry';
   process.env.CORTES_VIDEO_ENHANCEMENTS = JSON.stringify({learnFromCuts:true});
@@ -442,6 +457,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   const feedbackFile = path.join(data,'memoria-de-cortes.json');
   cutFeedbackStore(feedbackFile).remember(old,old.proposals);
   await launch();
+  store.save(redo);
   assert.deepEqual((await api('/api/projects/list')).projects.map(project => project.state),['resume']);
   await api('/api/projects/open',{id});
   const {draft} = await state('review');
@@ -922,84 +938,58 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         contextRange:{min:15,max:180,long:false},ai:{provider:'ollama',model:'qwen3.5:9b'},
         enhancements:{}},completed:[],diagnostics:{}});
     mode = 'setup-guess';
+    juryRule = text => !/OBS/.test(text);
     try {
       assert.equal((await api('/api/projects/open',{id:testId})).status,202);
       const {draft} = await state('review');
       assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Precisamos passar pela ponte antes que ela caia',22,45]]);
-    } finally { mode = 'regular'; }
+    } finally { mode = 'regular'; juryRule = () => true; }
   });
 
-  await t.test('usa o modelo leve e considera replays após a reavaliação final',async () => {
-    const previous = process.env.CORTES_AI_PERFORMANCE;
-    process.env.CORTES_AI_PERFORMANCE = JSON.stringify({twoPassRanking:true,contextTokens:16384});
-    const twoPassId = randomUUID();
-    const heatmap = [{start_time:0,end_time:18,value:.2},{start_time:25,end_time:43,value:1}];
-    store.save({version:1,id:twoPassId,archive,video,meta:{title:'Triagem',duration:50,heatmap},segments,
-      input:{localVideo:video,reviewBeforeExport:true,duration:20,count:1,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:35b-a3b'},enhancements:{}},completed:[],diagnostics:{}});
-    mode = 'two-pass';
-    try {
-      assert.equal((await api('/api/projects/open',{id:twoPassId})).status,202);
-      const {draft,diagnostics} = await state('review');
-      assert.deepEqual(twoPassCalls,[['qwen3.5:9b',2048],['qwen3.5:35b-a3b',2048]]);
-      assert.equal(draft.clips[0].evidence.text,'Outro assunto foi discutido nesta segunda cena.');
-      assert.equal(draft.clips[0].aiScore,58);
-      assert.equal(draft.clips[0].heatmapScore,100);
-      assert.equal(draft.clips[0].score,63);
-      assert.equal(diagnostics.ollamaPromptNs,10000000);
-      assert.match(diagnostics.rankingMode,/Qwen 3.5 9B/);
-    } finally {
-      mode = 'regular';
-      if (previous === undefined) delete process.env.CORTES_AI_PERFORMANCE;
-      else process.env.CORTES_AI_PERFORMANCE = previous;
-    }
-  });
-
-  await t.test('modo Máximo ultrapassa dez cortes, usa replays disponíveis e preserva a triagem opcional',async () => {
+  await t.test('a transcrição e os replays dão a nota e a IA só aprova ou reprova',async () => {
     const speech = Array.from({length:19},(_,index) => ({start:index*58,end:index*58+18,text:'Cena '+index+'. Gancho, ação e desfecho.'}));
     const heatmap = speech.map(({start,end},index) => ({start_time:start,end_time:end,value:[5,9].includes(index) ? 1 : .2}));
-    const previous = process.env.CORTES_AI_PERFORMANCE;
+    const run = async (input,extra = {}) => {
+      const testId = randomUUID();
+      juryRequests.length = 0;
+      store.save({version:1,id:testId,archive,video,meta:{title:'Live extensa',duration:1100,...extra},segments:speech,captionSegments:speech,
+        input:{localVideo:video,reviewBeforeExport:true,duration:20,horizontal:true,ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{},...input},completed:[],diagnostics:{}});
+      assert.equal((await api('/api/projects/open',{id:testId})).status,202);
+      return state('review');
+    };
+    juryRule = text => !/Cena (?:2|9)\./.test(text);
     try {
-      for (const variant of [{heatmap,mode:'max-with-replay'},{mode:'max-no-replay'},{heatmap,mode:'max-variable'},{heatmap,mode:'max-two-pass'}]) {
-        const maxId = randomUUID();
-        mode = variant.mode;
-        const twoPass = mode === 'max-two-pass';
-        const variable = mode === 'max-variable';
-        maxRequests.length = 0;
-        process.env.CORTES_AI_PERFORMANCE = JSON.stringify({twoPassRanking:twoPass});
-        store.save({version:1,id:maxId,archive,video,meta:{title:'Live extensa',duration:1100,heatmap:variant.heatmap},
-          segments:speech,captionSegments:speech,input:{localVideo:video,reviewBeforeExport:true,duration:variable ? 180 : 20,count:'max',horizontal:true,
-            contextRange:variable ? {min:15,max:180,long:false} : undefined,
-            ai:{provider:'ollama',model:twoPass ? 'qwen3.5:35b-a3b' : 'qwen3.5:9b'},enhancements:{}},
-          completed:[],diagnostics:{}});
-        assert.equal((await api('/api/projects/open',{id:maxId})).status,202);
-        const {draft,diagnostics} = await state('review');
-        const excluded = variant.heatmap ? [2,9] : [2,5,9];
-        const accepted = speech.filter((_,i) => !excluded.includes(i));
-        assert.deepEqual(draft.clips.map(clip => clip.start),accepted.map(clip => clip.start));
-        assert.equal(draft.clips.some(clip => clip.title === 'Duplicado'),false);
-        const replay = draft.clips.find(clip => clip.start === speech[5].start);
-        assert.equal(replay?.heatmapScore,variant.heatmap ? 100 : undefined);
-        assert.equal(maxRequests.some(({user}) => user.includes('Faixas Mais reproduzidos')),Boolean(variant.heatmap));
-        assert.ok(maxRequests.every(({system}) => system.includes('Modo Máximo')));
-        if (twoPass) {
-          assert.match(diagnostics.rankingMode,/Triagem/);
-          assert.equal(maxRequests.filter(({model}) => model === 'qwen3.5:35b-a3b').length,5);
+      for (const contextRange of [undefined,{min:15,max:180,long:false}]) {
+        const {draft,diagnostics} = await run({count:'max',contextRange},{heatmap});
+        assert.ok(draft.clips.length > 10 || contextRange);
+        assert.ok(draft.clips.every(clip => clip.end > clip.start && clip.end <= 1100));
+        if (!contextRange) {
+          assert.deepEqual(draft.clips.map(clip => clip.start),speech.filter((_,i) => ![2,9].includes(i)).map(clip => clip.start));
+          assert.equal(draft.clips.find(clip => clip.start === speech[5].start).heatmapScore,100);
         }
+        assert.match(diagnostics.rankingMode,/Transcrição escolhe/);
       }
-    } finally {
-      mode = 'regular';
-      if (previous === undefined) delete process.env.CORTES_AI_PERFORMANCE;
-      else process.env.CORTES_AI_PERFORMANCE = previous;
-    }
+      // A jurada para de ler assim que aprova o que a pessoa pediu.
+      const {draft} = await run({count:2});
+      assert.equal(draft.clips.length,2);
+      assert.equal(juryRequests.length,1);
+      // Um replay forte sobe o momento na fila.
+      const replayed = await run({count:1},{heatmap:[{start_time:0,end_time:1,value:.1},{start_time:speech[5].start,end_time:speech[5].end,value:1}]});
+      assert.equal(replayed.draft.clips[0].start,speech[5].start);
+      // Nada aprovado: o app não força corte e pede revisão.
+      juryRule = () => false;
+      const none = await run({count:1});
+      assert.match(none.draft.notice,/não encontrou um bom corte/);
+      assert.equal(none.draft.clips[0].selected,false);
+    } finally { juryRule = () => true; }
   });
 
   await t.test('pausa o Ollama, preserva blocos concluídos e retoma após reabrir',async () => {
     const pauseId = randomUUID();
-    const speech = [segments[0],{start:620,end:640,text:'Segunda parte do vídeo.'}];
+    const speech = Array.from({length:5},(_,i) => ({start:i*120,end:i*120+18,text:'Cena '+i+'. Gancho, ação e desfecho.'}));
     store.save({version:1,id:pauseId,archive,video,meta:{title:'Pausa',duration:650},segments:speech,
       captionSegments:speech,completed:[],diagnostics:{},
-      input:{localVideo:video,reviewBeforeExport:true,duration:20,count:2,horizontal:true,
+      input:{localVideo:video,reviewBeforeExport:true,duration:20,count:5,horizontal:true,
         ai:{provider:'ollama',model:'qwen3.5:9b'},enhancements:{}}});
     mode = 'pause-ranking';
     await api('/api/projects/open',{id:pauseId});
@@ -1018,7 +1008,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal((await api('/api/projects/open',{id:pauseId})).status,202);
     const {draft} = await state('review');
     assert.deepEqual(pauseBatches,['first','second','second']);
-    assert.equal(draft.clips.length,2);
+    assert.equal(draft.clips.length,5);
     assert.equal(store.read(pauseId).pausedPhase,undefined);
     mode = 'regular';
   });

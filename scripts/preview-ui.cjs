@@ -24,6 +24,7 @@ function fakes(){
   }});
   const real=window.fetch;
   window.labCall=async(action,args)=>{
+    if(action==='report'){const s=window.__report||={on:false,videos:[{title:'GTA 6, iate de ouro',result:'Falhou ao escolher os cortes, 31 min'},{title:'Live de sábado',result:'5 cortes prontos, 12 min'}]};if(args[0]==='turn')s.on=args[1];if(args[0]==='clear')s.videos=[];return args[0]==='full'?JSON.stringify({version:'0.14.0',videos:s.videos},null,1):{on:s.on,pc:'AMD Ryzen 3 3200G, 16 GB, NVIDIA GeForce GTX 1650',videos:s.videos};}
     if(action==='speechPlan'){const chosen=args[0]==='auto'?null:args[0];return {chosen,using:chosen||'rapida',ask:!chosen,hardware:'NVIDIA GeForce GTX 1650 com 4 GB',options:[{id:'large-v3',recommended:false,minutes:24},{id:'rapida',recommended:true,minutes:5}]};}
     if(action!=='modelPlan')return {phase:'idle',results:[],hardware:{}};
     const big={id:'qwen3.5:35b-a3b',quant:'Q4_K_M',bytes:22.07e9},small={id:'qwen3.5:9b',quant:'Q4_K_M',bytes:6.6e9,installed:true};

@@ -465,3 +465,11 @@
 #app-shell .speech-ask p { margin:8px 0 16px; }
 #app-shell .speech-ask button { display:grid; gap:4px; width:100%; height:auto; margin-top:10px; padding:14px 18px; text-align:left; white-space:normal; }
 #app-shell .speech-ask button b { font:700 21px/1.1 var(--titulo); font-stretch:75%; } #app-shell .speech-ask button span { color:inherit; font:14px/1.4 var(--corpo); }
+#app-shell .report-box:not([hidden]) { display:grid; gap:12px; padding:16px; border-radius:16px; background:#1b0d33d9; }
+#app-shell #report-list { margin:0; }
+#app-shell #report-list > div { display:flex; justify-content:space-between; gap:16px; padding:12px 6px; border-top:1px solid #ffffff1f; }
+#app-shell #report-list dt { min-width:0; overflow-wrap:anywhere; } #app-shell #report-list dd { margin:0; color:var(--suave); font-size:14px; text-align:right; }
+#app-shell .report-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#app-shell .report-see { width:min(760px,92vw); } #app-shell .report-see pre { max-height:56vh; margin:12px 0; padding:14px; overflow:auto; border-radius:12px; background:var(--noite); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+#app-shell #app-settings #report-save { background:var(--rosa); color:var(--tinta); border-color:transparent; }
+#app-shell #app-settings .opts label.opt:has(> #report-on) { flex-wrap:nowrap; }

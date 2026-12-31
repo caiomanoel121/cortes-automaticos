@@ -364,6 +364,19 @@ ipcMain.handle('storage:get', () => {
   const linked = settings.modelsFollowInstall ?? settings.aiModelsDir === defaultStorageSettings().aiModelsDir;
   return {...settings,modelsFollowInstall:linked};
 });
+ipcMain.handle('report:save',async event=>{
+  if(!localServer||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame)return false;
+  const day=new Date().toLocaleDateString('sv');
+  const choice=await dialog.showSaveDialog(mainWindow,{title:'Salvar relatório',defaultPath:path.join(app.getPath('desktop'),'relatorio-cortes-'+day+'.json'),filters:[{name:'Relatório',extensions:['json']}]});
+  if(choice.canceled||!choice.filePath)return false;
+  fs.writeFileSync(choice.filePath,await localServer.report('full'),'utf8');
+  shell.showItemInFolder(choice.filePath);
+  return true;
+});
+ipcMain.handle('report:github',async event=>{
+  if(!localServer||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame)return;
+  await shell.openExternal(await localServer.report('github'));
+});
 ipcMain.handle('storage:trash-original', (event,enabled) => {
   if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || typeof enabled !== 'boolean') {
     throw new Error('Abra as opções do Cortes Automáticos para alterar a Lixeira.');

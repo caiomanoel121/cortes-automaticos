@@ -6,7 +6,7 @@ function memoryMonitor() {
   let limited = false;
   return (pref, freeFraction) => {
     const limit = pref.profile === 'custom' && Number.isInteger(pref.memoryLimitPercent)
-      && pref.memoryLimitPercent >= 50 && pref.memoryLimitPercent <= 95 ? pref.memoryLimitPercent : 92;
+      && pref.memoryLimitPercent >= 50 && pref.memoryLimitPercent <= 95 ? pref.memoryLimitPercent : pref.profile === 'fast' ? 97 : 92;
     limited = freeFraction < (100 - limit + (limited ? 10 : 0)) / 100;
     return limited;
   };

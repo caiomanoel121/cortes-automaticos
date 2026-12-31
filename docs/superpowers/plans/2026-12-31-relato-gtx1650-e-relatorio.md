@@ -73,3 +73,18 @@ Medições de 31/12/2026, uma rodada cada, internet do PC de desenvolvimento, v�
 - Transcrição, 7 min, RX 5700 XT: Large-v3 40,2 s; Turbo Q5 18,7 s, 6,8% de palavras diferentes da Large-v3; Turbo Q8 18,8 s, 5,9%.
 - YouTube, trecho de 60 s em 1080p pelo método atual: 45 s para 36,5 MB.
 - Kick, mesmos 40 s: 160p 1,46 MB, 1080p 42,3 MB. Mesmo formato de áudio, início e duração.
+
+## Escolha pela transcrição (pedido de 31/12/2026)
+
+`speech-pick.js` escolhe momentos e limites sem IA. A IA local só aprova ou reprova. A API segue como antes.
+
+Medidas em RX 5700 XT e Ryzen 7 5700X, uma rodada cada. Roteiros inventados, com 36 histórias marcadas. As regras foram ajustadas olhando esses mesmos roteiros, então a nota é otimista.
+
+| Modelo | Método | Histórias achadas |
+|---|---|---|
+| 9B | antes | 30 de 36 |
+| 9B | transcrição + jurada | 35 de 36 |
+| 4B | antes | 32 de 36 |
+| 4B | transcrição + jurada | 30 de 36 |
+
+Modo desempenho: Whisper na CPU, 20 s de áudio, 8 fios 8,6 s, 16 fios 7,0 s. Sem ganho que compense e fora da versão: dois Whispers na mesma placa (14%), duas leituras da IA juntas (8%), três exportações juntas (3%).

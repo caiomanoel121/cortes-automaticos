@@ -24,6 +24,7 @@ test('proteção reage à pressão e evita oscilar',()=>{
  assert.equal(pilot.threads({profile:'light'},4,false),1);
  assert.equal(pilot.threads({profile:'light'},32,false),4);
  assert.equal(pilot.threads({profile:'fast'},16,true),1);
+ assert.equal(pilot.threads({profile:'fast'},16,false),16,'desempenho usa o processador inteiro');
  assert.equal(pilot.threads({profile:'custom',cpuThreads:32},8,false),8);
 });
 test('antecipa pergunta sem repetir, cortar o final ou mudar a duração',()=>{

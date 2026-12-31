@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('cortesSecure', {
   saveApiKey: key => ipcRenderer.invoke('secure-ai:save-key', key),
   clearApiKey: () => ipcRenderer.invoke('secure-ai:clear-key'),
   getStorageSettings: () => ipcRenderer.invoke('storage:get'),
+  saveReport: () => ipcRenderer.invoke('report:save'),
+  openReport: () => ipcRenderer.invoke('report:github'),
   saveTrashOriginal: enabled => ipcRenderer.invoke('storage:trash-original',enabled),
   chooseStorageFolder: currentPath => ipcRenderer.invoke('storage:browse', currentPath),
   saveStorageSettings: settings => ipcRenderer.invoke('storage:save', settings),

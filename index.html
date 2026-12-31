@@ -735,7 +735,7 @@
               <div class="api-actions"><button id="save-api" class="ai-action">Salvar configuração</button><button id="clear-api" class="api-clear">Remover chave</button></div>
               <div id="api-key-state" class="ai-detail">Use um endpoint OpenAI Chat Completions e um modelo com modo JSON. A chave fica criptografada; só a transcrição é enviada, o vídeo fica local e pode haver cobrança do provedor.</div>
             </div>
-<label class="opt"><span><b>Uso do computador</b><small>Desempenho termina antes.</small></span><select id="performance-profile"><option value="light">Leve</option><option value="fast">Desempenho</option><option value="custom">Personalizado</option></select></label>
+<label class="opt"><span><b>Uso do computador</b><small>Desempenho usa todo o processador e a placa de vídeo.</small></span><select id="performance-profile"><option value="light">Leve</option><option value="fast">Desempenho</option><option value="custom">Personalizado</option></select></label>
 </div></details>
               <details class="settings-group" open><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.300 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/></svg><span><b>Aprender com você</b><small>As próximas sugestões ficam mais do seu jeito</small></span></summary>
 <div class="opts">
@@ -793,7 +793,7 @@
 <label class="opt hidden" id="gpu-layers-row"><span><b>Camadas na placa de vídeo</b></span><input id="gpu-layers" type="number" min="1" max="256" value="20"></label>
 <label class="opt"><span><b>Texto que a IA lê de uma vez</b><small>Mais texto usa mais memória.</small></span><select id="context-tokens"><option value="2048">2.048 · menor memória</option><option value="4096">4.096</option><option value="8192" selected>8.192 · recomendado</option><option value="16384">16.384</option><option value="32768">32.768 · maior memória</option></select></label>
 <label class="opt"><span><b>Ajustar ao tamanho do vídeo</b><small>O valor acima vira o limite.</small></span><input id="adaptive-context" type="checkbox" checked></label>
-<label class="opt"><span><b>Usar duas IAs</b><small>Uma acha os momentos, a outra dá a nota.</small></span><input id="two-pass-ranking" type="checkbox"></label>
+<label class="opt" hidden><span><b>Usar duas IAs</b><small>Uma acha os momentos, a outra dá a nota.</small></span><input id="two-pass-ranking" type="checkbox"></label>
 </div></details>
               <details class="settings-group"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.500h8M8 12.500h5"/></svg><span><b>Transcrição e extras</b><small>Placa de vídeo na transcrição e recursos opcionais</small></span></summary>
 <div class="opts">
@@ -846,6 +846,14 @@
               <details class="settings-group" id="settings-diagnostics"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span><b>Diagnóstico</b><small>Ferramentas e desempenho</small></span></summary>
 <div class="opts">
 <div class="opt"><span><b>Ferramentas de vídeo</b><small id="tools-state">Verificando instalação…</small></span><button id="open-dashboard" type="button" class="secondary" data-go-page="dashboard">Ver desempenho</button></div>
+<label class="opt opt-full"><input id="report-on" type="checkbox"><span><b>Ajudar a corrigir erros</b><small>Guarda neste PC o que aconteceu nos últimos 20 vídeos. Nada é enviado sozinho.</small></span></label>
+<div id="report-box" class="opt-full report-box" hidden>
+<h3>O que está guardado</h3>
+<p class="hint">Peças do PC, versão, tempos, erros, opções, título, link e falas dos vídeos.</p>
+<dl id="report-list"></dl>
+<div class="report-actions"><button id="report-save" type="button" class="primary">Salvar arquivo</button><button id="report-github" type="button" class="secondary">Relatar no GitHub</button><button id="report-see" type="button" class="secondary">Ver tudo antes</button><button id="report-clear" type="button" class="secondary">Apagar dados</button></div>
+<p class="hint">No GitHub o relato é público e leva só a parte técnica. O arquivo completo, só se você anexar.</p>
+</div>
 </div></details>
             </section>
           </div>
@@ -863,6 +871,7 @@
   <script src="/library-ui.js"></script>
   <script src="/create-ui.js"></script>
   <script src="/speech-ask.js"></script>
+  <script src="/report-ui.js"></script>
   <script src="/simple-mode.js"></script>
   <script src="/settings-ui.js"></script>
   <script src="/workspace-layout.js"></script>
