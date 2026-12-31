@@ -2299,7 +2299,7 @@ async function executeJob(input, videoJob, youtubeSession) {
     }
     if (pendingVideo) {
       if (!pendingVideo.done()) {
-        waitingVideo = true;
+        waitingVideo = videoJob.finishing = true;
         update('download',`Terminando de baixar o vídeo… ${videoPercent}%`,85);
       }
       await pendingVideo.wait();
@@ -4651,6 +4651,8 @@ async function handleQueue(req,res) {
 // Andamento mostrado na tela: porcentagem e tempo restante pelo ritmo deste PC.
 function jobView(job) {
   const duration = Number(job.record.meta?.duration);
+  // Depois da escolha dos cortes a barra só não pode voltar.
+  if (job.phase === 'selected' || job.finishing && job.phase === 'download') return {percent:Math.max(job.percent || 0,job.shownPercent || 0)};
   if (!eta.STAGES.includes(job.phase) || !(duration > 0) || !job.stageStarted) return {};
   const file = RHYTHM(), rates = {};
   for (const stage of eta.STAGES) rates[stage] = eta.rate(file,stage);

@@ -3,7 +3,7 @@
   'use strict';
   const $ = selector => document.querySelector(selector), select = $('#transcription-model');
   const names = {'large-v3':'Mais precisa',rapida:'Mais rápida'};
-  const about = {'large-v3':'Perde menos palavras, mas esta placa não comporta bem.',rapida:'Boa qualidade e cabe neste PC. Pode perder uma palavra ou outra.'};
+  const about = {'large-v3':'Perde menos palavras, mas fica bem mais lenta neste PC.',rapida:'Boa qualidade e cabe neste PC. Pode perder uma palavra ou outra.'};
   const time = option => 'Cerca de ' + option.minutes + ' min para um vídeo de 20 min' + (option.measured ? ', medido neste PC.' : ', estimativa.');
   const load = () => window.labCall('speechPlan',[select.value]);
   async function paint() {

@@ -10,7 +10,7 @@ function fakes(){
     sessionToken:'previa',updateStatus:{phase:'idle'},
     getStorageSettings:{ollamaInstallDir:'C:\\Ollama',aiModelsDir:'C:\\Ollama\\modelos',modelsFollowInstall:true,videosDir:'C:\\Videos',trashOriginal:false},
     getAiPerformance:{profile:'light',cpuThreads:0,gpuMode:'auto',gpuLayers:20,contextTokens:8192,adaptiveContext:true,twoPassRanking:false},
-    getVideoEnhancements:{memoryProfile:'Geral',transcriptionModel:'large-v3',framing:'center',speakerEngine:'talknet',pythonPath:'',advancedAiDir:'C:\\IA',autoPython:true},
+    getVideoEnhancements:{memoryProfile:'Geral',transcriptionModel:'auto',framing:'center',speakerEngine:'talknet',pythonPath:'',advancedAiDir:'C:\\IA',autoPython:true},
     maintenance:{missing:[],thumbnailBytes:0,free:9e10,limit:0},
   };
   window.cortesSecure=new Proxy({},{get:(_,name)=>name==='then'?undefined:async(...args)=>{
@@ -24,6 +24,7 @@ function fakes(){
   }});
   const real=window.fetch;
   window.labCall=async(action,args)=>{
+    if(action==='speechPlan'){const chosen=args[0]==='auto'?null:args[0];return {chosen,using:chosen||'rapida',ask:!chosen,hardware:'NVIDIA GeForce GTX 1650 com 4 GB',options:[{id:'large-v3',recommended:false,minutes:24},{id:'rapida',recommended:true,minutes:5}]};}
     if(action!=='modelPlan')return {phase:'idle',results:[],hardware:{}};
     const big={id:'qwen3.5:35b-a3b',quant:'Q4_K_M',bytes:22.07e9},small={id:'qwen3.5:9b',quant:'Q4_K_M',bytes:6.6e9,installed:true};
     const it=args[0]==='maximum'?big:small;
