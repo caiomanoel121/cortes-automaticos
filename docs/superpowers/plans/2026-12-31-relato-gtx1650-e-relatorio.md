@@ -66,7 +66,10 @@ Tarefas 2, 4 e 5 criam arquivos próprios: um agente para cada uma. Tarefas 1, 3
 ## Referência: Mister Download Manager
 Licença GPL-3.0: usar as ideias, sem copiar código. Para o YouTube ele também usa o yt-dlp.
 Medições de 31/12/2026, uma rodada cada, internet do PC de desenvolvimento, vídeos públicos:
-- Twitch, 16 pedaços: 1 conexão 13,8 MB/s; 3, 16,5; 8, 11,3. Kick: 8,9; 7,9; 6,4. Dividir mais não ajudou.
-- YouTube, pedidos diretos de 5 MB: 5 de 10 aceitos com 1 conexão (16,1 MB/s) e depois todos recusados, também com 4 e 8. Dividir tem risco de bloqueio.
+- Medida corrigida (a primeira contava errado com várias conexões). 10 pedaços: Twitch 1 conexão 12 MB/s, 4 32 a 38, 8 55. Kick 1 conexão 12 a 24, 4 34 a 36, 8 47.
+- YouTube: metade dos endereços para de responder depois de 20 MB, mesmo com 1 conexão. O download atual já usa blocos de 10 MB; dividir mais ficou de fora.
+- Método novo: Kick de 30 min, áudio em 14 s e vídeo em 41 s; Twitch de 38 min, 18 s e 43 s, os dois ao mesmo tempo.
+- O servidor local de trechos ficou de fora: a tela atual sempre baixa o vídeo inteiro.
+- Transcrição, 7 min, RX 5700 XT: Large-v3 40,2 s; Turbo Q5 18,7 s, 6,8% de palavras diferentes da Large-v3; Turbo Q8 18,8 s, 5,9%.
 - YouTube, trecho de 60 s em 1080p pelo método atual: 45 s para 36,5 MB.
 - Kick, mesmos 40 s: 160p 1,46 MB, 1080p 42,3 MB. Mesmo formato de áudio, início e duração.

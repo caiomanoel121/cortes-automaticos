@@ -1,3 +1,12 @@
+# 0.14.0
+
+- **PCs com placa pequena**: o app vê o que cabe no PC e pergunta como transcrever, com o tempo estimado de cada opção. A opção rápida agora usa um modelo melhor, no mesmo tempo.
+- **Tempo restante** calculado por etapa, com "trecho 3 de 8", e aprende o ritmo do seu PC.
+- **Análise longa** não é mais interrompida em 5 minutos, nem aparece como falha de internet. O que já foi feito fica guardado.
+- **Webcam**: o app procura a câmera no canto escolhido e recorta do tamanho certo.
+- **Twitch e Kick** baixam em até oito partes ao mesmo tempo. Na Kick, a transcrição começa antes de o vídeo terminar de baixar.
+- **Editor**: a linha do tempo pode ser arrastada em qualquer ponto.
+
 # 0.13.1
 
 ## Correção
