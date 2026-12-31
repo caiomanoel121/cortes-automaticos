@@ -54,3 +54,8 @@ test('relato público leva só a parte técnica e cabe no endereço',() => {
   assert.match(body,/Falhou ao escolher os cortes/);
   assert.doesNotMatch(body,/Iate|youtu|secreta|C:\\/);
 });
+test('a ligação com o app carrega antes de quem a usa ao abrir',() => {
+  const order = [...fs.readFileSync(path.join(__dirname,'index.html'),'utf8').matchAll(/<script src="\/([\w-]+\.js)"/g)].map(found => found[1]);
+  for (const name of ['report-ui.js','diag-ui.js','speech-ask.js','app.js'])
+    if (order.includes(name)) assert.ok(order.indexOf('engine-client.js') < order.indexOf(name),name);
+});

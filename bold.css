@@ -379,6 +379,9 @@
 #app-shell #app-settings .opts :is(.ai-detail,.ai-model-note,.feedback-totals):empty { display:none; }
 #app-shell #app-settings .settings-group > summary > .ai-badge { flex:none; width:auto; padding:6px 14px; border:0; border-radius:99px; background:var(--tinta); color:var(--texto); font:600 14px/1.3 var(--corpo); }
 #app-shell #app-settings .opt b > label { margin:0; font:inherit; color:inherit; }
+#app-shell #app-settings .opts #maintenance-results { padding:4px 16px 16px; }
+#app-shell #app-settings .opts #maintenance-results > * { display:block; }
+#app-shell #app-settings .opts #maintenance-results > b:not(:first-child) { margin-top:10px; }
 #app-shell #app-settings .opts #maintenance-results:empty { display:none; }
 /* Parte aberta das Configurações: blocos compactos lado a lado. */
 #app-shell #app-settings .settings-group { border-radius:18px; }
