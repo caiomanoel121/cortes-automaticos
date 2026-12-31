@@ -10,6 +10,7 @@ PC: Ryzen 3 3200G, 16 GB, GTX 1650 (4 GB na maioria dos modelos). Falta o regist
 | "Internet caiu" em 80% | `simpleError` chama de internet qualquer `timeout` ou `fetch failed`. Em 80% só a IA local trabalha, com limite de 5 min por resposta (`requestClipRanking`) | Mensagem reproduzida; o estouro no PC dele é provável |
 | Transcrição muito lenta | Large-v3 reserva 3,7 GB de vídeo; Turbo, 0,86 GB. O app usa a Large-v3 em qualquer placa | Memória medida (RX 5700 XT); efeito na GTX 1650 é hipótese |
 | Webcam cortada | `simpleClip` recorta sempre 25% × 25% do canto, sem procurar a câmera | Confirmada no código |
+| Linha do tempo só arrasta em cima | O arraste está ligado só à régua e às faixas (`editor-screen.js`). O vazio abaixo mostra a mãozinha, mas não responde | Confirmada no código |
 
 Medição: 170 s de fala, RX 5700 XT, uma rodada, com carregamento: Large-v3 17,1 s; Turbo 8,4 s.
 
@@ -48,7 +49,11 @@ Medição: 170 s de fala, RX 5700 XT, uma rodada, com carregamento: Large-v3 17,
    - Botões: Ver o que será enviado, Salvar arquivo, Relatar no GitHub, Apagar dados.
    - Testes: desligado não grava; limite; segredos e nome do usuário removidos; apagar.
    - Desenho da tela aprovado pelo usuário antes de programar.
-6. **Fechamento**: testes completos, revisão, amostra curta e instalador de teste. Publicar só com aprovação.
+6. **Arrastar a linha do tempo em qualquer ponto** (`editor-screen.js`, `editor-theme.css`)
+   - O arraste passa a valer na área toda, inclusive no vazio abaixo das faixas e nas laterais. Arrastar um item continua movendo o item.
+   - Clique no vazio continua levando o cursor até o ponto e soltando a seleção.
+   - Testes: arrastar no vazio, na régua, entre faixas e sobre um item.
+7. **Fechamento**: testes completos, revisão, amostra curta e instalador de teste. Publicar só com aprovação.
 
 ## Divisão
-Tarefas 2, 4 e 5 criam arquivos próprios: um agente para cada uma. Tarefas 1 e 3 e as ligações em `server.js` ficam na sessão principal. Uma revisão única no fim.
+Tarefas 2, 4 e 5 criam arquivos próprios: um agente para cada uma. Tarefas 1, 3 e 6 e as ligações em `server.js` ficam na sessão principal. Uma revisão única no fim.
