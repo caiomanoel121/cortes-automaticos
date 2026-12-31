@@ -54,7 +54,12 @@ function choosePair(hw,list,cpuOnly){
   const found=ids.map(id=>list.find(c=>c.id===id)).filter(Boolean);
   return found.find(c=>memoryNeed(c)<=budget)||found.at(-1);
  };
- return list.some(c=>c.id===base||c.id==='qwen3.5:4b')?{normal:first(base,'qwen3.5:4b'),
+ const light=list.find(c=>c.id==='qwen3.5:4b'),full=list.find(c=>c.id===base);
+ // Fora da placa de vídeo, a completa escreve até 8 vezes mais devagar e, na régua de cortes, não escolhe melhor.
+ // A reserva de 1,5 GB é o que Windows e navegador costumam ocupar.
+ const fits=full&&vram-1.5>=memoryNeed(full);
+ const quick=light&&!fits&&(light.installed||!full?.installed);
+ return light||full?{normal:quick?light:first(base,'qwen3.5:4b'),
   maximum:first('qwen4:35b-a3b-q4_K_M','qwen3.5:35b-a3b','qwen3.5:9b-q8_0',base,'qwen3.5:4b')}:null;
 }
 // Ollama reserves the whole file while downloading, so a partial already took its space.

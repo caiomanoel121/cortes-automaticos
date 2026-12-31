@@ -275,7 +275,7 @@ function defaultStorageSettings() {
     videosDir:path.join(app.getPath('videos'),'Cortes Automáticos'),
     trashOriginal: false,
     aiPerformance: { profile: 'light', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
-    videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: false, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
+    videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: true, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
   };
 }
 function readStorageSettings() {
@@ -291,7 +291,10 @@ function readStorageSettings() {
   }
 
   storageSettings = { ...defaults, ...saved, trashOriginal:saved.trashOriginal === true, aiPerformance: { ...defaults.aiPerformance, ...(saved.aiPerformance || {}) }, videoEnhancements: { ...defaults.videoEnhancements, ...(saved.videoEnhancements || {}) } };
-  storageSettings.videoEnhancements.transcriptionModel = 'large-v3';
+  const {transcriptionChoice} = require('./subtitle-tools');
+  storageSettings.videoEnhancements.transcriptionModel = transcriptionChoice(saved.videoEnhancements?.transcriptionModel);
+  // Sem o tempo de cada palavra, a IA recebia blocos de até 29 segundos e errava o começo e o fim dos cortes.
+  storageSettings.videoEnhancements.wordCaptions = true;
   storageSettings.videoEnhancements.preciseCaptions = false;
   if (saved.videoEnhancements?.speakerReframe === true && !saved.videoEnhancements.speakerEngine) {
     storageSettings.videoEnhancements.speakerEngine = 'clipsai';
@@ -458,7 +461,7 @@ ipcMain.handle('video-enhancements:save', (_event, value) => {
     throw new Error('Selecione a pasta que contém whisper-cli.exe e ggml-vulkan.dll.');
   }
   const saved = readStorageSettings();
-  saved.videoEnhancements = { ...saved.videoEnhancements, learnFromCuts:value?.learnFromCuts === true,semanticMemory:value?.semanticMemory === true,useTrainedRanker:value?.useTrainedRanker !== false,memoryProfile:profileName(value?.memoryProfile), diverse:value?.diverse === true, whisperVulkan:value?.whisperVulkan === true,vulkanDir, sceneSnap: value?.sceneSnap === true, trimPauses: value?.trimPauses === true, wordCaptions: value?.wordCaptions === true,recognitionCleanup:value?.recognitionCleanup !== false, preciseCaptions:value?.preciseCaptions===true,preciseScope:value?.preciseScope === 'full' ? 'full' : 'selected',downloadResolution:[720,1080,1440].includes(Number(value?.downloadResolution)) ? Number(value.downloadResolution) : 0, transcriptionModel:'large-v3', framing, speakerReframe:value?.speakerReframe===true, speakerEngine:value?.speakerEngine==='clipsai'?'clipsai':'talknet', pythonPath, advancedAiDir:path.resolve(advancedAiDir), autoPython:value?.autoPython!==false };
+  saved.videoEnhancements = { ...saved.videoEnhancements, learnFromCuts:value?.learnFromCuts === true,semanticMemory:value?.semanticMemory === true,useTrainedRanker:value?.useTrainedRanker !== false,memoryProfile:profileName(value?.memoryProfile), diverse:value?.diverse === true, whisperVulkan:value?.whisperVulkan === true,vulkanDir, sceneSnap: value?.sceneSnap === true, trimPauses: value?.trimPauses === true, wordCaptions: true,recognitionCleanup:value?.recognitionCleanup !== false, preciseCaptions:value?.preciseCaptions===true,preciseScope:value?.preciseScope === 'full' ? 'full' : 'selected',downloadResolution:[720,1080,1440].includes(Number(value?.downloadResolution)) ? Number(value.downloadResolution) : 0, transcriptionModel:require('./subtitle-tools').transcriptionChoice(value?.transcriptionModel), framing, speakerReframe:value?.speakerReframe===true, speakerEngine:value?.speakerEngine==='clipsai'?'clipsai':'talknet', pythonPath, advancedAiDir:path.resolve(advancedAiDir), autoPython:value?.autoPython!==false };
   fs.writeFileSync(storageSettingsFile, JSON.stringify(saved, null, 2), 'utf8');
   storageSettings = saved;
   process.env.CORTES_VIDEO_ENHANCEMENTS = JSON.stringify(saved.videoEnhancements);

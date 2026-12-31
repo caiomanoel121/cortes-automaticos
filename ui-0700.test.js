@@ -96,13 +96,17 @@ test('o PC define a IA do Normal e a do Máxima',()=>{
   const {choosePair}=require('./model-engine.cjs');
   const pick=(ramGB,vramGB,cpuOnly)=>{const r=choosePair({ramGB,gpus:vramGB?[{vramGB}]:[]},catalog,cpuOnly);return [r.normal.id,r.maximum.id]};
   assert.deepEqual(pick(8),['qwen3.5:4b','qwen3.5:4b']);
-  assert.deepEqual(pick(16),['qwen3.5:9b','qwen3.5:9b']);
-  assert.deepEqual(pick(16,8),['qwen3.5:9b','qwen3.5:9b-q8_0']);
-  assert.deepEqual(pick(32,8),['qwen3.5:9b','qwen3.5:35b-a3b']);
+  assert.deepEqual(pick(16),['qwen3.5:4b','qwen3.5:9b'],'sem placa, o Normal usa a leve');
+  assert.deepEqual(pick(16,8),['qwen3.5:4b','qwen3.5:9b-q8_0'],'a completa não cabe inteira em 8 GB com o Windows aberto');
+  assert.deepEqual(pick(32,8),['qwen3.5:4b','qwen3.5:35b-a3b']);
+  assert.deepEqual(pick(16,10),['qwen3.5:9b','qwen3.5:9b-q8_0']);
   assert.deepEqual(pick(64,12),['qwen3.5:9b','qwen4:35b-a3b-q4_K_M']);
-  assert.deepEqual(pick(16,24,true),['qwen3.5:9b','qwen3.5:9b'],'sem GPU, a memória de vídeo não conta');
+  assert.deepEqual(pick(16,24,true),['qwen3.5:4b','qwen3.5:9b'],'sem GPU, a memória de vídeo não conta');
   assert.deepEqual(pick(32,.5),pick(32),'GPU integrada pequena não conta');
   assert.deepEqual(pick(4),['qwen3.5:4b','qwen3.5:4b'],'sempre há uma opção');
+  const has=ids=>catalog.map(c=>({...c,installed:ids.includes(c.id)})),pc={ramGB:16,gpus:[]};
+  assert.equal(choosePair(pc,has(['qwen3.5:9b'])).normal.id,'qwen3.5:9b','quem já tem a completa não precisa baixar outra');
+  assert.equal(choosePair(pc,has(['qwen3.5:9b','qwen3.5:4b'])).normal.id,'qwen3.5:4b');
 });
 test('modelo que o Ollama instalado não aceita fica de fora',()=>{
   const {choosePair}=require('./model-engine.cjs');
@@ -232,4 +236,17 @@ test('cada erro de IA leva ao lugar que resolve',()=>{
   assert.equal(p.errorHelp('ai-space').target,'ai-models-dir');assert.equal(p.errorHelp('ai-check').target,'settings-diagnostics');
   assert.doesNotMatch(read('clip-editor.js')+read('app.js')+read('server.js'),/Vídeo e legendas|aprimoramentos|Preparar IA local”/);
   assert.match(read('project-review.js'),/'review','editor'\]\.includes\(event\.detail\.page\)\) refreshStoredProjects/);
+});
+test('Configurações mostra um assunto por vez e as opções à vista',()=>{
+  const look=require('./settings-look');
+  assert.equal(look.asPills(['Centro','Esquerda','Direita']),true);
+  assert.equal(look.asPills(['Automático','Rigoroso','Flexível','Desligado']),true);
+  assert.equal(look.asPills(['Automático','AMD AMF','NVIDIA NVENC','Intel Quick Sync','Processador']),false,'lista grande continua lista');
+  assert.equal(look.asPills(['Qwen 3.5 · 9B · Recomendado','Qwen 4 · 35B (≈37 GB) · PC potente']),false);
+  const ids=new Set([...read('index.html').matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+  assert.deepEqual(Object.keys(look.ICONS).filter(id=>!ids.has(id)&&id!=='thumbnail-limit'&&!/^[qa]-/.test(id)),[]);
+  assert.match(read('index.html'),/settings-look\.js/);assert.match(read('server.js'),/'settings-look\.js'/);
+});
+test('Onde treinar continua escolhido ao reabrir o app',()=>{
+  const ui=read('pilot-ui.js');assert.match(ui,/saved\('train'\)/);assert.match(ui,/remember\('train'/);
 });

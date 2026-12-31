@@ -101,5 +101,20 @@ Medir antes e depois, com a mesma amostra; ganhos abaixo são estimativas.
 | 4.4 | PC sem placa: escolha "Mais rápido" ou "Mais preciso", pular silêncio | 3 a 5× na transcrição |
 | 4.5 | Exportar 2 cortes ao mesmo tempo quando a placa de vídeo codifica | cerca de 1,5× |
 
+### Resultado (feito em 31/12/2026)
+Hardware: Ryzen 7 5700X, RX 5700 XT 8 GB, 32 GB. Vídeo: 200 s de uma amostra real, sem anotação de cortes. Uma rodada por medida.
+
+| Medida | Antes | Depois |
+|---|---|---|
+| Transcrição de 180 s, placa | 37 s | 22 s (12 s em "Mais rápida") |
+| Modo Normal até ter os cortes | 96 s e nenhum corte (44 s só carregando a IA) | 39 s, 2 cortes |
+| Exportar 1 corte de 60 s, perfil Leve | 51 s | 20 a 25 s |
+| Exportar 3 cortes de 20 s | 21 s, um por vez | 17 s, dois por vez |
+| Transcrição de 60 s sem placa, versão compacta | 94 s com 2 núcleos | 59 s com 4 |
+
+- IA leve contra a completa na régua inventada, 18 histórias: 16 contra 15 em 45 s; 11 contra 12 no automático.
+- 4.2 já existia e continua desligada: o efeito no editor não foi medido. 4.3 só vale com a 4.2, então não entrou.
+- 4.4: sem placa, "Mais rápida" só ganha 28% (42 s contra 59 s, 8 núcleos). Virou escolha, não padrão. Pular silêncio não entrou.
+
 ## Fora do plano
 Servidor próprio, conta paga, assinatura digital, envio automático pelo site das redes.

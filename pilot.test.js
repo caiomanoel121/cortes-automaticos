@@ -20,7 +20,9 @@ test('versões de capa isoladas e restauráveis',t=>{
 test('proteção reage à pressão e evita oscilar',()=>{
  const assess=pilot.pressure();
  assert.equal(assess(.04),true);assert.equal(assess(.12),true);assert.equal(assess(.25),false);
- assert.equal(pilot.threads({profile:'light'},16,false),2);
+ assert.equal(pilot.threads({profile:'light'},16,false),4,'um quarto do processador');
+ assert.equal(pilot.threads({profile:'light'},4,false),1);
+ assert.equal(pilot.threads({profile:'light'},32,false),4);
  assert.equal(pilot.threads({profile:'fast'},16,true),1);
  assert.equal(pilot.threads({profile:'custom',cpuThreads:32},8,false),8);
 });

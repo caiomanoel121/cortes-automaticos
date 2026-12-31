@@ -5,26 +5,22 @@
   const section = document.createElement('details');
   section.className = 'storage-settings';
   section.innerHTML = `<summary>Componentes do app</summary>
-    <div class="storage-fields">
-      <div class="storage-row" id="maintenance-results"></div>
-      <button type="button" class="secondary" id="maintenance-check">Verificar integridade (SHA-256)</button>
-      <small>O reparo cria uma nova pasta com uma cópia verificada do pacote local. Reserve 450 MiB. As cópias anteriores são preservadas. Feche e abra o Cortes para aplicar a mudança.</small>
-      <button type="button" class="ai-action" id="maintenance-repair">Reparar em outra pasta…</button>
-      <button type="button" class="secondary" id="maintenance-restore">Voltar aos componentes do pacote</button>
-      <small role="status"></small>
+    <div>
+      <div class="opt"><span><b>Conferir os arquivos</b><small role="status">Procura arquivos faltando ou estragados.</small></span><button type="button" class="secondary" id="maintenance-check">Conferir</button></div>
+      <div id="maintenance-results"></div>
+      <div class="opt"><span><b>Reparar</b><small>Copia os componentes para outra pasta. Reserve 450 MB.</small></span><button type="button" class="secondary" id="maintenance-repair">Reparar…</button></div>
+      <div class="opt"><span><b>Voltar ao original</b><small>Usa os componentes que vieram com o app.</small></span><button type="button" class="secondary" id="maintenance-restore">Voltar</button></div>
     </div>`;
-  panel.append(section);
+  panel.querySelector('.opts').append(section);
   const thumbnails = document.createElement('details');
   thumbnails.className = 'settings-group';
   document.getElementById('thumbnail-slot').append(thumbnails);
-  thumbnails.innerHTML = `<summary>Espaço das miniaturas</summary>
-      <div class="storage-row">
-        <label for="thumbnail-limit">Limite total das miniaturas de revisão (MiB)</label>
-        <input id="thumbnail-limit" type="number" min="1" max="10240" step="1" placeholder="Sem limite total">
-        <small>Ao mudar o limite e ao iniciar o app, as miniaturas mais antigas serão removidas até atingir o limite. Deixe em branco para desativar. As miniaturas são recriadas durante a revisão. Vídeos, cortes e modelos são preservados.</small>
-      </div>
-      <button type="button" class="secondary" id="maintenance-clear">Limpar miniaturas</button>
-      <small role="status"></small>`;
+  thumbnails.innerHTML = `<summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/><circle cx="15.500" cy="9" r="1.500"/></svg><span><b>Miniaturas</b><small>Espaço usado pelas imagens da revisão</small></span></summary>
+      <div class="opts"><label class="opt">
+        <span><b>Limite em MB</b><small>Vazio é sem limite. Vídeos e cortes ficam.</small></span>
+        <input id="thumbnail-limit" type="number" min="1" max="10240" step="1" placeholder="Livre">
+      </label>
+      <div class="opt"><span><b>Limpar agora</b><small role="status">O app cria de novo quando precisar.</small></span><button type="button" class="secondary" id="maintenance-clear">Limpar miniaturas</button></div></div>`;
   const results = section.querySelector('#maintenance-results');
   const notices = [section, thumbnails].map(box => box.querySelector('[role="status"]'));
   const say = text => { for (const notice of notices) notice.textContent = text; };

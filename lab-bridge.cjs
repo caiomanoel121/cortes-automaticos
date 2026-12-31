@@ -72,7 +72,7 @@ function defaults(root) {
       adaptiveContext:true, twoPassRanking:false, device:-1, concurrency:1, memoryLimitPercent:92, encoder:'auto', priority:'normal'},
     videoEnhancements:{learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false,
       useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:true, vulkanDir:'',
-      sceneSnap:false, trimPauses:false, wordCaptions:false, recognitionCleanup:true, preciseCaptions:false,
+      sceneSnap:false, trimPauses:false, wordCaptions:true, recognitionCleanup:true, preciseCaptions:false,
       preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing:'center',
       speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(root,'advanced-ai'), autoPython:true}
   };

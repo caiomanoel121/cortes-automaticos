@@ -130,4 +130,13 @@ function countNotice(found,wanted){
   if(!found||!(Number(wanted)>found))return '';
   return 'Encontramos '+found+(found===1?' momento bom':' momentos bons')+' dos '+wanted+' pedidos. Os mais fracos ficaram de fora.';
 }
-module.exports={countNotice,trimmed,sentenceLines,friendlyAudioError,spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
+// Ajusta uma faixa de falas à duração pedida, sem exigir pausa ou ponto nas bordas.
+function fitLines(segments,first,last,{min,max}) {
+  const seconds = () => segments[last].end-segments[first].start;
+  while (seconds() > max && last > first) last--;
+  while (seconds() < min && last+1 < segments.length && segments[last+1].end-segments[first].start <= max) last++;
+  while (seconds() < min && first > 0 && segments[last].end-segments[first-1].start <= max) first--;
+  return seconds() >= min && seconds() <= max ? {first,last} : null;
+}
+
+module.exports={fitLines,countNotice,trimmed,sentenceLines,friendlyAudioError,spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};

@@ -15,7 +15,7 @@ async function commands(clip,keep,{input={},media,reframe,fail,missing}={}){
     composition:require(root+'/editor-layout'),looks:require(root+'/caption-looks'),singleWords:require(root+'/caption-words').singleWords,editorEffects:require(root+'/clip-effects'),renderEffects:require(root+'/clip-render-effects'),
     transitions:require(root+'/transitions'),clipTime:require(root+'/clip-time'),clipSource:fs.existsSync(root+'/clip-source.js')?require(root+'/clip-source'):null,
     voiceClean:fs.existsSync(root+'/voice-clean.js')?require(root+'/voice-clean'):null,backdrop:{...require(root+'/backdrop'),available:()=>true,frameRate:async()=>({rate:'30/1',fps:30}),mask:async o=>{calls.push(['recorte','matte.cjs',o.picture]);return 'pasta/recorte.nut'}},learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
-    tool:n=>n,TOOLS:'tools',EDITOR_ASSETS:'assets',processingPreferences:()=>({profile:'balanced',device:'auto'}),diag:null,lowMemory:()=>false,processingThreads:()=>4,
+    tool:n=>n,TOOLS:'tools',EDITOR_ASSETS:'assets',processingPreferences:()=>({profile:'balanced',device:'auto'}),diag:null,scheduler:{exporting:()=>({hardware:false})},lowMemory:()=>false,processingThreads:()=>4,
     speakerReframePython:()=>reframe?'python':null,createVideoEncoder:()=>{throw Error('largura')},wrapTitle:s=>s,WeakMap,
     encodeVideo:async(run,before,after)=>run([...before,'<codec>',...after],()=>{})};
   vm.createContext(context);

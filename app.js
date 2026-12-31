@@ -86,8 +86,8 @@ async function api(url, body) {
 async function checkTools() {
   try {
     const status = await api('/api/status');
-    $('#tools-state').textContent = status.ready ? 'yt-dlp, FFmpeg e Whisper instalados' : 'Ferramentas do app ausentes';
-    $('#tools-state').style.color = status.ready ? '#33815c' : '#a86e31';
+    $('#tools-state').textContent = status.ready ? 'Tudo instalado.' : 'Ferramentas do app ausentes';
+    $('#tools-state').style.color = status.ready ? '#7ee2a8' : '#ffc46b';
     if (status.job) {
       window.cortesLayout.restoreJob(status.job);
       renderJob(status.job);
@@ -97,9 +97,10 @@ async function checkTools() {
   }
 }
 const verifyModel=document.createElement('button');
-verifyModel.textContent='Verificar e reparar modelo';
+verifyModel.textContent='Conferir a IA';
 verifyModel.type='button';verifyModel.className='secondary';
-$('#settings-diagnostics').append(verifyModel);
+const verifyRow=document.createElement('div');verifyRow.className='opt opt-full';verifyRow.innerHTML='<span><b>Arquivos da IA</b><small>Confere e conserta a IA instalada.</small></span>';verifyRow.append(verifyModel);
+$('#settings-diagnostics .opts').append(verifyRow);
 verifyModel.onclick=async()=>{
   const model=modelSelect.value;
   verifyModel.disabled=true;verifyModel.textContent='Verificando as camadas do modelo…';
@@ -110,7 +111,7 @@ verifyModel.onclick=async()=>{
       await api('/api/ollama/repair',{model});await checkOllama();
     }
   }catch(e){toast(e.message)}
-  finally{verifyModel.disabled=false;verifyModel.textContent='Verificar e reparar modelo'}
+  finally{verifyModel.disabled=false;verifyModel.textContent='Conferir a IA'}
 };
 const labModels = typeof window.labCall === 'function';
 const manualModel = $('#manual-model');
@@ -1608,7 +1609,7 @@ async function loadVideoEnhancements() {
     $('#precise-captions').checked = videoEnhancements.preciseCaptions === true;
     $('#precise-scope').value = videoEnhancements.preciseScope || 'selected';
     $('#download-resolution').value = videoEnhancements.downloadResolution || 0;
-    $('#transcription-model').value = videoEnhancements.transcriptionModel || 'auto';
+    $('#transcription-model').value = videoEnhancements.transcriptionModel || 'large-v3';
     if (videoEnhancements.transcriptionModel === 'large-v3') $('#caption-model').value = 'large-v3';
     if (videoEnhancements.transcriptionModel === 'groq-large-v3') $('#groq-captions-settings').open = true;
     window.cortesSecure.groqCaptionsKeyStatus().then(paintGroqCaptionsKey).catch(error => {
@@ -1632,7 +1633,7 @@ async function saveVideoEnhancements(){videoEnhancements=await window.cortesSecu
 function updateWhisperVulkanStatus() {
   const active = videoEnhancements.whisperVulkan === true;
 
-  $('#whisper-vulkan-status').textContent = active ? 'GPU Vulkan priorizada. Confira o resultado em Diagnóstico.' : 'Whisper usando a CPU.';
+  $('#whisper-vulkan-status').textContent = active ? 'Usando a placa de vídeo.' : 'Usando o processador.';
 }
 
 $('#enable-whisper-vulkan').onclick = async () => {

@@ -127,3 +127,49 @@ test('avisa quando há menos momentos bons do que o pedido',()=>{
   assert.equal(countNotice(1,3),'Encontramos 1 momento bom dos 3 pedidos. Os mais fracos ficaram de fora.');
   for(const args of [[3,3],[2,'max'],[0,3],[4,3]])assert.equal(countNotice(...args),'');
 });
+
+test('fala sem pausa nem ponto final ainda vira corte, dentro da duração',()=>{
+  const {fitLines}=require('./clip-checks');
+  const lines=Array.from({length:18},(_,i)=>({start:i*11,end:i*11+11,text:'fala sem ponto '+i})),range={min:15,max:180};
+  assert.deepEqual(fitLines(lines,5,12,range),{first:5,last:12});
+  assert.deepEqual(fitLines(lines,0,17,range),{first:0,last:15});
+  assert.deepEqual(fitLines(lines,3,3,range),{first:3,last:4});
+  assert.deepEqual(fitLines(lines,17,17,range),{first:16,last:17});
+  assert.equal(fitLines(lines.slice(0,1),0,0,range),null);
+  assert.equal(fitLines([{start:0,end:200,text:'bloco único'}],0,0,range),null);
+});
+
+test('modelo já conferido não é lido inteiro de novo ao reabrir o app',async t=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),tools=require('./subtitle-tools');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'conferido-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'m.bin');fs.writeFileSync(file,'abc');
+  assert.equal(tools.wasVerified(file,'h1'),false);
+  tools.markVerified(file,'h1');
+  assert.equal(tools.wasVerified(file,'h1'),true);
+  assert.equal(tools.wasVerified(file,'h2'),false,'versão nova do modelo é conferida');
+  fs.writeFileSync(file,'abcd');assert.equal(tools.wasVerified(file,'h1'),false,'arquivo alterado é conferido');
+  fs.writeFileSync(path.join(dir,'conferidos.json'),'{quebrado');assert.equal(tools.wasVerified(file,'h1'),false);
+});
+
+test('a transcrição usa a busca curta e não carrega o texto anterior',()=>{
+  const {WHISPER_SEARCH}=require('./subtitle-tools'),fs=require('node:fs');
+  assert.deepEqual(WHISPER_SEARCH,['-bs','2','-bo','2','-mc','0']);
+  const blocks=fs.readFileSync('server.js','utf8').split('async function transcribeWhisperBlocks')[1].slice(0,2200);
+  assert.match(blocks,/WHISPER_SEARCH/);
+  assert.match(blocks,/JSON\.stringify\(\['whisper',[^\]]*WHISPER_SEARCH/,'blocos da busca antiga não se misturam com os novos');
+});
+
+test('a transcrição tem as escolhas mais precisa e mais rápida, sem nome de modelo na tela',()=>{
+  const fs=require('node:fs'),{transcriptionChoice,alignmentPreset,models}=require('./subtitle-tools');
+  assert.equal(transcriptionChoice('rapida'),'rapida');
+  for(const old of [undefined,'auto','turbo','medium','large-v3'])assert.equal(transcriptionChoice(old),'large-v3','escolha antiga: '+old);
+  assert.ok(models.get('rapida').limit<600_000_000);
+  assert.equal(alignmentPreset('rapida'),'large.v3.turbo');assert.equal(alignmentPreset('large-v3'),'large.v3');
+  const select=fs.readFileSync('index.html','utf8').match(/<select[^>]*id="transcription-model"[\s\S]*?<\/select>/)[0];
+  assert.doesNotMatch(select,/hidden/);assert.match(select,/>Mais precisa</);assert.match(select,/value="rapida">Mais rápida</);
+});
+test('a transcrição sempre marca o tempo de cada palavra',()=>{
+  const fs=require('node:fs'),main=fs.readFileSync('electron-main.js','utf8');
+  assert.doesNotMatch(main,/wordCaptions: ?(false|value)/);
+  assert.match(main,/videoEnhancements\.wordCaptions = true/);
+});

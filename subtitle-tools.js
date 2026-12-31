@@ -15,10 +15,25 @@ const models = new Map([
     hash: '64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2',
     base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/'
   }],
+  // Menor: ouve em cerca de metade do tempo com placa de vídeo, mas engole algumas palavras.
+  ['rapida', { label: 'Whisper Large-v3 Turbo', file: 'ggml-large-v3-turbo-q5_0.bin', limit: 590_000_000,
+    hash: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2', base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/98aa99a/' }],
   [GROQ_CAPTIONS, { label:'Groq · Whisper Large-v3' }],
   [DEEPGRAM_CAPTIONS, { label:'Deepgram · Nova-3' }],
 ]);
-const verified = new Map();
+// Ler 3 GB a cada abertura custava de 3 a 30 segundos. O arquivo só é conferido de novo se mudar.
+const verifiedList = file => path.join(path.dirname(file),'conferidos.json');
+const verifiedMark = (file,hash) => { const s = fs.statSync(file); return [hash,s.size,s.mtimeMs,s.ctimeMs].join(':'); };
+function readVerified(file) {
+  try { return JSON.parse(fs.readFileSync(verifiedList(file),'utf8')) || {}; } catch { return {}; }
+}
+function wasVerified(file,hash) {
+  try { return readVerified(file)[path.basename(file)] === verifiedMark(file,hash); } catch { return false; }
+}
+function markVerified(file,hash) {
+  try { fs.writeFileSync(verifiedList(file),JSON.stringify({...readVerified(file),[path.basename(file)]:verifiedMark(file,hash)})); }
+  catch (error) { console.warn('Conferência do modelo:',error.message); }
+}
 
 async function prepareModel(dir, modelId, signal, update) {
   const model = models.get(modelId);
@@ -39,13 +54,13 @@ async function prepareModel(dir, modelId, signal, update) {
     return null;
   });
   if (existing?.isFile() && existing.size > 0 && existing.size <= model.limit) {
-    const mark = existing.size + ':' + existing.mtimeMs;
-    if (verified.get(file) === mark) return file;
+
+    if (wasVerified(file,model.hash)) return file;
     update('Conferindo o modelo ' + model.label + '…');
     const digest = crypto.createHash('sha256');
     for await (const chunk of fs.createReadStream(file, { signal })) digest.update(chunk);
     if (digest.digest('hex') === model.hash) {
-      verified.set(file, mark);
+      markVerified(file,model.hash);
       return file;
     }
   }
@@ -77,7 +92,7 @@ async function prepareModel(dir, modelId, signal, update) {
     signal.throwIfAborted();
     await fs.promises.rename(temp, file);
     const stat = await fs.promises.stat(file);
-    verified.set(file, stat.size + ':' + stat.mtimeMs);
+    markVerified(file,model.hash);
     return file;
   } finally {
     await fs.promises.rm(temp, { force: true }).catch(() => {});
@@ -257,7 +272,12 @@ function phraseWords(phrase,from,to,after = from,until = to) {
   });
 }
 
-module.exports = {phraseWords, clipWords, repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
+// Carregar o texto anterior fazia frases inteiras se repetirem. Sem isso, dois caminhos de busca
+// dão quase o mesmo texto que cinco (2,7% de diferença) em bem menos tempo.
+const WHISPER_SEARCH = ['-bs','2','-bo','2','-mc','0'];
+const transcriptionChoice = value => value === 'rapida' ? 'rapida' : 'large-v3';
+const alignmentPreset = modelId => modelId === 'rapida' ? 'large.v3.turbo' : 'large.v3';
+module.exports = {transcriptionChoice,alignmentPreset,WHISPER_SEARCH,wasVerified,markVerified,phraseWords, clipWords, repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
 
 
 

@@ -119,6 +119,7 @@
       "pix-qrcode.png",
       "maintenance.js",
       "maintenance-ui.js",
+      "settings-look.js",
       "scheduler.js",
       "engagement.js",
       "pilot.js",

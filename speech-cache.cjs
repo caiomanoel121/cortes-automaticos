@@ -18,7 +18,7 @@ function native(request,signal){
  });
 }
 // Threads change speed, not text, and vary when hardware detection fails.
-const keyOptions=({modelId,language,splitWords,vulkan,profile,gpu})=>[modelId,language,splitWords,vulkan,profile,gpu];
+const keyOptions=({modelId,language,splitWords,vulkan,profile,gpu})=>[modelId,language,splitWords,vulkan,profile,gpu,require('./subtitle-tools').WHISPER_SEARCH.join(' ')];
 async function slice(file,ids,signal){
  const result=await native({action:'slice',file,ids},signal);
  if(result.count!==ids.length)throw Error('Blocos incompletos');

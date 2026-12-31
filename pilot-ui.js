@@ -4,17 +4,21 @@ const el=id=>document.getElementById(id);
 const create=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 function remember(k,v){document.cookie='pilot_'+k+'='+v+'; max-age=31536000; path=/; SameSite=Strict'}
 const saved=k=>document.cookie.split('; ').find(c=>c.startsWith('pilot_'+k+'='))?.split('=')[1];
-const settings=create('details','');settings.className='quality-options pilot-extra';
-settings.append(create('summary','Análise e assistência de IA'));
+const settings=el('analysis-options');
+settings.append(create('h3','O que a análise procura'));
 const toggles={};
-for(const [k,label] of Object.entries({moments:'Destaques da transcrição',hooks:'Ganchos adaptativos',audio:'Picos de áudio',retention:'Estimativa de interesse'})){
- const field=create('label',label),input=document.createElement('input');
- input.type='checkbox';input.checked=saved(k)!=='0';input.onchange=()=>remember(k,+input.checked);
- toggles[k]=input;field.prepend(input);settings.append(field);
+for(const [k,label] of Object.entries({moments:'Momentos marcantes da fala',hooks:'Começos que prendem',audio:'Picos de som',retention:'Interesse estimado'})){
+ const field=create('label',''),name=create('span',''),input=document.createElement('input');
+ field.className='opt opt-mini';name.append(create('b',label));field.append(name);
+ input.type='checkbox';input.dataset.analysis=k;input.checked=saved(k)!=='0';input.onchange=()=>remember(k,+input.checked);
+ toggles[k]=input;field.append(input);settings.append(field);
 }
-const learning=create('button','Configurar aprendizado por perfil');learning.type='button';learning.className='secondary';
-learning.onclick=()=>window.cortesLayout.showPage('settings',{target:'memory-profile'});settings.append(learning);
-document.querySelector('.cut-extras').append(settings);
+
+
+
+const train=el('rank-training-mode');
+if([...train.options].some(o=>o.value===saved('train')))train.value=saved('train');
+train.addEventListener('change',()=>remember('train',train.value));
 function performanceFields(){
  const custom=el('performance-profile').value==='custom';
  el('pilot-device').closest('label').hidden=!custom||el('pilot-encoder').value!=='nvenc';

@@ -18,6 +18,14 @@ function parallelism(pref,threads) {
     ? Math.min(count,threads) : 1;
 }
 
+// The video card encodes in every profile, because it also leaves the processor free.
+// Two clips at a time only with a card, a processor to feed it and memory to spare.
+function exporting(pref,{gpu,threads,low}) {
+  const custom = pref.profile === 'custom';
+  return {hardware:!low && !(custom && pref.encoder === 'cpu'),
+    together:custom ? parallelism(pref,threads) : gpu && threads >= 4 && !low ? 2 : 1};
+}
+
 // Render into staging in parallel. Drain every child before cleanup on
 // failure, and publish/checkpoint only in the original proposal order.
 async function batches(items,capacity,work,signal) {
@@ -41,4 +49,4 @@ async function batches(items,capacity,work,signal) {
 function directRead(pref,totalBytes,modelBytes = 0) {
   return totalBytes >= 15*1024**3 && modelBytes <= totalBytes*.6 && pref.gpuMode !== 'cpu' && pref.gpuMode !== 'manual';
 }
-module.exports={directRead,memoryMonitor,parallelism,batches};
+module.exports={exporting,directRead,memoryMonitor,parallelism,batches};

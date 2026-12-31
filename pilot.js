@@ -35,7 +35,7 @@ function pressure(){
 }
 function threads(pref,available,low){
   if(low)return 1;
-  if(pref.profile==='light')return Math.max(1,Math.min(2,Math.floor(available/4)));
+  if(pref.profile==='light')return Math.max(1,Math.min(4,Math.floor(available/4)));
   if(pref.profile==='fast')return Math.max(1,Math.ceil(available*.75));
   return Math.min(available,Number.isInteger(pref.cpuThreads)&&pref.cpuThreads>0?pref.cpuThreads:4);
 }

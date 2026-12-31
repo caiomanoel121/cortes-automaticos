@@ -74,3 +74,8 @@ test('chave do cache ignora threads e separa modelo, idioma, palavras e GPU',asy
  for(const change of [{modelId:'large-v3-turbo'},{language:'auto'},{splitWords:true},{gpu:false}])
   assert.equal((await read(change)).cacheHit,undefined,JSON.stringify(change));
 });
+
+test('mudar a busca da transcrição refaz o cache',()=>{
+ const {keyOptions}=require('./speech-cache.cjs');
+ assert.ok(keyOptions({modelId:'large-v3'}).includes('-bs 2 -bo 2 -mc 0'));
+});

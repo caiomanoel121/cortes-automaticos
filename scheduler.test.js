@@ -76,3 +76,14 @@ test('a exportação solta só os modelos do Ollama privado',async()=>{
   await load({exitCode:null})();
   assert.deepEqual(calls,['local/api/ps',{model:'qwen3.5:9b',keep_alive:0,stream:false}]);
 });
+
+test('a placa de vídeo exporta em todos os perfis e dois cortes por vez',()=>{
+  const {exporting}=require('./scheduler');
+  assert.deepEqual(exporting({profile:'light'},{gpu:true,threads:8}),{hardware:true,together:2});
+  assert.deepEqual(exporting({profile:'fast'},{gpu:true,threads:8}),{hardware:true,together:2});
+  assert.deepEqual(exporting({profile:'light'},{gpu:false,threads:8}),{hardware:true,together:1},'sem placa, um por vez');
+  assert.deepEqual(exporting({profile:'light'},{gpu:true,threads:2}),{hardware:true,together:1},'processador pequeno, um por vez');
+  assert.deepEqual(exporting({profile:'light'},{gpu:true,threads:8,low:true}),{hardware:false,together:1},'pouca memória livre');
+  assert.deepEqual(exporting({profile:'custom',encoder:'cpu',concurrency:3},{gpu:true,threads:8}),{hardware:false,together:3},'a escolha da pessoa vale');
+  assert.deepEqual(exporting({profile:'custom',encoder:'auto'},{gpu:true,threads:8}),{hardware:true,together:1});
+});

@@ -333,3 +333,132 @@
 #app-shell #cover-frames .cover-frame { flex:1; width:0; }
 .new-stage { position:sticky; top:64px; align-self:start; box-sizing:border-box; height:calc(100vh - 64px); min-height:540px; }
 #app-shell #status-card #progress-panel { padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+
+/* Configurações: cartões coloridos com linhas simples, sem caixa dentro de caixa */
+#app-settings [data-settings-panel=general] { --k:#5b1fb0; --k2:#3b1577; }
+#app-settings [data-settings-panel=ai] { --k:#0b6b63; --k2:#0a4540; }
+#app-settings [data-settings-panel=advanced] { --k:#a5480b; --k2:#6b2f08; }
+#app-shell #app-settings .settings-group { overflow:hidden; padding:0; border:0; border-radius:22px; background:var(--painel); }
+#app-shell #app-settings .settings-group > summary { position:relative; isolation:isolate; gap:18px; min-height:92px; margin:0; padding:16px 26px 16px 20px; background:var(--k); overflow:hidden; }
+#app-shell #app-settings .settings-group > summary::before { content:""; position:absolute; inset:0; z-index:-1; background:#ffffff1a; clip-path:polygon(0 0,100% 0,100% 22%,0 74%); transition:transform .25s; }
+#app-shell #app-settings .settings-group > summary:hover::before { transform:translateY(-8px); }
+#app-shell #app-settings .settings-group > summary > svg { flex:none; box-sizing:border-box; width:56px; height:56px; padding:13px; border-radius:16px; background:var(--tinta); fill:none; stroke:var(--texto); stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#app-shell #app-settings .settings-group > summary > span { flex:1; min-width:0; }
+#app-shell #app-settings .settings-group > summary b { display:block; font:700 27px/1.05 var(--titulo); font-stretch:75%; color:var(--texto); }
+#app-shell #app-settings .settings-group > summary small { display:block; margin-top:4px; font:400 14px/1.35 var(--corpo); font-stretch:100%; color:#ffffffe0; }
+#app-shell #app-settings .opts { padding:8px 26px 18px; }
+#app-shell #app-settings .opts > .hint { margin:12px 0 4px; padding:0; }
+#app-shell #app-settings .opts h3 { margin:26px 0 2px; font:700 24px/1.1 var(--titulo); font-stretch:75%; }
+#app-shell #app-settings .opt { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px 24px; min-height:68px; margin:0; padding:12px 0; border:0; border-radius:0; background:none; font:400 15px/1.4 var(--corpo); }
+#app-shell #app-settings .opt:is([hidden],.hidden) { display:none; }
+#app-shell #app-settings label.opt { cursor:pointer; }
+#app-shell #app-settings .opt + .opt, #app-shell #app-settings .opt + #manual-python > .opt { border-top:1px solid #ffffff1f; }
+#app-shell #app-settings .opt b { display:block; font:700 17px/1.3 var(--corpo); color:var(--texto); }
+#app-shell #app-settings .opt small { display:block; margin:2px 0 0; padding:0; font:400 14px/1.45 var(--corpo); color:var(--suave); }
+#app-shell #app-settings .opt small:empty { display:none; }
+#app-shell #app-settings .opt > select { width:250px; margin:0; }
+#app-shell #app-settings .opt > input[type=number] { width:110px; margin:0; text-align:center; }
+#app-shell #app-settings .opt > input[type=checkbox] { margin:0; }
+#app-shell #app-settings .opt-wide { grid-template-columns:minmax(0,1fr); }
+#app-shell #app-settings .opt-folder { display:flex; flex-wrap:wrap; gap:10px; }
+#app-shell #app-settings .opt-folder > input { flex:1 1 220px; min-width:0; margin:0; }
+#app-shell #app-settings .opts .storage-settings { margin:4px 0 0; padding:0; border:0; border-top:1px solid #ffffff1f; border-radius:0; background:none; }
+#app-shell #app-settings .opts .storage-settings > summary { min-height:56px; margin:0; padding:0 6px 0 0; font:700 17px/1.3 var(--corpo); font-stretch:100%; }
+#app-shell #app-settings #model-options { margin:0; padding:0; border:0; background:none; }
+#app-shell #app-settings #model-options :is(.ai-detail,.ai-model-note) { padding:0; }
+@media (max-width:760px) {
+  #app-shell #app-settings .opt:has(> select) { grid-template-columns:minmax(0,1fr); }
+  #app-shell #app-settings .opt > select { width:100%; }
+}
+#app-shell #app-settings .settings-group[open] { padding:0; }
+#app-shell #app-settings .opt > input[type=text] { width:250px; margin:0; }
+#app-shell #app-settings .settings-group > div[id=support-slot] { padding:0; background:none; }
+#app-shell #app-settings :is(#thumbnail-slot,#support-slot) { padding:0; border:0; background:none; }
+#app-shell #app-settings .opts :is(#local-ai-settings,#api-ai-settings) { margin:0; padding:6px 0 16px; border:0; background:none; }
+#app-shell #app-settings .opts :is(.ai-detail,.ai-model-note,.feedback-totals,#model-plan-notice) { margin:0; padding:4px 0; border:0; background:none; color:var(--suave); font:400 14px/1.45 var(--corpo); }
+#app-shell #app-settings .opts :is(.ai-detail,.ai-model-note,.feedback-totals):empty { display:none; }
+#app-shell #app-settings .settings-group > summary > .ai-badge { flex:none; width:auto; padding:6px 14px; border:0; border-radius:99px; background:var(--tinta); color:var(--texto); font:600 14px/1.3 var(--corpo); }
+#app-shell #app-settings .opt b > label { margin:0; font:inherit; color:inherit; }
+#app-shell #app-settings .opts #maintenance-results:empty { display:none; }
+/* Parte aberta das Configurações: blocos compactos lado a lado. */
+#app-shell #app-settings .settings-group { border-radius:18px; }
+#app-shell #app-settings .settings-group > summary { min-height:68px; padding:10px 20px 10px 12px; }
+#app-shell #app-settings .settings-group > summary > svg { width:46px; height:46px; padding:11px; border-radius:13px; }
+#app-shell #app-settings .settings-group > summary b { font-size:23px; }
+#app-shell #app-settings .settings-group > summary small { font-size:13px; }
+#app-shell #app-settings .opts { display:flex; flex-wrap:wrap; gap:8px; padding:12px; }
+#app-shell #app-settings .opts > * { flex:1 1 100%; min-width:0; }
+#app-shell #app-settings .opts [hidden] { display:none !important; }
+#app-shell #app-settings .opts :is(#analysis-options,#model-options,#local-ai-settings,#api-ai-settings,#manual-python):not(.hidden,[hidden]) { display:contents; }
+#app-shell #app-settings .opts .opt { flex:1 1 300px; display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:58px; margin:0; padding:8px 10px 8px 14px; border:0; border-radius:12px; background:#ffffff0d; }
+#app-shell #app-settings .opts .opt:is(.hidden,[hidden]) { display:none; }
+#app-shell #app-settings .opts label.opt:hover { background:#ffffff17; }
+#app-shell #app-settings .opts .opt > span { flex:1 1 auto; min-width:0; }
+#app-shell #app-settings .opts .opt b { font-size:15px; line-height:1.25; }
+#app-shell #app-settings .opts .opt small { font-size:13px; line-height:1.3; }
+#app-shell #app-settings .opts .opt-mini { flex-basis:220px; min-height:48px; }
+#app-shell #app-settings .opts .opt > select { flex:0 1 auto; width:auto; max-width:190px; min-height:38px; height:38px; margin:0; padding-block:0; border-color:transparent; border-radius:10px; font-size:14px; text-overflow:ellipsis; }
+#app-shell #app-settings .opts .opt > input:is([type=number],[type=text]) { flex:none; width:96px; min-height:38px; height:38px; margin:0; border-color:transparent; border-radius:10px; font-size:14px; }
+#app-shell #app-settings .opts .opt > input[type=text] { width:150px; }
+#app-shell #app-settings .opts .opt button { flex:none; width:auto; min-height:38px; margin:0; padding:0 14px; border-radius:10px; font-size:14px; }
+#app-shell #app-settings .opts .opt-wide { flex-basis:100%; }
+#app-shell #app-settings .opts .opt-wide > span { flex:0 0 230px; }
+#app-shell #app-settings .opts .opt-wide .opt-folder { flex:1 1 auto; min-width:0; gap:8px; }
+#app-shell #app-settings .opts .opt-folder input { min-width:0; min-height:38px; height:38px; margin:0; font-size:14px; }
+#app-shell #app-settings .opts .opt-folder input[readonly] { border-color:transparent; background:none; text-align:right; text-overflow:ellipsis; color:var(--suave); }
+#app-shell #app-settings .opts h3 { margin:8px 4px 0; font-size:18px; }
+#app-shell #app-settings .opts .hint { margin:0 4px; font-size:13px; }
+#app-shell #app-settings .opts :is(.hint,.ai-detail,.ai-model-note,small,strong):empty { display:none; }
+#app-shell #app-settings .opts .storage-settings { margin:0; padding:0; border:0; border-radius:12px; background:#ffffff0d; }
+#app-shell #app-settings .opts .storage-settings > summary { min-height:46px; padding:0 14px; font-size:15px; }
+#app-shell #app-settings .opts .storage-settings .opt { background:none; }
+@media (max-width:760px) {
+  #app-shell #app-settings .opts .opt-wide { flex-wrap:wrap; }
+  #app-shell #app-settings .opts .opt-wide > span { flex-basis:100%; }
+  #app-shell #app-settings .opts .opt:has(> select) { flex-direction:row; }
+  #app-shell #app-settings .opts .opt > select { width:auto; max-width:55%; }
+}
+#app-shell #app-settings .opts .opt > input[type=checkbox] { order:2; flex:none; }
+#app-shell #app-settings .opts .youtube-session-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; width:auto; }
+#app-shell #app-settings .opts #model-plan-mode { display:none; }
+#app-shell #app-settings .opts label.opt > input[type=checkbox] { order:2 !important; }
+#app-shell #app-settings .opts .opt > select { flex-shrink:0; max-width:230px; padding-inline:12px 34px; }
+#app-shell #app-settings .opts .opt-mini { flex-basis:300px; }
+#app-shell #app-settings .opts label.opt { flex-direction:row !important; }
+#app-shell #app-settings .opts .opt-full { flex-basis:100%; }
+/* Configurações na mesma linguagem do Criar: cartões com ícone, palco colorido e opções à vista. */
+#app-shell #app-settings .group-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:10px; margin-bottom:14px; }
+#app-shell #app-settings .group-tabs button { display:grid; justify-items:start; align-content:space-between; gap:10px; min-height:92px; margin:0; padding:14px; border:0; border-radius:16px; background:var(--painel); color:var(--texto); font:700 18px/1.05 var(--titulo); font-stretch:75%; text-align:left; transition:transform .15s,background .15s; }
+#app-shell #app-settings .group-tabs button:hover { background:var(--k); transform:translateY(-2px); }
+#app-shell #app-settings .group-tabs button[aria-pressed=true] { background:var(--texto); color:var(--tinta); }
+#app-shell #app-settings .group-tabs svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#app-shell #app-settings .group-tabs button[aria-pressed=true] svg { stroke:var(--k); }
+#app-shell #app-settings .settings-group:not([open]) { display:none; }
+#app-shell #app-settings .settings-group[open] { position:relative; margin:0; border-radius:22px; background:linear-gradient(158deg,#ffffff14 0 38%,transparent 38.200%) , var(--k); }
+#app-shell #app-settings .settings-group > summary { min-height:0; padding:24px 24px 8px; background:none; cursor:default; pointer-events:none; }
+#app-shell #app-settings .settings-group > summary::before,#app-shell #app-settings .settings-group > summary::after { display:none; }
+#app-shell #app-settings .settings-group > summary > svg { position:absolute; top:-14px; right:10px; width:150px; height:150px; padding:0; background:none; color:#ffffff1c; stroke:#ffffff1c; transform:rotate(-8deg); }
+#app-shell #app-settings .settings-group > summary b { font-size:32px; line-height:1; }
+#app-shell #app-settings .settings-group > summary small { margin-top:4px; font-size:15px; color:#ffffffd9; }
+#app-shell #app-settings .settings-group { overflow:hidden; }
+#app-shell #app-settings .settings-group > .opts { position:relative; gap:10px; padding:16px; }
+#app-shell #app-settings .opts .opt { flex-basis:340px; min-height:72px; padding:12px 14px; border-radius:16px; background:#1b0d33d9; }
+#app-shell #app-settings .opts label.opt:hover { background:#1b0d33; }
+#app-shell #app-settings .opts :is(.opt-full,.opt-wide) { flex-basis:100%; }
+#app-shell #app-settings .opts .opt:has(> .opt-seg button:nth-child(4)) { flex-basis:100%; min-height:60px; padding-block:8px; }
+#app-shell #app-settings .opts .opt b { font-size:16px; }
+#app-shell #app-settings .opt-icon { flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:var(--k); color:var(--texto); }
+#app-shell #app-settings .opt-icon svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.900; stroke-linecap:round; stroke-linejoin:round; }
+#app-shell #app-settings .opt:has(> input[type=checkbox]:checked) .opt-icon { background:linear-gradient(120deg,var(--rosa),var(--laranja)); color:var(--tinta); }
+#app-shell #app-settings .opts .opt > select.seg-source { position:absolute; width:1px; height:1px; min-height:0; padding:0; opacity:0; pointer-events:none; }
+#app-shell #app-settings .opt-seg { flex:none; background:#ffffff14; }
+#app-shell #app-settings .opts .opt-seg button { min-width:0; min-height:36px; padding:0 13px; border:0; border-radius:9px; background:none; color:var(--suave); font:600 14px var(--corpo); }
+#app-shell #app-settings .opts .opt-seg button:hover { color:var(--texto); }
+#app-shell #app-settings .opts .opt-seg button[aria-pressed=true] { background:var(--texto); color:var(--tinta); }
+#app-shell #app-settings .opts h3 { margin:12px 6px 0; font-size:23px; }
+#app-shell #app-settings .opts :is(.hint,.ai-detail,.ai-model-note,.feedback-totals,#storage-status) { margin:0 6px; color:#fffffff0; font-size:14px; }
+#app-shell #app-settings .opts .storage-settings { border-radius:16px; background:#1b0d33d9; }
+#app-shell #app-settings #thumbnail-slot:not(:has([open])) { display:none; }
+@media (max-width:760px) { #app-shell #app-settings .opts .opt.has-seg { flex-wrap:wrap; } #app-shell #app-settings .opt-seg { max-width:100%; overflow-x:auto; } }
+#app-shell #app-settings .opts :is(h3,.hint) { flex:1 1 100%; }
+@media (max-width:900px) { #app-shell #app-settings .opts .opt-full { flex-wrap:wrap; } }

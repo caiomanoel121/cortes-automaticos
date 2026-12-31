@@ -10,7 +10,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, clipWords, groupCaptionWords } = require('./subtitle-tools');
+const { transcriptionChoice, alignmentPreset, WHISPER_SEARCH, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models: captionModels, prepareModel, normalizeSrt, parakeetWordReader, clipWords, groupCaptionWords } = require('./subtitle-tools');
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue,refusal} = require('./project-queue');
@@ -80,7 +80,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['clip-time.js','editor-store.js','editor-inspector.js','editor-strip.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','backdrop-view.js','duck.js','caption-words.js','caption-looks.js','app-art.js','bold.css','library-ui.js','picker-ui.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['settings-look.js','clip-time.js','editor-store.js','editor-inspector.js','editor-strip.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','backdrop-view.js','duck.js','caption-words.js','caption-looks.js','app-art.js','bold.css','library-ui.js','picker-ui.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -207,6 +207,9 @@ const lowMemory = () => memoryPressure(processingPreferences(),os.freemem()/os.t
 function batchCapacity() {
   const pref = processingPreferences();
   return scheduler.parallelism(pref,processingThreads(pref));
+}
+function exportCapacityNow() {
+  return scheduler.exporting(processingPreferences(),{gpu:Boolean(diag?.plan().gpu),threads:os.availableParallelism(),low:lowMemory()}).together;
 }
 function processingThreads(pref = processingPreferences()) {
   if(diag&&!Number(pref.cpuThreads)&&pref.profile==='fast'&&!lowMemory()&&diag.plan().threads)return diag.plan().threads;
@@ -658,13 +661,13 @@ async function transcribeWhisperBlocks(model,audio,threads,task,onProgress,setti
   const duration = pcmDuration>0 ? pcmDuration : await transcriptionAudioDuration(audio,task);
   const block = 180, overlap = 3;
   const chunked = duration > block;
-  const signature = JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap]);
+  const signature = JSON.stringify(['whisper',duration,source,modelId,language,splitWords,block,overlap,...WHISPER_SEARCH]);
   const planned=diag ? (pcmPlan ?? await require('./speech-cache.cjs').plan(duration,signal)) : null;
   const available = planned?.length ?? Math.ceil(duration/block);
   const batchSize = available >= (diag?2:3) ? (diag ? (lowMemory()?1:diag.plan().batch) : 4) : 1;
   const audioDir = path.dirname(audio);
   const cues = [], nativeBlocks=[], backends = new Set();
-  const options = ['-l',language,'-t',String(threads),'-oj','--print-progress'];
+  const options = ['-l',language,'-t',String(threads),...WHISPER_SEARCH,'-oj','--print-progress'];
   if (splitWords) options.push('--max-len','1','--split-on-word');
   if (diag) {
     diag.interrupt();
@@ -1305,7 +1308,7 @@ function contextWindows(units, range, automatic) {
   return windows;
 }
 
-function contextualCandidate(item, window, segments, range, videoEnd) {
+function contextualCandidate(item, window, segments, range, videoEnd, loose) {
   const firstId = Number(item?.first), lastId = Number(item?.last);
   if (!Number.isInteger(firstId) || !Number.isInteger(lastId) || firstId < 1 || lastId < firstId || lastId > window.units.length) return null;
   let {first} = window.units[firstId - 1];
@@ -1313,7 +1316,11 @@ function contextualCandidate(item, window, segments, range, videoEnd) {
   const firstLimit = segments[first].start - 6, lastLimit = segments[last].end + 6;
   while (first > 0 && !isSpeechBreak(segments[first - 1],segments[first]) && segments[first - 1].start >= firstLimit) first--;
   while (last + 1 < segments.length && !isSpeechBreak(segments[last],segments[last + 1]) && segments[last + 1].end <= lastLimit) last++;
-  if (!isSpeechBreak(segments[first - 1],segments[first]) || !isSpeechBreak(segments[last],segments[last + 1])) return null;
+  if (loose) {
+    const fitted = checks.fitLines(segments,first,last,range);
+    if (!fitted) return null;
+    ({first,last} = fitted);
+  } else if (!isSpeechBreak(segments[first - 1],segments[first]) || !isSpeechBreak(segments[last],segments[last + 1])) return null;
   const start = Math.max(0,segments[first].start), end = Math.min(videoEnd,segments[last].end);
   if (end - start < range.min || end - start > range.max) return null;
   const speech = segments.slice(first,last + 1);
@@ -1335,7 +1342,7 @@ async function rankContextClips(segments, range, count, ai, onProgress, heatmap,
   const dense = automatic || (ai.openRanges && count > 2);
   const windows = groups.flatMap(group => contextWindows(contextUnits(group,range.long),range,dense)
     .map(window => ({...window,segments:group})));
-  const candidates = [];
+  const candidates = [], unpolished = [];
   let invalid = false;
   const limitPerBlock = dense ? (range.long ? 3 : 4) : 2;
   const rangeLabel = range.free ? 'com duração livre conforme o assunto' : range.custom ? 'de '+range.min+' a '+range.max+' segundos' : range.long ? 'de 10 a 30 minutos (600 a 1800 segundos)' : 'de 15 a 180 segundos';
@@ -1363,10 +1370,16 @@ async function rankContextClips(segments, range, count, ai, onProgress, heatmap,
       for (const item of items.slice(0,limitPerBlock)) {
         const candidate = contextualCandidate(item,window,window.segments,range,videoEnd);
         if (candidate) candidates.push(candidate);
+        else {
+          const fallback = contextualCandidate(item,window,window.segments,range,videoEnd,true);
+          if (fallback) unpolished.push(fallback);
+        }
       }
     }
     onProgress?.(i + 1,windows.length);
   }
+  // Quem fala sem parar não deixa pausa nem ponto nas bordas. Ainda assim o momento vale.
+  if (!candidates.length) candidates.push(...unpolished);
   checkRankingResponses(candidates,invalid);
   if (!candidates.length) throw Object.assign(new Error(ai.openRanges
     ? 'A IA não encontrou outro trecho com começo e conclusão na duração escolhida.'
@@ -1716,7 +1729,7 @@ async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,k
   const ffmpeg = tool('ffmpeg');
   const preferences = processingPreferences();
   const encoder=preferences.profile==='custom'?preferences.encoder:(diag?.plan().encoder||'auto');
-  const fast = !lowMemory()&&(preferences.profile === 'fast'||(preferences.profile==='custom'&&encoder!=='cpu'));
+  const fast = scheduler.exporting(preferences,{low:lowMemory()}).hardware;
   const threads = Math.max(1,Math.floor(processingThreads(preferences)/width));
   const encodeClip = width > 1 ? createVideoEncoder() : encodeVideo;
   const render = (before,after,cwd) => encodeClip(
@@ -2287,7 +2300,7 @@ async function executeJob(input, videoJob, youtubeSession) {
     const autoLearnCaptions = videoEnhancementOptions().learnFromSubtitleExports === true;
 
     const exportCapacity = () => enhancements.speakerReframe || autoLearnCaptions && selected.some(p=>p.captionEdits?.length)
-      ? 1 : batchCapacity();
+      ? 1 : exportCapacityNow();
     await scheduler.batches(selected,exportCapacity,async (proposal,index,width) => {
       signal.throwIfAborted();
       const {captionEdits,burnCaptions} = proposal;
@@ -2608,6 +2621,8 @@ async function analyzeProject(record,{examples,signal,seed,offset = 0,count = re
       diagnostics.rankingMode = (maximum ? 'Revisão contextual ampliada · ' : '') + (lightweight ? 'Triagem Qwen 3.5 9B + ' : '') + input.ai.model;
     } catch (error) {
       signal.throwIfAborted();
+      if (maximum) console.warn('Revisão contextual:',error.message);
+      if (error.code === 'NO_CUTS') throw error;
       if (maximum) throw new Error('A revisão contextual da Qualidade Máxima falhou. Tente novamente ou selecione Normal.', {cause:error});
       diagnostics.rankingMode = 'Avaliação direta com ' + input.ai.model;
       console.warn('Triagem em duas etapas:',error.message);
@@ -3240,9 +3255,10 @@ async function recognizeClipWords(model,clip,prefix,input,options,task) {
 async function alignCutBatch(record,clips,folder,task,recognize = false) {
   const signal = task.controller.signal;
   const aligned = new Map();
+  const modelId = transcriptionChoice(videoEnhancementOptions().transcriptionModel);
   const jobs=[];
   const sources=[];
-  const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',signal,
+  const model = await prepareModel(path.join(DATA,'caption-models'),modelId,signal,
     message => { task.message = message; });
   for (const [index,clip] of clips.entries()) {
     signal.throwIfAborted();
@@ -3254,7 +3270,7 @@ async function alignCutBatch(record,clips,folder,task,recognize = false) {
       '-t',String(clip.end-clip.start),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',files.input],null,null,task);
     sources.push({clip,prefix,input:files.input});
   }
-  const options = ['-l','pt','-t',String(processingThreads()),'-oj',...(diag ? ['-ojf','-dtw','large.v3','-nfa'] : [])];
+  const options = ['-l','pt','-t',String(processingThreads()),'-oj',...(diag ? ['-ojf','-dtw',alignmentPreset(modelId),'-nfa'] : [])];
   let native;
   if (diag && sources.length) {
     diag.interrupt();
@@ -4637,7 +4653,7 @@ async function generateProject(body,respond,item) {
     if (ollamaPull.phase === 'pulling' && ollamaPull.model === embeddingModel) return respond(409,{error:'Aguarde o download do modelo de busca semântica.'});
     if(process.env.CORTES_PILOT && settings.provider==='ollama' && ollama.selectedInstalled){
       const inspected=await require('./model-reuse').inspectModel(process.env.OLLAMA_MODELS,ai.model,{full:false});
-      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações → Avançado → Diagnóstico, use Verificar e reparar modelo.',code:'ai-check'});
+      if(!inspected.ok)return respond(409,{error:'O modelo está incompleto. Em Configurações → Avançado → Diagnóstico, use Conferir a IA.',code:'ai-check'});
     }
     const needsSetup = settings.provider === 'ollama' && !(ollama.available && ollama.selectedInstalled);
     if (needsSetup && !activeOllamaSetup) {
