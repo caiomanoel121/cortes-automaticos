@@ -21,54 +21,88 @@
     return (edges - exposure*.25)/light.length;
   }
 
+  const SIZES = {vertical:[1080,1920],horizontal:[1920,1080],square:[1080,1080]};
+  const BOLD = '"Arial Black", "Segoe UI Black", Arial, sans-serif';
+  // Capas antigas guardavam o tamanho em pixels.
+  function normalize(value) {
+    const v = value || {}, pick = (item,list,fallback) => list.includes(item) ? item : fallback, number = (item,low,high,fallback) => item !== '' && item != null && Number.isFinite(+item) ? Math.min(high,Math.max(low,+item)) : fallback;
+    return {text:String(v.text ?? '').slice(0,110),size:number(v.size,50,190,118),color:/^#[0-9a-f]{6}$/i.test(v.color) ? v.color : '#ffde63',
+      look:pick(v.look,['outline','box','slice'],'outline'),effect:pick(v.effect,['none','pop','mono','warm'],'none'),
+      format:pick(v.format,Object.keys(SIZES),'vertical'),focus:number(v.focus,0,100,50),height:number(v.height,0,100,50),zoom:number(v.zoom,1,3,1),position:number(v.position,5,95,75)};
+  }
+  // Quebra o texto e diminui a letra até caber em quatro linhas.
+  function layout(text,size,room,measure) {
+    for (let font = size; ; font = Math.floor(font*.92)) {
+      const lines = [];
+      let wide = 0;
+      for (const block of text.split('\n')) {
+        let line = '';
+        for (const word of block.trim().split(/\s+/).filter(Boolean)) {
+          if (line && measure(line+' '+word,font) > room) { lines.push(line); line = ''; }
+          line = line ? line+' '+word : word;
+          wide = Math.max(wide,measure(word,font));
+        }
+        if (line) lines.push(line);
+      }
+      if (font <= 40 || lines.length <= 4 && wide <= room) return {lines,font};
+    }
+  }
+
   if (typeof document === 'undefined') {
-    module.exports = {hookTimes,frameScore};
+    module.exports = {hookTimes,frameScore,normalize,layout};
     return;
   }
 
-  function paint(canvas, source, settings) {
-    const {format, text, position, color, size, effect, focus} = settings;
-    const vertical = format === 'vertical';
-    const w = canvas.width = vertical ? 1080 : 1920;
-    const h = canvas.height = vertical ? 1920 : 1080;
-    const context = canvas.getContext('2d');
-    const scale = Math.max(w/source.width,h/source.height);
+  const light = hex => { const n = parseInt(hex.slice(1),16); return .299*(n >> 16)+.587*(n >> 8 & 255)+.114*(n & 255) > 140; };
+  function paint(canvas,source,value,small = 1) {
+    const {format,text,position,color,size,look,effect,focus,height:lift,zoom} = normalize(value);
+    const [w,h] = SIZES[format], context = canvas.getContext('2d');
+    canvas.width = Math.round(w*small);
+    canvas.height = Math.round(h*small);
+    context.scale(small,small);
+    const scale = Math.max(w/source.width,h/source.height)*zoom;
     const width = source.width*scale, height = source.height*scale;
-    context.filter = ({pop:'contrast(125%) saturate(155%)',mono:'grayscale(100%)',warm:'sepia(40%) saturate(145%)'})[effect] || 'none';
-    context.drawImage(source,(w-width)*focus/100,(h-height)/2,width,height);
+    context.filter = ({pop:'contrast(118%) saturate(145%)',mono:'grayscale(100%) contrast(110%)',warm:'sepia(35%) saturate(140%)'})[effect] || 'none';
+    context.drawImage(source,(w-width)*focus/100,(h-height)*lift/100,width,height);
     context.filter = 'none';
     if (!text.trim()) return;
-    const lines = [];
-    const font = Number(size);
-    context.font = '900 '+font+'px "Arial Black", Arial, sans-serif';
-    for (const block of text.split('\n')) {
-      let line = '';
-      for (const word of block.trim().split(/\s+/)) {
-        if (line && context.measureText(line+' '+word).width > w*.88) {
-          lines.push(line);
-          line = '';
-        }
-        line = line ? line+' '+word : word;
-      }
-      if (line) lines.push(line);
-    }
-    const step = Math.min(font*1.12,h*.84/lines.length);
-    const half = lines.length*step/2;
-    const center = Math.max(half+h*.06, Math.min(h*.94-half,h*position/100));
-    const shade = context.createLinearGradient(0,center-half-240,0,center+half+240);
-    ['transparent','rgba(0,0,0,.6)','rgba(0,0,0,.6)','transparent'].forEach((c,i) => shade.addColorStop(i/3,c));
-    context.fillStyle = shade;
-    context.fillRect(0,0,w,h);
-    context.font = '900 '+Math.floor(step/1.12)+'px "Arial Black", Arial, sans-serif';
+    const measure = (line,font) => { context.font = '900 '+font+'px '+BOLD; return context.measureText(line).width; };
+    const {lines,font} = layout(text,size,w*(look === 'outline' ? .88 : .8),measure);
+    const step = font*(look === 'outline' ? 1.14 : 1.36), half = lines.length*step/2;
+    const center = Math.max(half+h*.05,Math.min(h*.95-half,h*position/100));
+    context.font = '900 '+font+'px '+BOLD;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.lineJoin = 'round';
-    context.lineWidth = step*.11;
-    context.fillStyle = color;
+    context.lineWidth = font*.2;
     lines.forEach((line,i) => {
       const y = center-half+(i+.5)*step;
-      context.strokeText(line,w/2,y,w*.88);
-      context.fillText(line,w/2,y,w*.88);
+      if (look === 'outline') {
+        context.strokeStyle = '#000';
+        context.fillStyle = color;
+        context.strokeText(line,w/2,y);
+        context.fillText(line,w/2,y);
+        return;
+      }
+      const wide = context.measureText(line).width/2+font*.34, tall = step/2+1;
+      context.save();
+      context.translate(w/2,y);
+      if (look === 'slice') {
+        const slant = tall*.34, fill = context.createLinearGradient(-wide,0,wide,0);
+        fill.addColorStop(0,'#ff5fa2');
+        fill.addColorStop(1,'#ffb35c');
+        context.fillStyle = fill;
+        context.beginPath();
+        context.moveTo(-wide+slant,-tall); context.lineTo(wide+slant,-tall); context.lineTo(wide-slant,tall); context.lineTo(-wide-slant,tall);
+        context.fill();
+        context.fillStyle = '#21122e';
+      } else {
+        context.fillStyle = color;
+        context.fillRect(-wide,-tall,wide*2,tall*2);
+        context.fillStyle = light(color) ? '#21122e' : '#fff';
+      }
+      context.fillText(line,0,font*.03);
+      context.restore();
     });
   }
 
@@ -91,212 +125,208 @@
     });
   }
 
-  const launch = document.createElement('button');
-  launch.className = 'secondary';
-  launch.id = 'draft-cover';
-  launch.type = 'button';
-  launch.textContent = 'Capa';
-  launch.title = 'Abrir estúdio de capas';
+  const launch = Object.assign(document.createElement('button'),{className:'secondary',id:'draft-cover',type:'button',textContent:'Capa',title:'Escolher a capa do corte'});
   document.querySelector('#editor-export').before(launch);
-
   launch.onclick = () => {
-    const project = draftProject;
-    const clip = project?.clips[draftIndex];
+    const project = draftProject, clip = project?.clips[draftIndex];
     if (!clip) return;
     draftVideo.pause();
-    const offset = draftMediaBounds(clip).start;
-    const dialog = document.createElement('dialog');
-    dialog.id = 'cover-studio';
-    dialog.setAttribute('aria-label','Estúdio de capas');
-    dialog.innerHTML = `
-    <style>
-      #cover-studio{width:min(1080px,94vw);max-height:94vh;padding:20px;border:1px solid #45435a;border-radius:18px;background:#15151e;color:#f6f5ff;overflow:auto}
-      #cover-studio::backdrop{background:#06050bd9}
-      #cover-studio header,#cover-studio .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-      #cover-studio header{justify-content:space-between;font-size:19px;margin-bottom:14px}
-      #cover-studio main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px}
-      #cover-studio .frames{display:flex;align-items:center;background:#08080e;border-radius:12px;gap:8px;padding:8px}
-      #cover-studio figure{flex:1;min-width:0;margin:0;text-align:center}
-      #cover-studio canvas{max-width:100%;max-height:66vh}
-      #cover-studio fieldset{display:grid;gap:10px;border:none;padding:0;margin:0;min-width:0}
-      #cover-studio label{display:grid;gap:4px;color:#dddbee;font-size:13px;flex:1;min-width:0}
-      #cover-studio :is(input,select,textarea){width:100%;min-width:0;box-sizing:border-box;color:white;background:#272737;border:1px solid #46465a;border-radius:7px;padding:6px}
-      #cover-studio input{height:30px;accent-color:#ff8d77}
-      #cover-studio button{width:auto;cursor:pointer;background:#363549;color:white;border:none;border-radius:8px;padding:8px 10px;font-size:13px}
-      #cover-studio button:disabled{opacity:.5}
-      #cover-studio button:hover{background:#595771}
-      #cover-studio #png{background:#ff9986;color:#24151b}
-      #cover-studio output{display:block;margin-top:10px;color:#ffc7bb}
-      @media(max-width:760px){#cover-studio main{grid-template-columns:1fr}#cover-studio canvas{max-height:35vh}}
-    </style>
-    <header><strong>Estúdio de capas</strong><button id="close">Fechar</button></header>
-    <main>
-      <div class="frames">
-        <figure><canvas id="current"></canvas><figcaption>Em edição</figcaption></figure>
-        <figure hidden><canvas id="previous"></canvas><figcaption>Versão salva</figcaption></figure>
+    open({id:project.id,clip,url:draftVideo.src || '/api/review/original?id='+encodeURIComponent(project.id),offset:draftMediaBounds(clip).start,start:clip.start,end:clip.end,opening:draftOpening(clip),
+      format:clip.square ? 'square' : window.cortesComposition.clipFormat(clip,project.horizontal)});
+  };
+
+  const coverUrl = (id,clipId) => '/api/projects/clip-cover?id='+encodeURIComponent(id)+'&clip='+encodeURIComponent(clipId)+'&v='+Date.now();
+  const seg = (name,label,options) => '<div class="cover-seg" role="radiogroup" aria-label="'+label+'">'+options.map(([value,text]) =>
+    '<label><input type="radio" name="'+name+'" value="'+value+'"><span>'+text+'</span></label>').join('')+'</div>';
+  const colors = ['#ffde63','#ffffff','#ff5fa2','#95e4e5','#7cf08a','#21122e'];
+  const page = `<header><h1>Capa do corte</h1><output role="status"></output><button id="cover-close" type="button" class="bold-plain">Fechar</button></header>
+    <div class="cover-body">
+      <div class="cover-stage"><canvas id="cover-canvas" tabindex="0" role="img" aria-label="Prévia da capa. Use as setas para mover a imagem."></canvas><p>Arraste a imagem para enquadrar.</p></div>
+      <div class="cover-panel">
+        <section><h2>Imagem</h2><div id="cover-frames" class="cover-frames" role="group" aria-label="Momentos do corte"></div>
+          <label class="cover-range">Momento exato<input id="cover-time" type="range" min="0" step="0.04"></label>
+          <label class="cover-range">Aproximar<input id="cover-zoom" type="range" min="1" max="3" step="0.05"></label>`+
+          seg('effect','Cores da imagem',[['none','Natural'],['pop','Viva'],['warm','Quente'],['mono','Preto e branco']])+`</section>
+        <section><h2>Texto</h2><textarea id="cover-text" rows="2" maxlength="110" aria-label="Texto da capa" placeholder="Sem texto"></textarea>`+
+          seg('look','Estilo do texto',[['outline','<b class="is-outline">Contorno</b>'],['box','<b class="is-box">Caixa</b>'],['slice','<b class="is-slice">Fatia</b>']])+
+          '<div id="cover-colors" class="cover-colors" role="radiogroup" aria-label="Cor">'+colors.map((c,i) => '<label title="'+['Amarelo','Branco','Rosa','Azul','Verde','Escuro'][i]+'"><input type="radio" name="color" value="'+c+'" aria-label="'+['Amarelo','Branco','Rosa','Azul','Verde','Escuro'][i]+'"><i style="--k:'+c+'"></i></label>').join('')+'</div>'+
+          '<div class="cover-two">'+seg('size','Tamanho',[['88','Pequeno'],['118','Médio'],['158','Grande']])+seg('position','Lugar',[['16','Em cima'],['50','Meio'],['78','Embaixo']])+`</div></section>
+        <section id="cover-old" hidden><h2>Capas que você já fez</h2><div id="cover-versions" class="cover-frames"></div></section>
+        <div class="cover-actions"><button id="cover-use" type="button" class="bold-action">Usar esta capa</button><button id="cover-download" type="button" class="bold-plain">Baixar imagem</button><button id="cover-none" type="button" class="bold-plain" hidden>Tirar a capa</button></div>
       </div>
-      <fieldset>
-        <button id="auto">Escolher quadro do gancho</button>
-        <label>Quadro no corte (s)<input type="number" id="time" min="0" step="0.01"></label>
-        <label>Título<textarea rows="2" id="text" maxlength="110"></textarea></label>
-        <div class="actions">
-          <label>Cor<input type="color" id="color"></label>
-          <label>Tamanho<input type="range" min="50" max="190" id="size"></label>
-          <label>Altura<input type="range" min="5" max="95" id="position"></label>
-        </div>
-        <label>Enquadramento horizontal<input type="range" id="focus"></label>
-        <div class="actions">
-          <label>Formato<select id="format"><option value="vertical">9:16</option><option value="horizontal">16:9</option></select></label>
-          <label>Efeito<select id="effect"><option value="none">Natural</option><option value="pop">Vibrante</option><option value="mono">P&B</option><option value="warm">Quente</option></select></label>
-        </div>
-        <div class="actions"><button id="save">Salvar versão</button><button id="png">Exportar PNG</button></div>
-        <label>Versões deste corte<select id="versions"></select></label>
-        <div class="actions"><button id="compare">Comparar</button><button id="restore">Restaurar</button><button id="remove">Excluir</button></div>
-      </fieldset>
-    </main><output role="status"></output>`;
+    </div>`;
+
+  function open({id,clip,url,offset,start,end,opening,format}) {
+    const back = document.activeElement, dialog = document.createElement('dialog');
+    dialog.id = 'cover-studio';
+    dialog.setAttribute('aria-label','Capa do corte');
+    dialog.innerHTML = page;
     document.body.append(dialog);
+    const color = document.querySelector('#picker')?.style.getPropertyValue('--cor');
+    if (color) dialog.style.setProperty('--cor',color);
     dialog.showModal();
-    const get = selector => dialog.querySelector(selector);
-    const video = document.createElement('video');
-    const controller = new AbortController();
-    video.muted = true;
-    video.preload = 'auto';
-    get('#close').onclick = () => dialog.close();
+    const get = selector => dialog.querySelector(selector), status = get('output'), canvas = get('#cover-canvas');
+    const video = Object.assign(document.createElement('video'),{muted:true,preload:'auto',src:url}), controller = new AbortController();
+    let settings = normalize({text:clip.title,format}), frame = null, at = start, versions = [], chain = Promise.resolve(), wanted = 0;
+
+    get('#cover-close').onclick = () => dialog.close();
     dialog.onclose = () => {
       controller.abort();
       video.removeAttribute('src');
       video.load();
       dialog.remove();
+      back?.focus?.();
     };
-    const defaults = {text:(clip.title || '').slice(0,110),size:110,color:'#ffde63',effect:'pop',
-      format:window.cortesComposition.clipFormat(clip,project.horizontal),focus:50,position:75};
-    let versions = [], frame, at;
-    const time = get('#time'), list = get('#versions'), status = get('output');
-    time.max = Math.max(0,clip.end-clip.start-.05).toFixed(2);
-    const settings = () => Object.fromEntries(Object.keys(defaults).map(k => [k,get('#'+k).value]));
-    const redraw = () => frame && paint(get('#current'),frame,settings());
-    const selected = () => versions.find(v => v.key === list.value);
-    const hideComparison = () => {
-      get('#previous').parentElement.hidden = true;
-      get('#compare').textContent = 'Comparar';
-    };
-    list.onchange = hideComparison;
-    for (const key of Object.keys(defaults)) {
-      get('#'+key).value = defaults[key];
-      get('#'+key).oninput = redraw;
-    }
-
-    async function history(action,version) {
-      const data = await api('/api/projects/covers',{id:project.id,clipId:clip.id,action,version});
-      versions = data.versions.sort((a,b) => b.created-a.created);
-      list.replaceChildren(...versions.map(v => new Option(new Date(v.created).toLocaleString('pt-BR')+' · '+v.text.slice(0,28),v.key)));
-      if (!versions.length) list.add(new Option('Nenhuma versão salva',''));
-      hideComparison();
-    }
-
-    async function capture(stamp) {
-      const signal = controller.signal;
-      signal.throwIfAborted();
-      if (!draftVideo.getAttribute('src')) throw new Error('Vídeo original indisponível.');
-      if (!video.readyState) {
-        video.src = draftVideo.src;
-        await waitFor(video,'loadedmetadata',signal);
+    const redraw = () => { if (frame) paint(canvas,frame,settings); };
+    const span = Math.max(.05,end-start-.05);
+    function fill() {
+      get('#cover-text').value = settings.text;
+      get('#cover-zoom').value = settings.zoom;
+      get('#cover-time').max = span.toFixed(2);
+      get('#cover-time').value = (at-start).toFixed(2);
+      for (const name of ['effect','look','size','position','color']) {
+        const list = [...dialog.querySelectorAll('[name='+name+']')], number = ['size','position'].includes(name);
+        const best = number ? list.reduce((a,b) => Math.abs(b.value-settings[name]) < Math.abs(a.value-settings[name]) ? b : a) : list.find(item => item.value === settings[name]);
+        for (const item of list) item.checked = item === best;
       }
-      video.currentTime = Math.max(0,stamp-offset);
-      await waitFor(video,'seeked',signal);
-      const image = document.createElement('canvas');
-      const scale = Math.min(1,1920/Math.min(video.videoWidth,video.videoHeight));
+      get('#cover-colors').classList.toggle('is-off',settings.look === 'slice');
+    }
+    // Uma captura por vez: o vídeo só consegue mostrar um momento de cada vez.
+    const capture = stamp => chain = chain.catch(() => {}).then(async () => {
+      controller.signal.throwIfAborted();
+      if (video.readyState < 1) await waitFor(video,'loadedmetadata',controller.signal);
+      const target = Math.max(0,stamp-offset);
+      if (Math.abs(video.currentTime-target) > .001 || video.readyState < 2) {
+        const ready = waitFor(video,'seeked',controller.signal);
+        video.currentTime = target;
+        await ready;
+      }
+      const image = document.createElement('canvas'), scale = Math.min(1,1920/Math.min(video.videoWidth,video.videoHeight));
       image.width = video.videoWidth*scale;
       image.height = video.videoHeight*scale;
       image.getContext('2d').drawImage(video,0,0,image.width,image.height);
       return image;
-    }
-
-    function show(image,stamp) {
+    });
+    const guard = task => async (...args) => {
+      try { await task(...args); }
+      catch (error) { if (!controller.signal.aborted) status.value = error.message; }
+    };
+    const choose = guard(async stamp => {
+      const turn = ++wanted, image = await capture(stamp);
+      if (turn !== wanted) return;
       frame = image;
       at = stamp;
-      time.value = (at-clip.start).toFixed(2);
+      fill();
       redraw();
-    }
+    });
+    const tile = (label,onclick) => {
+      const button = Object.assign(document.createElement('button'),{type:'button',className:'cover-frame',onclick});
+      button.setAttribute('aria-label',label);
+      button.append(document.createElement('canvas'));
+      return button;
+    };
 
-    async function automatic() {
+    dialog.oninput = event => {
+      const {name,id:field,value} = event.target;
+      if (field === 'cover-time') return choose(start+Number(value));
+      if (field === 'cover-text') settings.text = value;
+      else if (field === 'cover-zoom') settings.zoom = Number(value);
+      else if (name) settings[name] = ['size','position'].includes(name) ? Number(value) : value;
+      get('#cover-colors').classList.toggle('is-off',settings.look === 'slice');
+      redraw();
+    };
+    const move = (x,y) => {
+      if (!frame) return;
+      const [w,h] = SIZES[settings.format], scale = Math.max(w/frame.width,h/frame.height)*settings.zoom;
+      const free = [frame.width*scale-w,frame.height*scale-h];
+      if (free[0] > 1) settings.focus = Math.min(100,Math.max(0,settings.focus-x*w/free[0]*100));
+      if (free[1] > 1) settings.height = Math.min(100,Math.max(0,settings.height-y*h/free[1]*100));
+      redraw();
+    };
+    canvas.onpointerdown = event => { canvas.setPointerCapture(event.pointerId); };
+    canvas.onpointermove = event => { if (canvas.hasPointerCapture(event.pointerId)) { const box = canvas.getBoundingClientRect(); move(event.movementX/box.width,event.movementY/box.height); } };
+    canvas.onkeydown = event => {
+      const step = {ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[event.key];
+      if (step) { event.preventDefault(); move(...step); }
+    };
+
+    const history = async (action,version) => {
+      const data = await api('/api/projects/covers',{id,clipId:clip.id,action,version});
+      versions = data.versions.sort((a,b) => b.created-a.created);
+    };
+    const showVersions = guard(async () => {
+      const box = get('#cover-versions'), list = versions.slice(0,6);
+      get('#cover-old').hidden = !list.length;
+      const items = list.map(version => {
+        const holder = document.createElement('div'), button = tile('Usar a capa de '+new Date(version.created).toLocaleString('pt-BR'),guard(async () => {
+          settings = normalize(version);
+          await choose(version.at);
+        }));
+        const remove = Object.assign(document.createElement('button'),{type:'button',className:'cover-remove',textContent:'×',title:'Apagar esta capa'});
+        remove.setAttribute('aria-label','Apagar esta capa');
+        remove.onclick = guard(async () => { await history('delete',{key:version.key}); await showVersions(); });
+        holder.append(button,remove);
+        return {holder,canvas:button.firstChild,version};
+      });
+      box.replaceChildren(...items.map(item => item.holder));
+      for (const item of items) paint(item.canvas,await capture(item.version.at),item.version,.1);
+    });
+    const blobOf = quality => new Promise(done => canvas.toBlob(done,'image/jpeg',quality));
+
+    get('#cover-use').onclick = guard(async () => {
+      if (!frame) return;
+      const button = get('#cover-use');
+      button.disabled = true;
+      try {
+        let blob;
+        for (const quality of [.92,.82,.7,.55]) { blob = await blobOf(quality); if (blob && blob.size < 1_100_000) break; }
+        const image = await new Promise(done => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.readAsDataURL(blob); });
+        const {beside} = await api('/api/projects/cover-save',{id,clipId:clip.id,image});
+        await history('put',{...settings,at,key:crypto.randomUUID(),created:Date.now()}).catch(error => console.warn('Capa:',error.message));
+        document.dispatchEvent(new CustomEvent('cortes:cover-change',{detail:{id,clipId:clip.id}}));
+        toast(beside ? 'Capa guardada na mesma pasta do vídeo.' : 'Capa escolhida. Ela sai junto com o vídeo.');
+        dialog.close();
+      } finally { button.disabled = false; }
+    });
+    get('#cover-none').onclick = guard(async () => {
+      await api('/api/projects/cover-save',{id,clipId:clip.id,image:null});
+      document.dispatchEvent(new CustomEvent('cortes:cover-change',{detail:{id,clipId:clip.id}}));
+      toast('O corte voltou a usar a imagem do vídeo.');
+      dialog.close();
+    });
+    get('#cover-download').onclick = guard(async () => {
+      if (!frame) return;
+      const link = Object.assign(document.createElement('a'),{download:'capa-'+(clip.title || 'corte').replace(/[^\p{L}\p{N}]+/gu,'-').slice(0,60)+'.jpg',href:URL.createObjectURL(await blobOf(.95))});
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href),60000);
+    });
+
+    fill();
+    guard(async () => {
+      status.value = 'Procurando boas imagens…';
+      fetch(coverUrl(id,clip.id)).then(reply => { get('#cover-none') && (get('#cover-none').hidden = !reply.ok); }).catch(() => {});
+      try { await history('list'); } catch (error) { console.warn('Capas:',error.message); }
       const sample = document.createElement('canvas');
       sample.width = 96;
       sample.height = 54;
-      const ctx = sample.getContext('2d',{willReadFrequently:true});
+      const small = sample.getContext('2d',{willReadFrequently:true}), hook = opening || {start,end}, box = get('#cover-frames');
+      const inside = stamp => stamp >= start && stamp <= start+span;
+      const stamps = [...hookTimes(hook.start,hook.end).filter(inside).filter((_,i) => i%2),...[.2,.4,.6,.8,.96].map(f => start+span*f)];
+      const last = versions[0];
       let best = -Infinity;
-      const opening = draftOpening(clip) || clip;
-      for (const stamp of hookTimes(opening.start,opening.end)) {
+      if (last) { settings = normalize(last); await choose(last.at); }
+      for (const stamp of stamps) {
+        const button = tile('Imagem de '+(stamp-start).toFixed(0)+' segundos',() => choose(stamp));
+        box.append(button);
         const image = await capture(stamp);
-        ctx.drawImage(image,0,0,96,54);
-        const score = frameScore(ctx.getImageData(0,0,96,54).data,96);
-        if (score > best) {
-          best = score;
-          show(image,stamp);
-        }
+        paint(button.firstChild,image,{format:settings.format},.12);
+        small.drawImage(image,0,0,96,54);
+        const score = frameScore(small.getImageData(0,0,96,54).data,96);
+        if (!last && !wanted && score > best) { best = score; frame = image; at = stamp; fill(); redraw(); }
       }
-      status.value = 'Quadro escolhido pela nitidez e iluminação no gancho de abertura.';
-    }
-
-    async function run(task) {
-      get('fieldset').disabled = true;
-      status.value = 'Preparando…';
-      try {
-        await task();
-        if (status.value === 'Preparando…') status.value = '';
-      } catch (error) {
-        status.value = error.message;
-        if (frame) time.value = (at-clip.start).toFixed(2);
-      } finally {
-        get('fieldset').disabled = false;
-        for (const id of ['compare','restore','remove']) get('#'+id).disabled = !versions.length;
-        get('#save').disabled = get('#png').disabled = !frame;
-      }
-    }
-
-    get('#auto').onclick = () => run(automatic);
-    time.onchange = () => run(async () => {
-      const stamp = clip.start+Math.min(+time.max,Math.max(0,+time.value));
-      show(await capture(stamp),stamp);
-    });
-    get('#save').onclick = () => run(async () => {
-      await history('put',{...settings(),at,key:crypto.randomUUID(),created:Date.now()});
-      status.value = 'Versão salva no projeto.';
-    });
-    get('#remove').onclick = () => {
-      if (confirm('Excluir esta versão da capa?')) run(() => history('delete',{key:list.value}));
-    };
-    get('#compare').onclick = () => run(async () => {
-      const canvas = get('#previous');
-      if (!canvas.parentElement.hidden) return hideComparison();
-      const v = selected();
-      paint(canvas,await capture(v.at),v);
-      canvas.parentElement.hidden = false;
-      get('#compare').textContent = 'Ocultar';
-    });
-    get('#restore').onclick = () => run(async () => {
-      const v = selected();
-      const image = await capture(v.at);
-      for (const key of Object.keys(defaults)) get('#'+key).value = v[key];
-      show(image,v.at);
-      hideComparison();
-    });
-    get('#png').onclick = () => {
-      get('#current').toBlob(blob => {
-        if (!blob) return void (status.value = 'Falha ao gerar PNG.');
-        const link = document.createElement('a');
-        link.download = 'capa-'+clip.id+'.png';
-        link.href = URL.createObjectURL(blob);
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href),60000);
-      });
-    };
-    run(async () => {
-      let warning;
-      try { await history('list'); } catch (error) { warning = error.message; }
-      await automatic();
-      if (warning) status.value = 'Histórico indisponível. '+warning;
-    });
-  };
+      status.value = '';
+      await showVersions();
+    })();
+  }
+  window.cortesCover = {open,url:coverUrl};
 })();
-

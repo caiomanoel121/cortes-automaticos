@@ -1,6 +1,19 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {writeAtomicJson}=require('./project-store');
+// A capa que a pessoa escolheu para o corte, pronta para acompanhar o vídeo.
+function coverFile(root,{id,clipId}){
+  return path.join(root,'covers',crypto.createHash('sha256').update(JSON.stringify([id,clipId])).digest('hex')+'.jpg');
+}
+function saveCover(root,key,image){
+  const data=typeof image==='string' && image.startsWith('data:image/jpeg;base64,') ? Buffer.from(image.slice(23),'base64') : null;
+  if(!data || data.length>1_150_000 || data.length<100 || data[0]!==0xff || data[1]!==0xd8)throw Error('Não deu para guardar esta capa. Tente de novo.');
+  const file=coverFile(root,key);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file+'.tmp',data);
+  fs.renameSync(file+'.tmp',file);
+  return file;
+}
 function covers(root,{id,clipId,action,version}){
   const name=crypto.createHash('sha256').update(JSON.stringify([id,clipId])).digest('hex');
   const file=path.join(root,'covers',name+'.json');
@@ -26,7 +39,7 @@ function threads(pref,available,low){
   if(pref.profile==='fast')return Math.max(1,Math.ceil(available*.75));
   return Math.min(available,Number.isInteger(pref.cpuThreads)&&pref.cpuThreads>0?pref.cpuThreads:4);
 }
-module.exports={covers,pressure,threads};
+module.exports={covers,coverFile,saveCover,pressure,threads};
 function hook(clip,speech){
   const length=clip.end-clip.start;
   if(length<14||speech[0]?.text?.includes('?'))return null;

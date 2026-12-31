@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const P=require('./create-prefs'),composition=require('./editor-layout');
 const read=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
 const server=read('server.js'),cut=name=>{const at=server.indexOf('function '+name+'(');return server.slice(at,server.indexOf('\n}\n',at)+3);};
-const box=vm.createContext({composition});vm.runInContext(cut('simpleOptions')+cut('simpleClip'),box);
+const box=vm.createContext({composition,looks:require('./caption-looks')});vm.runInContext(cut('simpleOptions')+cut('simpleClip'),box);
 const make=options=>JSON.parse(JSON.stringify(box.simpleClip(box.simpleOptions(options),'Título')));
 
 test('a escolha horizontal fica guardada e aparece no resumo',()=>{

@@ -5,20 +5,21 @@ const {randomUUID} = require('node:crypto');
 const clipTime = require('./clip-time');
 const {captionPlace} = require('./editor-layout');
 const {timedWords} = require('./caption-words');
+const looks = require('./caption-looks');
 
 function normalize(items) {
   if (items == null) return undefined;
   if (!Array.isArray(items) || items.length>10000) throw Error('Lista de legendas inválida.');
   return items.map((item,i)=>{
-    const {text,start,end,font='Arial',size=6,color='#ffffff',outline=2,background=false,x,y=80,highlight,effect}=item||{};
+    const {text,start,end,font='Arial',size=6,color='#ffffff',outline=2,background=false,x,y=80,highlight,effect,viral,look}=item||{};
     const between=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
     if (typeof text!=='string'||text.length>4096||text.includes('\0')||
         !Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||
         !['Arial','Verdana','Georgia','Impact'].includes(font)||!between(size,2,12)||
         typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)||!between(outline,0,6)||
         typeof background!=='boolean'||!between(y,5,95)||(x!==undefined&&!between(x,20,80))||
-        (highlight!==undefined&&!/^#[0-9a-f]{6}$/i.test(highlight))||(effect!==undefined&&!['fade','pop'].includes(effect))) throw Error('Revise a legenda '+(i+1)+'.');
-    return {text,start,end,font,size,color,outline,background,...(x===undefined?{}:{x}),y,...(highlight===undefined?{}:{highlight}),...(effect===undefined?{}:{effect})};
+        (highlight!==undefined&&!/^#[0-9a-f]{6}$/i.test(highlight))||(effect!==undefined&&!['fade','pop'].includes(effect))||(viral!==undefined&&!looks.isViral(viral))) throw Error('Revise a legenda '+(i+1)+'.');
+    return {text,start,end,font,size,color,outline,background,...(x===undefined?{}:{x}),y,...(highlight===undefined?{}:{highlight}),...(effect===undefined?{}:{effect}),...(viral===undefined?{}:{viral,...(looks.normalizeLook(look)?{look:looks.normalizeLook(look)}:{})})};
   });
 }
 
@@ -89,15 +90,20 @@ async function render({file,customCaptions,clip,keep,speed=1,tool,runVideo,burn,
   const [w,h]=dimensions.trim().split(',').map(Number);
   if(!(w>0&&h>0))throw Error('Dimensões do vídeo indisponíveis.');
   const cwd=path.dirname(file), name=randomUUID();
-  const ass=path.join(cwd,name+'.ass'), output=path.join(cwd,name+'.mp4');
+  // Cada estilo pronto e cada lugar vira um arquivo; as frases com estilo próprio ficam em outro.
+  const groups=Map.groupBy(cues,c=>c.viral?JSON.stringify([c.viral,c.look,c.x,c.y]):'');
+  const files=[...groups.keys()].map((key,i)=>path.join(cwd,name+'-'+i+'.ass')), output=path.join(cwd,name+'.mp4');
   try {
-    await fs.writeFile(ass,script(cues,w,h));
-    await runVideo(tool('ffmpeg'),['-nostdin','-v','error','-i',path.resolve(file),'-vf','ass='+path.basename(ass),
+    for(const [i,list] of [...groups.values()].entries()){
+      const {viral,look,x=50,y}=list[0];
+      await fs.writeFile(files[i],viral?looks.script(list,{name:viral,look,pos:{x:x/100,y:y/100},frame:{w,h}}):script(list,w,h));
+    }
+    await runVideo(tool('ffmpeg'),['-nostdin','-v','error','-i',path.resolve(file),'-vf',files.map(f=>'ass='+path.basename(f)).join(','),
       '-c:v','libx264','-preset','veryfast','-crf','17','-c:a','copy','-movflags','+faststart',path.resolve(output)],null,null,cwd);
     await fs.rename(output,file);
     return true;
   } finally {
-    await Promise.all([ass,output].map(p=>fs.rm(p,{force:true})));
+    await Promise.all([...files,output].map(p=>fs.rm(p,{force:true})));
   }
 }
 module.exports={normalize,render,script};

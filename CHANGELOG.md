@@ -1,3 +1,32 @@
+# 0.13.0
+
+## Interface nova
+
+- **Criar, Meus cortes, Editor e Configurações** redesenhados: capas grandes, cores fortes e textos simples.
+- **Escolher os cortes**: cada corte aparece grande e tocando, com título e descrição editáveis. Exporte, edite, troque a capa ou descarte, com opção de desfazer. Funciona também pelo teclado.
+- **Editor no menu do alto**: continue um projeto ou abra um vídeo do PC sem usar IA.
+- **Meus cortes** mostra quantos cortes já foram exportados e avisa quando o vídeo original mudou de pasta.
+- Durante a espera, o app diz quanto falta. Se algo falhar, aparece uma frase simples e o botão "Tentar de novo".
+
+## Legendas, capa e texto
+
+- **Seis estilos novos com animação**: Pulo, Karaokê, Marca-texto, Grito, Neon e Carimbo. A prévia usa as mesmas medidas do vídeo final.
+- **Trocar capa** refeito: escolha a imagem, aproxime, arraste e use um dos três estilos de texto. A capa sai na mesma pasta do vídeo.
+- **Gerar outra descrição** com as falas do próprio corte.
+
+## Enviar
+
+- YouTube, Instagram e TikTok: o app abre a página de envio e a pasta com o vídeo já selecionado. "Copiar título" e "Copiar descrição" completam o resto.
+
+## Cortes melhores
+
+- Escolha dos momentos, começo e fim, títulos e descrições mais fiéis ao que foi dito.
+
+## Correções
+
+- Com pouca memória, o app usa uma IA mais leve em vez de parar com erro. Quem quiser pode escolher a mais forte, com um aviso.
+- Fila de vídeos, componentes do pacote e gravação bloqueada por outro programa.
+
 # 0.12.1
 
 ## Correção

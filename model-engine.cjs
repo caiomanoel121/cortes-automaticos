@@ -63,9 +63,28 @@ function downloadedBytes(item,root){
  for(const file of [blob,blob+'-partial']){try{return Math.min(item.bytes,fs.statSync(file).size)}catch{}}
  return 0;
 }
+// Free memory is only an estimate, so it picks a lighter model but never stops the person.
+async function lighter(wanted,list,ask){
+ const smaller=list.filter(c=>c.id!==wanted.id&&c.bytes<wanted.bytes&&(c.installed||c.id==='qwen3.5:4b'))
+  .sort((a,b)=>Number(b.installed)-Number(a.installed)||b.bytes-a.bytes);
+ for(const item of smaller){
+  const plan=await ask(item.id);
+  if(!plan.limited)return {...plan,notice:'Pouca memória livre agora. Este vídeo usa uma IA mais leve. Feche outros programas para usar a completa.'};
+ }
+ const last=[wanted,...smaller].filter(c=>c.installed).sort((a,b)=>a.bytes-b.bytes)[0]||smaller.at(-1)||wanted;
+ return {...await ask(last.id),limited:false,notice:'Pouca memória livre agora. A análise pode demorar. Feche outros programas para ir mais rápido.'};
+}
+const heavy='Pouca memória livre agora. A IA mais forte pode deixar o PC lento, demorar muito ou parar no meio.';
+// The person may insist on the complete model. It runs, with a warning.
+async function underPressure(result,{strong,manual,wanted,list,ask}){
+ if(!result.limited)return result;
+ if(strong||manual)return {...result,limited:manual,notice:heavy,...(manual?{}:{memory:'strong'})};
+ const light=await lighter(wanted,list,ask);
+ return light.model===wanted.id?light:{...light,memory:'light'};
+}
 // 0.7.0 starts everyone on the automatic pair once. A later manual choice stays.
 const automatic=state=>state.pair===1?state:{...state,manual:false,pair:1};
-async function plan(mode,server){
+async function plan(mode,server,{strong=false}={}){
  const diag=require('./diagnostics.cjs');
  const hw=await diag.detect(true);
  const url=await server.labOllama().catch(()=>null);
@@ -86,16 +105,7 @@ async function plan(mode,server){
  const backend=gpu?.vendor==='NVIDIA'?'CUDA automático':gpu?.vendor==='AMD'?'Vulkan preferencial':'Ollama automático';
  const ask=manual=>run({mode,copyMBs:hw.copyMBs,cpuMops:hw.cpuMops,manual,catalog:list,ram:os.freemem()/2**30,vram:gpu?availableVRAM(gpu):0,backend,cpuOnly:prefs.gpuMode==='cpu',context:prefs.profile==='custom'?prefs.contextTokens:null});
  let result=await ask(choice);
- if(!state.manual&&result.limited){
-  const others=list.filter(c=>c.id!==wanted.id&&c.bytes<wanted.bytes&&(c.installed||c===pair.normal)).sort((a,b)=>b.bytes-a.bytes);
-  for(const other of others){
-   const lighter=await ask(other.id);
-   if(lighter.limited)continue;
-   result=lighter;
-   result.notice='Pouca memória livre agora. Este vídeo usa uma IA mais leve. Feche outros programas para usar a completa.';
-   break;
-  }
- }
+ result=await underPressure(result,{strong,manual:Boolean(state.manual),wanted,list,ask});
  result.manual=Boolean(state.manual);
  if(!state.manual&&!result.limited)result.reason=result.notice||'Escolhida pelo tamanho que cabe na memória deste PC.';
  const brief=({id,bytes,installed})=>({id,bytes,installed});
@@ -108,4 +118,4 @@ async function plan(mode,server){
  return result;
 }
 const isManual=()=>read().manual===true;
-module.exports={isManual,downloadedBytes,choosePair,automatic,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};
+module.exports={lighter,underPressure,isManual,downloadedBytes,choosePair,automatic,availableVRAM,resolve:(segments,items)=>run({segments:segments.map(s=>[s.start,s.end,s.text]),items}),plan,manual,savePerf,installed,compatible};

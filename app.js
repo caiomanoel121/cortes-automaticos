@@ -125,6 +125,7 @@ function showModelPlan(plan) {
   }));
   $('#ai-hardware').textContent = plan.manual ? 'Você escolheu a IA em Avançado, e ela vale para os dois modos.' : 'Escolhidas para este PC: ' + plan.hardware + '.';
   $('#model-plan-notice').textContent = plan.notice || '';
+  window.cortesCreate.showMemory(plan.memory === 'light');
   const options = plan.catalog.map(item => {
     const size = item.bytes > 0 ? ' · ' + (item.bytes / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' GB' : '';
     const label = item.id.replace('qwen3.5:9b', 'Qwen 3.5 · 9B');
@@ -335,8 +336,10 @@ function retryWithSession(job) {
 }
 function renderJob(job) {
   if (!job) return;
+  if (window.cortesPicker.progress(job)) return;
   renderDiagnostics(job.diagnostics,true);
   $('#draft-review').classList.add('hidden');
+  if (!['review','done'].includes(job.phase)) window.cortesPicker.hide();
   if (job.phase === 'review' && job.draft) {
     showDraftReview(job.draft);
     return;
@@ -344,7 +347,6 @@ function renderJob(job) {
   if (job.phase === 'done' && job.result) { showResults(job.result); refreshStoredProjects(); return; }
   if (['error', 'cancelled'].includes(job.phase)) {
     stopPolling(); showIdle(); refreshStoredProjects();
-    if (job.diagnostics && Object.keys(job.diagnostics).length) setProjectStatusVisible(true);
     if (job.phase === 'error') {
       if (retryWithSession(job)) return;
       if (job.youtubeLoginRequired) {
@@ -352,8 +354,10 @@ function renderJob(job) {
         window.cortesCreate.showError(job.message, 'youtube');
         window.pilotUI?.notice(job.message);
       } else {
-        errorBox.textContent = job.message;
-        errorBox.classList.remove('hidden');
+        setProjectStatusVisible(true);
+        $('#progress-panel').classList.remove('hidden');
+        pauseButton.hidden = cancelButton.hidden = true;
+        window.cortesLibrary.wait(job);
       }
     }
     else toast(job.message || 'Processamento cancelado.');
@@ -376,11 +380,12 @@ function renderJob(job) {
   pauseButton.disabled = pausing;
   pauseButton.dataset.projectId = job.id;
   pauseButton.dataset.resume = paused ? 'true' : 'false';
-  pauseButton.textContent = paused ? 'Continuar processamento' : pausing ? 'Pausando…' : 'Pausar processamento';
+  pauseButton.textContent = paused ? 'Continuar' : pausing ? 'Pausando…' : 'Pausar';
   cancelButton.hidden = paused;
   cancelButton.disabled = ['pausing','cancelling','finalizing'].includes(job.phase);
-  cancelButton.textContent = job.phase === 'finalizing' ? 'Finalizando…' : cancelButton.disabled ? 'Cancelando…' : 'Cancelar processamento';
+  cancelButton.textContent = job.phase === 'finalizing' ? 'Finalizando…' : cancelButton.disabled ? 'Cancelando…' : 'Cancelar';
   statusTitle.textContent = paused ? 'Processamento pausado' : pausing ? 'Pausando processamento…' : job.phase === 'adding-cut' ? 'Gerando outro corte…' : job.phase === 'cancelling' ? 'Cancelando processamento…' : job.phase === 'ai_setup' ? 'Preparando IA local…' : job.phase === 'download' ? 'Baixando vídeo…' : job.phase === 'transcribe' ? 'Transcrevendo áudio…' : job.phase === 'comparing' ? 'Comparando os dois grupos…' : job.phase === 'ranking' ? (job.message.startsWith('API') ? 'API analisando momentos…' : 'IA local analisando momentos…') : 'Preparando seus cortes…';
+  window.cortesLibrary.wait(job);
   $('#progress-message').textContent = job.message;
   $('#progress-percent').textContent = `${job.percent || 0}%`;
   $('#progress-bar').style.width = `${job.percent || 0}%`;
@@ -586,6 +591,9 @@ function showResults(result, focusName) {
     $('#preview-caption').textContent = clip.publication?.title || clip.title || clip.name;
     preview.play().catch(() => {});
   };
+  // A escolha dos cortes mostra também o projeto pronto.
+  $('#results').classList.add('hidden');
+  window.cortesPicker.show(result);
 }
 function formatBound(seconds) {
   const total = Math.round(seconds * 100) / 100;
@@ -959,7 +967,7 @@ publishPanel.addEventListener('click', async event => {
   try {
     await window.cortesSecure.openClipUpload(platform, project.id, clip.name);
     if (reviewResult === project && selectedClipIndex === position) {
-      publishStatus.textContent = uploadInstructions[platform] + ' Cole o caminho copiado com Ctrl+V no campo Nome do arquivo e confirme.';
+      publishStatus.textContent = uploadInstructions[platform] + ' Arraste o vídeo da pasta que abriu para a página.';
     }
   } catch (error) {
     toast(error.message || 'Não foi possível abrir o envio.');
@@ -1142,7 +1150,7 @@ $('#create-form').addEventListener('submit', async event => {
     await flushEditorSave();
     await flushCaptionDrafts();
     const direct=autoExport.checked;
-    const started = await api('/api/generate', { ...source,...projectOptions(), standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
+    const started = await api('/api/generate', { ...source,...projectOptions(), strongAi:window.cortesCreate.strongAi(), standardCaptions, duration, durationMode, count: requestedCutCount(), whisperX: $('#whisperx-auto').checked, burnSubtitles: burnOnExport.checked, reviewBeforeExport: !direct, ...window.cortesSimple?.options() });
     sentLink = usingLocalVideo ? null : link;
     if (started.notice) toast(started.notice);
     window.cortesLayout.showPage('review',{focus:true});
@@ -1193,7 +1201,6 @@ function setVideoSource(file) {
   urlInput.disabled = usingLocalVideo;
   paste.disabled = usingLocalVideo;
   updateYoutubeSessionControls();
-  $('.retention-note').classList.toggle('hidden', usingLocalVideo);
   clearVideoFile.classList.toggle('hidden', !usingLocalVideo);
   chooseVideoFile.textContent = usingLocalVideo ? 'Trocar arquivo' : 'Escolher arquivo';
   $('#local-video-name').textContent = file?.name || '';
@@ -1292,7 +1299,7 @@ cancelButton.addEventListener('click', async () => {
     }
   } catch (error) {
     cancelButton.disabled = false;
-    cancelButton.textContent = 'Cancelar processamento';
+    cancelButton.textContent = 'Cancelar';
     toast(error.message);
   }
 });

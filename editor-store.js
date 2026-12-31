@@ -5,11 +5,11 @@
   else window.cortesStoreFactory = api;
 })(function () {
   const KEYS = ['start','end','selected','discardReason','manualBounds','pieces','ownPauses','transition','markers','captionPos','captionEdits','captionTimes',
-    'captionStyle','burnCaptions','tracks','customCaptions','square','layout','format','faceTrack','effects','title','titleEdited'];
+    'captionStyle','captionLook','burnCaptions','tracks','customCaptions','square','layout','format','faceTrack','effects','title','titleEdited','description','discarded'];
   // Valor que o servidor entende como "sem este ajuste".
   const empty = project => ({manualBounds:false,pieces:null,ownPauses:false,transition:null,markers:[],captionPos:null,captionEdits:[],captionTimes:[],
-    captionStyle:'clean',burnCaptions:!!project.burnSubtitles,tracks:[],customCaptions:null,square:false,layout:null,
-    format:project.horizontal ? 'horizontal' : 'vertical',faceTrack:null,effects:null});
+    captionStyle:'clean',captionLook:null,burnCaptions:!!project.burnSubtitles,tracks:[],customCaptions:null,square:false,layout:null,
+    format:project.horizontal ? 'horizontal' : 'vertical',faceTrack:null,effects:null,discarded:false});
   // Lista vazia de legendas próprias quer dizer "sem legenda"; sem lista, vale a automática.
   const blank = (value,key) => value == null || value === false || key !== 'customCaptions' && Array.isArray(value) && !value.length;
 

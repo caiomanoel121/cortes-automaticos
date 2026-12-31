@@ -3,11 +3,13 @@
   else root.cortesCreatePrefs = make();
 })(globalThis, () => {
   'use strict';
-  const DEFAULTS = Object.freeze({layout: 'split', corner: 'tl', captionStyle: 'clean', autoExport: false});
+  const DEFAULTS = Object.freeze({layout: 'split', corner: 'tl', captionStyle: 'marker', captionColor: '', captionScale: '1', captionPlace: 'bottom', autoExport: false});
   const allowed = {layout: ['split', 'full', 'webcam', 'wide'], corner: ['tl', 'tr', 'bl', 'br'],
-    captionStyle: ['clean', 'bold', 'pink', 'gold', 'box', 'off']};
+    captionStyle: ['pop', 'karaoke', 'marker', 'shout', 'neon', 'stamp', 'clean', 'bold', 'pink', 'gold', 'box', 'off'],
+    captionColor: ['', '#ffffff', '#ffe03a', '#ff5fa2', '#4df0a0', '#5ce9ff'], captionScale: ['0.8', '1', '1.25'], captionPlace: ['top', 'middle', 'bottom']};
   const layouts = {split: 'Câmera em cima', full: 'Tela cheia', webcam: 'Só câmera', wide: 'Horizontal'};
-  const captions = {clean: 'legenda clássica', bold: 'legenda destaque', pink: 'legenda rosa',
+  const captions = {pop: 'legenda pulo', karaoke: 'legenda karaokê', marker: 'legenda marca-texto', shout: 'legenda grito', neon: 'legenda neon', stamp: 'legenda carimbo',
+    clean: 'legenda clássica', bold: 'legenda destaque', pink: 'legenda rosa',
     gold: 'legenda amarela', box: 'legenda em caixa', off: 'sem legenda'};
   const longDurations = {600: 'de 10 minutos', 1200: 'de 20 minutos', 'variable-long': 'de 10 a 30 minutos'};
 
@@ -19,8 +21,8 @@
     result.autoExport = value?.autoExport === true;
     return result;
   }
-  const serialize = ({layout, corner, captionStyle, autoExport}) =>
-    'cortesStyle=' + encodeURIComponent(JSON.stringify({layout, corner, captionStyle, autoExport})) +
+  const serialize = state =>
+    'cortesStyle=' + encodeURIComponent(JSON.stringify(Object.fromEntries(Object.keys(DEFAULTS).map(key => [key, state[key]])))) +
     '; max-age=31536000; path=/; SameSite=Strict';
   const isLong = duration => Object.hasOwn(longDurations, duration);
 

@@ -19,7 +19,7 @@
 #app-shell.simple-mode .input-wrap:focus-within{box-shadow:0 0 0 3px #ff509d30;border-color:#ff65a7}
 #app-shell.simple-mode #video-url{background:transparent;color:white;min-height:44px}
 #app-shell.simple-mode .video-source-picker{margin:6px 0;min-height:0}
-#app-shell.simple-mode #choose-video-file,#app-shell.simple-mode .open-editor{font-size:13px;min-height:30px;padding:4px 9px;color:#f8c8e3;background:transparent;border:none}
+#app-shell.simple-mode #choose-video-file{font-size:13px;min-height:30px;padding:4px 9px;color:#f8c8e3;background:transparent;border:none}
 #app-shell.simple-mode .cut-extras{margin:0;padding:0;border:0}
 #app-shell.simple-mode .pick-layout button:before{content:"";display:block;width:28px;height:46px;border-radius:6px;border:1px solid #e5c7de;margin:2px auto 6px;background:linear-gradient(#ad4079 38%,#577375 38%)}
 #app-shell.simple-mode .pick-layout [data-value=full]:before{background:linear-gradient(#21122e 20%,#517478 20% 80%,#21122e 80%)}

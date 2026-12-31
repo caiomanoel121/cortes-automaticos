@@ -33,7 +33,7 @@
     <small>Tempos relativos ao corte. O SRT salva texto e tempos, sem estilo.</small>`;
   const find = selector => root.querySelector(selector) ?? look.querySelector(selector);
   const spoken=find('[data-spoken]'), spokenColor=find('[data-spoken-color]'), enter=find('[data-enter]');
-  const looks=[...Object.keys(defaults),'highlight','effect'];
+  const looks=[...Object.keys(defaults),'highlight','effect','viral','look'];
   const withLook=(item,data)=>{
     const next={...item};
     for(const key of looks) if(data[key]===undefined) delete next[key]; else next[key]=data[key];
@@ -60,7 +60,8 @@
     const edits=new Map(c.captionEdits||[]);
     return previewCues.map(cue=>({...defaults,start:cue.start,end:cue.end,
       text:edits.get(cue.id)??cue.original,...place(c),
-      background:c.captionStyle==='box',color:c.captionStyle==='gold'?'#ffdf75':'#ffffff'}));
+      ...(window.cortesLooks.isViral(c.captionStyle)?{viral:c.captionStyle,...(c.captionLook?{look:c.captionLook}:{}),...(c.captionPos?{}:{y:c.layout?.captionY&&c.layout.captionY!==.9?Math.round(c.layout.captionY*100):Math.round(100*window.cortesLooks.placeOf('bottom',window.cortesComposition.clipFormat(c,draftProject.horizontal)==='horizontal').y)})}:{}),
+      background:c.captionStyle==='box',color:c.captionLook?.color||(c.captionStyle==='gold'?'#ffdf75':'#ffffff')}));
   }
   function save(items,rebuild=true) {
     const c=current();
@@ -110,7 +111,7 @@
     bounds=c?.start+':'+c?.end;
     root.hidden=!c||c.exported;
     draftCaptionPanel.hidden=Boolean(c?.customCaptions&&!c.exported);
-    if(styleRow)styleRow.hidden=Boolean(c?.customCaptions);
+    if(styleRow)styleRow.hidden=Boolean(c?.customCaptions?.some(item=>!item.viral));
     if(root.hidden){paint();return;}
     const items=rows(c);
     if(pendingFocus && items.length)selected=pendingFocus.index;
@@ -155,6 +156,7 @@
       items.forEach((item,index)=>{
         if(at>=item.start&&at<item.end&&item.text.trim()){
           // Palavra do momento e entrada fazem parte do desenho.
+          if(item.viral){const shown=window.cortesLooks.at([item],at,item.viral);if(shown)active.push({item,index,shown});return;}
           const word=item.highlight?window.cortesWords.timedWords(item,previewWords).findIndex(w=>at>=w.start&&at<w.end):-1;
           const enter=item.effect?Math.min(1,(at-item.start)/speedOf(c)/(item.effect==='pop'?.14:.18)):1;
           active.push({item,index,word,enter:Math.round(enter*20)/20});
@@ -179,7 +181,15 @@
     overlay.replaceChildren();
     Object.assign(overlay.style,{width:w+'px',height:h+'px',left:left+'px',top:top+'px'});
     const unit=Math.min(w,h)/100;
-    active.forEach(({item,index,word,enter})=>{
+    active.forEach(({item,index,word,enter,shown})=>{
+      if(shown){
+        const span=document.createElement('span'),at=window.cortesComposition.captionPlace({x:(item.x??50)/100,y:item.y/100});
+        Object.assign(span.style,{left:at.x*100+'%',top:item.y+'%',maxWidth:at.width*100+'%',color:'',background:'none'});
+        span.dataset.index=index;span.onclick=e=>{e.stopPropagation();choose(index);};
+        overlay.append(span);
+        window.cortesLooks.paint(span,{name:item.viral,look:item.look,...shown,unit:Math.min(w,h),width:w*at.width});
+        return;
+      }
 
       const span=document.createElement('span');
       if(word<0) span.textContent=item.text;
@@ -244,7 +254,7 @@
   };
   spoken.onchange=spokenColor.onchange=enter.onchange=()=>{
     const items=rows(current()),item=items[selected];
-    items[selected]=withLook(item,{...item,highlight:spoken.checked?spokenColor.value:undefined,effect:enter.value||undefined});
+    items[selected]=withLook(item,{...item,highlight:spoken.checked?spokenColor.value:undefined,effect:enter.value||undefined,viral:undefined,look:undefined});
     save(items);
   };
   from.onchange=to.onchange=()=>{
@@ -266,6 +276,8 @@
     const items=rows(current());
     items[selected][input.dataset.key]=input.type==='checkbox'?input.checked:
       input.type==='range'?input.valueAsNumber:input.value;
+    // Mexer na letra troca o estilo pronto por um próprio.
+    if(input.dataset.key!=='y'){delete items[selected].viral;delete items[selected].look;}
     save(items,false);
   });
   preview.addEventListener('change',paint);
@@ -276,11 +288,18 @@
     const items=rows(current());
     if(items.length&&!current().exported) save(items.map(item=>withLook(item,data)));
   }
+  // Troca o estilo pronto sem perder os textos editados.
+  function restyle(){
+    const c=current();
+    if(!c?.customCaptions)return;
+    const {viral,look,background,color}=rows({...c,customCaptions:null,layout:c.layout})[0]||{};
+    save(c.customCaptions.map(({viral:a,look:b,...item})=>({...item,background,color,...(viral?{viral,...(look?{look}:{})}:{})})));
+  }
   const currentLook=()=>{
     const item=rows(current())[selected];
     return item&&Object.fromEntries([...looks,'x'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
   };
-  window.captionStudio={look:currentLook,useLook,refresh,paint,add,pick(index){if(index!==selected){selected=index;refresh();}}};
+  window.captionStudio={restyle,look:currentLook,useLook,refresh,paint,add,pick(index){if(index!==selected){selected=index;refresh();}}};
 })();
 
 

@@ -3,18 +3,18 @@ const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
 const p=require('./create-prefs');
 
 test('preferências voltam iguais e cookie ruim usa os padrões',()=>{
-  const v={layout:'webcam',corner:'br',captionStyle:'off',autoExport:true};
+  const v={layout:'webcam',corner:'br',captionStyle:'off',captionColor:'#4df0a0',captionScale:'1.25',captionPlace:'top',autoExport:true};
   assert.deepEqual(p.parse('a=1; '+p.serialize(v).split(';')[0]),v);
   for(const bad of ['','cortesStyle=','cortesStyle=%E0%A4%A','cortesStyle=null','cortesStyle=%7B%22layout%22%3A%22x%22%7D'])
     assert.deepEqual(p.parse(bad),p.DEFAULTS);
 });
 test('um campo inválido não apaga as outras preferências',()=>{
   const cookie='cortesStyle='+encodeURIComponent(JSON.stringify({layout:'full',corner:'meio',captionStyle:'gold',autoExport:'sim'}));
-  assert.deepEqual(p.parse(cookie),{layout:'full',corner:'tl',captionStyle:'gold',autoExport:false});
+  assert.deepEqual(p.parse(cookie),{...p.DEFAULTS,layout:'full',captionStyle:'gold'});
 });
 test('resumo descreve o que o app vai fazer',()=>{
   const base={...p.DEFAULTS,duration:'variable-short',count:'max'};
-  assert.deepEqual(p.summary(base),{title:'Câmera em cima, legenda clássica',detail:'O app escolhe a quantidade e a duração'});
+  assert.deepEqual(p.summary(base),{title:'Câmera em cima, legenda marca-texto',detail:'O app escolhe a quantidade e a duração'});
   assert.deepEqual(p.summary({...base,layout:'full',captionStyle:'off',count:'5',duration:'60',autoExport:true}),
     {title:'Tela cheia, sem legenda',detail:'5 cortes de cerca de 60 segundos, exportados sem revisar'});
   assert.equal(p.summary({...base,count:'1'}).detail,'1 corte, duração automática');
@@ -158,9 +158,9 @@ test('nenhum texto cita as abas antigas',()=>{
     assert.doesNotMatch(read(file),/Pastas e ferramentas|IA e desempenho|seção de IA|Vídeo e legendas/,file);
 });
 
-test('barra tem três destinos e Meus cortes reúne os projetos',()=>{
+test('barra tem quatro destinos e Meus cortes reúne os projetos',()=>{
   const nav=html.slice(html.indexOf('workspace-nav-items'),html.indexOf('</nav>'));
-  assert.deepEqual([...nav.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['create','review','settings']);
+  assert.deepEqual([...nav.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['create','review','editor','settings']);
   const from=html.indexOf('data-page-panel="review"'),list=html.indexOf('id="stored-projects"');
   assert.ok(list>from&&list<html.indexOf('data-page-panel="settings"'));
   assert.equal(html.includes('data-page-panel="projects"'),false);
@@ -177,13 +177,13 @@ test('tema usa as cores aprovadas, com contraste, e não alcança o editor',()=>
   const css=read('ui-theme.css');
   const v=n=>css.match(new RegExp('--ui-'+n+':\\s*(#[0-9a-f]{6})'))[1];
   assert.deepEqual(['bg','panel','field','line','control','text','muted','action','on-action','focus'].map(v),
-    ['#130d20','#201531','#2a1c3d','#493556','#6d5480','#fff7ff','#bfb0cf','#fa609f','#21122e','#95e4e5']);
+    ['#1b0d33','#2a1550','#3b2168','#5d3f91','#9478c4','#fff7ff','#d2c1ea','#ff5fa2','#21122e','#95e4e5']);
   const lum=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
   const ratio=(a,b)=>{const [x,y]=[lum(v(a)),lum(v(b))].sort((m,n)=>n-m);return (x+.05)/(y+.05)};
   for(const [a,b] of [['text','bg'],['muted','field'],['on-action','action']])assert.ok(ratio(a,b)>=4.5,a+'/'+b);
   assert.doesNotMatch(css.replace(/:has\([^{]*?#draft-review:not\(\.hidden\)\)/g,''),/#draft-review|#clip-timeline|\.editor-/);
-  assert.equal([...html.matchAll(/href="\/([\w-]+\.css)"/g)].at(-1)[1],'ui-theme.css');
-  shipped(['ui-theme.css']);
+  assert.equal([...html.matchAll(/href="\/([\w-]+\.css)"/g)].at(-1)[1],'bold.css');
+  shipped(['ui-theme.css','bold.css','app-art.js']);
 });
 test('com o editor aberto, a lista de projetos não divide a tela',()=>{
   assert.match(read('ui-theme.css'),/:has\(#draft-review:not\(\.hidden\)\) #stored-projects[^{]*\{\s*display:none/);
@@ -215,7 +215,7 @@ test('a fila mostra o motivo e pausa quando só a pessoa pode resolver',()=>{
   assert.deepEqual(refusal(409,{error:'Sem espaço.',code:'space'}),{state:'waiting',error:'Sem espaço.',pause:true});
   assert.deepEqual(refusal(400,{error:'Link ruim.'}),{state:'error',error:'Link ruim.',pause:false});
   const server=read('server.js');
-  for(const text of ['appSpace','modelPlan.reason','modelSpace'])assert.match(server,new RegExp('respond\\(409,\\{error:'+text.replace('.','\\.')+',code:'),text);
+  for(const text of ['appSpace','modelSpace'])assert.match(server,new RegExp('respond\\(409,\\{error:'+text.replace('.','\\.')+',code:'),text);
 });
 test('aviso de IA mais leve chega à pessoa, e recusa ao salvar não trava a fila',()=>{
   assert.match(read('app.js'),/started\.notice\)\s*toast\(started\.notice\)/);
@@ -231,5 +231,5 @@ test('Ollama antigo pede atualização em vez de escolher uma IA que não cabe',
 test('cada erro de IA leva ao lugar que resolve',()=>{
   assert.equal(p.errorHelp('ai-space').target,'ai-models-dir');assert.equal(p.errorHelp('ai-check').target,'settings-diagnostics');
   assert.doesNotMatch(read('clip-editor.js')+read('app.js')+read('server.js'),/Vídeo e legendas|aprimoramentos|Preparar IA local”/);
-  assert.match(read('project-review.js'),/detail\.page === 'review'\) refreshStoredProjects/);
+  assert.match(read('project-review.js'),/'review','editor'\]\.includes\(event\.detail\.page\)\) refreshStoredProjects/);
 });

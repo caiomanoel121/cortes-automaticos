@@ -25,5 +25,17 @@
       return {text,start,end};
     });
   }
-  return {normalWord,timedWords};
+  // O vídeo mostra uma palavra por vez; o tempo da frase é dividido pelo tamanho de cada uma.
+  function singleWords(cues) {
+    return cues.flatMap(cue => {
+      const parts = cue.text.trim().split(/\s+/).filter(Boolean), total = parts.reduce((sum,part) => sum + part.length,0);
+      let start = cue.start;
+      return parts.map((text,index) => {
+        const end = index === parts.length-1 ? cue.end : start + (cue.end-cue.start)*text.length/total, item = {start,end,text};
+        start = end;
+        return item;
+      });
+    });
+  }
+  return {normalWord,timedWords,singleWords};
 });

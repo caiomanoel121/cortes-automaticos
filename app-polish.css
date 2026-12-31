@@ -127,3 +127,15 @@
 .caption-pink-active { color:#ff559f; }
 .clip-caption-on-frame[data-style="gold"] { color:#ffdf75; font-weight:700; }
 .clip-caption-on-frame[data-style="box"] { font-weight:700; width:fit-content; max-width:92%; margin-inline:auto; padding:3px 6px; background:#0a0a0ad4; border-radius:3px; }
+
+/* Entrada das legendas prontas. O transform fica livre para a posição. */
+.look-pop { animation:look-pop .18s both; }
+.look-slam { animation:look-slam .13s both; }
+.look-word { display:inline-block; white-space:nowrap; paint-order:stroke fill; }
+@keyframes look-pop { 0% { scale:.4; } 61% { scale:1.12; } }
+@keyframes look-slam { 0% { scale:1.6; } }
+.clip-caption-on-frame.is-placed[data-style] { text-align:center; }
+.clip-caption-on-frame:is([data-style=pop],[data-style=karaoke],[data-style=marker],[data-style=shout],[data-style=neon],[data-style=stamp]) { text-shadow:none; color:#fff; }
+.look-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.look-tools button[data-color] { width:30px; height:30px; min-height:30px; padding:0; border-radius:50%; background:var(--k); border:2px solid #0006; }
+.look-tools button[aria-pressed=true] { outline:3px solid #fff; outline-offset:2px; }

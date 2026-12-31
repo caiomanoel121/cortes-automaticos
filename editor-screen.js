@@ -680,10 +680,7 @@
     window.cortesResult?.close();
     try { await flushEditorSave(); await flushCaptionDrafts(); }
     catch (error) { return say('Não foi possível salvar: '+error.message); }
-    draftReview.classList.add('hidden');
-    setProjectStatusVisible(false);
-    refreshStoredProjects();
-    $('#review-title').focus({preventScroll:true});
+    showReviewView('picker');
   };
 
   window.addEventListener('keydown',event => {

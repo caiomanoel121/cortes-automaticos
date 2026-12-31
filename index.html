@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/app-polish.css">
   <link rel="stylesheet" href="/simple-mode.css">
-<link rel="stylesheet" href="/pilot.css"><link rel="stylesheet" href="/captions5.css"><link rel="stylesheet" href="/diag-ui.css"><link rel="stylesheet" href="/editor-theme.css"><link rel="stylesheet" href="/ui-theme.css"><script defer src="/diag-ui.js"></script></head>
+<link rel="stylesheet" href="/pilot.css"><link rel="stylesheet" href="/captions5.css"><link rel="stylesheet" href="/diag-ui.css"><link rel="stylesheet" href="/editor-theme.css"><link rel="stylesheet" href="/ui-theme.css"><link rel="stylesheet" href="/bold.css"><script defer src="/diag-ui.js"></script></head>
 <body id="app-shell">
   <a class="skip-to-content" href="#workspace">Ir para o conteúdo</a>
   <aside class="workspace-nav">
@@ -15,6 +15,7 @@
     <nav class="workspace-nav-items" aria-label="Áreas do aplicativo">
       <button type="button" data-page="create" aria-current="page"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>Criar</span></button>
       <button type="button" data-page="review"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><span>Meus cortes</span><span id="review-indicator" class="nav-indicator" hidden aria-label="Projeto aberto"></span></button>
+      <button type="button" data-page="editor"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 17M8.6 16.4 20 7"/></svg><span>Editor</span></button>
       <button type="button" data-page="settings"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Configurações</span></button>
     </nav>
     <div class="workspace-nav-tools">
@@ -125,46 +126,38 @@
           </div>
         </section>
         <section class="workspace-view" data-page-panel="create" aria-labelledby="create-title">
-          <form id="create-form" class="create-layout" novalidate>
-            <section class="card source-card" aria-labelledby="create-title">
+          <form id="create-form" class="new-cut" novalidate>
+            <div class="new-form">
               <h1 id="create-title" tabindex="-1">Qual vídeo vamos cortar?</h1>
-              <div class="input-wrap"><input id="video-url" type="url" aria-label="Link do vídeo" placeholder="Cole o link do YouTube, Twitch ou Kick" autocomplete="off"><button id="paste" class="paste" type="button">Colar</button><button id="choose-video-file" class="secondary" type="button">Escolher arquivo</button></div>
-              <div class="video-source-picker">
-                <span id="local-video-name" aria-live="polite"></span>
-                <button id="clear-video-file" class="text-button hidden" type="button">Voltar ao link</button>
-              </div>
+              <div class="new-link"><input id="video-url" type="url" aria-label="Link do vídeo" placeholder="Cole o link do YouTube, Twitch ou Kick" autocomplete="off"><span id="local-video-name" aria-live="polite"></span><button id="clear-video-file" class="hidden" type="button">Voltar ao link</button><button id="paste" type="button">Colar</button><button id="choose-video-file" type="button">Escolher arquivo</button></div>
               <div id="create-error" role="alert" hidden><span></span><button type="button" class="secondary" hidden></button></div>
-              <div id="create-summary">
-                <span class="format-thumb" aria-hidden="true"></span>
-                <div aria-live="polite"><strong></strong><small></small></div>
-                <button id="create-change" class="text-button" type="button" aria-expanded="false" aria-controls="create-choices">Mudar</button>
+              <div id="memory-note" role="status" hidden><span></span><button type="button" class="bold-plain"></button></div>
+              <div class="new-formats" data-short-only role="group" aria-label="Formato">
+                <button type="button" data-pick="layout" data-value="split" aria-pressed="false"><i class="fmt-v" aria-hidden="true"><b style="height:16px"></b></i>Câmera em cima</button>
+                <button type="button" data-pick="layout" data-value="full" aria-pressed="false"><i class="fmt-v" aria-hidden="true"><b style="height:50px;opacity:.35"></b></i>Tela cheia</button>
+                <button type="button" data-pick="layout" data-value="webcam" aria-pressed="false"><i class="fmt-v" aria-hidden="true"><b style="width:16px;height:16px;border-radius:50%;margin:9px auto 0"></b><b style="width:24px;height:16px;margin:2px auto;border-radius:9px 9px 0 0"></b></i>Só câmera</button>
+                <button type="button" data-pick="layout" data-value="wide" aria-pressed="false"><i class="fmt-h" aria-hidden="true"><b style="opacity:.35"></b></i>Horizontal</button>
               </div>
+              <div class="new-corner" data-short-only id="pick-corner" role="group" aria-label="Onde a câmera aparece no vídeo"><span>Onde a câmera aparece no vídeo</span><div class="seg">
+                <button type="button" data-pick="corner" data-value="tl" aria-pressed="false" aria-label="No alto, à esquerda" title="No alto, à esquerda"><svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="1" width="28" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="3" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+                <button type="button" data-pick="corner" data-value="tr" aria-pressed="false" aria-label="No alto, à direita" title="No alto, à direita"><svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="1" width="28" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="15" y="3" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+                <button type="button" data-pick="corner" data-value="bl" aria-pressed="false" aria-label="Embaixo, à esquerda" title="Embaixo, à esquerda"><svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="1" width="28" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="11" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+                <button type="button" data-pick="corner" data-value="br" aria-pressed="false" aria-label="Embaixo, à direita" title="Embaixo, à direita"><svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="1" width="28" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="15" y="11" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+              </div></div>
+              <h2 id="looks-title" data-short-only>Como a legenda vai aparecer?</h2>
+              <div id="caption-samples" class="new-looks" data-short-only role="radiogroup" aria-labelledby="looks-title"></div>
+              <div id="look-tools" class="new-tools" data-short-only>
+                <div role="group" aria-label="Cor da legenda"><span>Cor</span><button type="button" data-pick="captionColor" data-value="" aria-pressed="false" class="swatch" style="--k:conic-gradient(#ff5fa2,#ffb35c,#4df0a0,#5ce9ff,#ff5fa2)" aria-label="Cor do estilo" title="Cor do estilo"></button><button type="button" data-pick="captionColor" data-value="#ffffff" aria-pressed="false" class="swatch" style="--k:#ffffff" aria-label="Branco" title="Branco"></button><button type="button" data-pick="captionColor" data-value="#ffe03a" aria-pressed="false" class="swatch" style="--k:#ffe03a" aria-label="Amarelo" title="Amarelo"></button><button type="button" data-pick="captionColor" data-value="#ff5fa2" aria-pressed="false" class="swatch" style="--k:#ff5fa2" aria-label="Rosa" title="Rosa"></button><button type="button" data-pick="captionColor" data-value="#4df0a0" aria-pressed="false" class="swatch" style="--k:#4df0a0" aria-label="Verde" title="Verde"></button><button type="button" data-pick="captionColor" data-value="#5ce9ff" aria-pressed="false" class="swatch" style="--k:#5ce9ff" aria-label="Azul" title="Azul"></button></div>
+                <div role="group" aria-label="Tamanho da legenda"><span>Tamanho</span><div class="seg"><button type="button" data-pick="captionScale" data-value="0.8" aria-pressed="false" aria-label="Pequena">P</button><button type="button" data-pick="captionScale" data-value="1" aria-pressed="false" aria-label="Média">M</button><button type="button" data-pick="captionScale" data-value="1.25" aria-pressed="false" aria-label="Grande">G</button></div></div>
+                <div role="group" aria-label="Lugar da legenda"><span>Lugar</span><div class="seg"><button type="button" data-pick="captionPlace" data-value="top" aria-pressed="false">Em cima</button><button type="button" data-pick="captionPlace" data-value="middle" aria-pressed="false">Meio</button><button type="button" data-pick="captionPlace" data-value="bottom" aria-pressed="false">Embaixo</button></div></div>
+              </div>
+              <p id="long-video-note" class="hint" hidden>Vídeos longos saem na horizontal.</p>
+              <div class="new-more"><button id="create-change" type="button" aria-expanded="false" aria-controls="create-choices"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>Mais opções</button><small id="create-summary" aria-live="polite"></small></div>
               <div id="create-choices" hidden>
-                <div class="pick" data-short-only role="group" aria-label="Formato"><span class="pick-title">Formato</span>
-                  <button type="button" data-pick="layout" data-value="split" aria-pressed="false"><span class="format-thumb" data-layout="split" aria-hidden="true"></span>Câmera em cima</button>
-                  <button type="button" data-pick="layout" data-value="full" aria-pressed="false"><span class="format-thumb" data-layout="full" aria-hidden="true"></span>Tela cheia</button>
-                  <button type="button" data-pick="layout" data-value="webcam" aria-pressed="false"><span class="format-thumb" data-layout="webcam" aria-hidden="true"></span>Só câmera</button>
-                  <button type="button" data-pick="layout" data-value="wide" aria-pressed="false"><span class="format-thumb" data-layout="wide" aria-hidden="true"></span>Horizontal</button>
-                </div>
-                <div class="pick" data-short-only id="pick-corner" role="group" aria-label="Onde a câmera aparece no vídeo"><span class="pick-title">Onde a câmera aparece no vídeo</span>
-                  <button type="button" data-pick="corner" data-value="tl" aria-pressed="false">↖ Em cima</button>
-                  <button type="button" data-pick="corner" data-value="tr" aria-pressed="false">↗ Em cima</button>
-                  <button type="button" data-pick="corner" data-value="bl" aria-pressed="false">↙ Embaixo</button>
-                  <button type="button" data-pick="corner" data-value="br" aria-pressed="false">↘ Embaixo</button>
-                </div>
-                <div class="pick" data-short-only role="group" aria-label="Legenda"><span class="pick-title">Legenda, uma palavra por vez</span>
-                  <button type="button" data-pick="captionStyle" data-value="clean" aria-pressed="false">Clássica</button>
-                  <button type="button" data-pick="captionStyle" data-value="bold" aria-pressed="false">Destaque</button>
-                  <button type="button" data-pick="captionStyle" data-value="pink" aria-pressed="false">Rosa</button>
-                  <button type="button" data-pick="captionStyle" data-value="gold" aria-pressed="false">Amarela</button>
-                  <button type="button" data-pick="captionStyle" data-value="box" aria-pressed="false">Caixa</button>
-                  <button type="button" data-pick="captionStyle" data-value="off" aria-pressed="false">Sem</button>
-                </div>
-                <p id="long-video-note" class="hint" hidden>Vídeos longos saem na horizontal.</p>
-                <div class="pick-fields">
-                  <label for="quality-mode">Qualidade<select id="quality-mode" data-quality="mode" aria-describedby="quality-hint"><option value="normal" selected>Normal, mais rápida</option><option value="maximum">Máxima, mais cuidadosa</option></select></label>
+                <div class="new-fields">
                   <label for="clip-count">Quantos cortes<select id="clip-count" aria-describedby="max-cuts-hint"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option><option>10</option><option value="max" selected>Automático</option></select></label>
                   <label for="clip-duration">Duração<select id="clip-duration"><option value="30">Cerca de 30 segundos</option><option value="45">Cerca de 45 segundos</option><option value="60">Cerca de 60 segundos</option><option value="90">Cerca de 90 segundos</option><option value="variable-short" selected>15 s a 3 min · adaptativa</option><option value="variable-custom">Adaptativa · escolher limites</option><option value="variable-free">Livre · seguir o contexto</option><option value="600">10 minutos</option><option value="1200">20 minutos</option><option value="variable-long">10 a 30 min · variável</option></select></label>
+                  <label for="quality-mode">Qualidade<select id="quality-mode" data-quality="mode" aria-describedby="quality-hint"><option value="normal" selected>Normal, mais rápida</option><option value="maximum">Máxima, mais cuidadosa</option></select></label>
                   <label id="profile-label" for="content-profile">Conteúdo<select id="content-profile"><option value="auto">Automático · título e transcrição</option><option value="Gameplay">Lives e jogos</option><option value="Podcast">Podcasts e entrevistas</option><option value="custom">Perfil das configurações</option></select></label>
                 </div>
                 <div id="duration-limits" class="check-grid" hidden>
@@ -174,41 +167,60 @@
                 <p id="quality-hint" class="hint" hidden></p>
                 <p id="max-cuts-hint" class="hint hidden">O app sugere todos os cortes que se sustentam sozinhos.</p>
                 <p id="context-duration-hint" class="hint hidden"></p>
-                <label class="subtitle-option"><input id="auto-export" type="checkbox"><span>Exportar sem revisar</span></label>
+                <div class="new-extra"><label><input id="auto-export" type="checkbox"><span>Exportar sem revisar</span></label><button type="button" id="show-queue" aria-expanded="false" aria-controls="video-queue">Cortar vários vídeos</button></div>
               </div>
               <input hidden type="checkbox" id="burn-on-export" checked>
               <input hidden type="checkbox" id="whisperx-auto">
-              <div class="create-footer"><button id="generate" class="primary" type="submit">Gerar cortes</button></div>
-              <div class="create-links"><button type="button" class="text-button open-editor">Editar um vídeo sem IA</button><button type="button" class="text-button" id="show-queue" aria-expanded="false" aria-controls="video-queue">Cortar vários vídeos</button></div>
-            </section>
-          <details id="video-queue" class="card review-subtitles" hidden>
-            <summary>Fila de vídeos</summary>
-            <div class="subtitle-editor">
-              <label for="queue-links">Links de vídeos ou replays do YouTube, da Twitch ou da Kick, um por linha</label>
-              <textarea id="queue-links" rows="3"></textarea>
-              <div class="bounds-actions">
-                <button id="queue-add-links" type="button" class="secondary">Adicionar links</button>
-                <button id="queue-add-files" type="button" class="secondary">Adicionar arquivos</button>
-                <button id="queue-start" type="button" class="primary">Iniciar fila</button>
-                <button id="queue-pause" type="button" class="secondary">Pausar após o vídeo atual</button>
+            <details id="video-queue" class="new-queue" hidden>
+              <summary>Fila de vídeos</summary>
+              <div class="subtitle-editor">
+                <label for="queue-links">Links de vídeos ou replays do YouTube, da Twitch ou da Kick, um por linha</label>
+                <textarea id="queue-links" rows="3"></textarea>
+                <div class="bounds-actions">
+                  <button id="queue-add-links" type="button" class="secondary">Adicionar links</button>
+                  <button id="queue-add-files" type="button" class="secondary">Adicionar arquivos</button>
+                  <button id="queue-start" type="button" class="primary">Iniciar fila</button>
+                  <button id="queue-pause" type="button" class="secondary">Pausar após o vídeo atual</button>
+                </div>
+                <small>A fila usa as escolhas desta tela e prepara um vídeo por vez.</small>
+                <p id="queue-status" role="status"></p>
+                <ul id="queue-list" class="workflow-list"></ul>
               </div>
-              <small>A fila usa o estilo escolhido acima e prepara um vídeo por vez.</small>
-              <p id="queue-status" role="status"></p>
-              <ul id="queue-list" class="workflow-list"></ul>
+            </details>
             </div>
-          </details>
+            <div class="new-stage"><div id="stage-sample" class="stage-screen" aria-hidden="true"></div><button id="generate" type="submit">Gerar cortes</button></div>
           </form>
         </section>
         <section class="workspace-view" data-page-panel="review" aria-labelledby="review-title" hidden>
-          <header class="view-header"><div><h1 id="review-title" tabindex="-1">Meus cortes</h1></div><button id="rail-open-folder" type="button" class="secondary">Abrir pasta dos cortes</button></header>
+          <header class="view-header library-head"><h1 id="review-title" class="bold-title" tabindex="-1">Meus cortes</h1><button id="rail-open-folder" type="button" class="secondary">Abrir pasta dos cortes</button></header>
           <div id="review-empty" class="card workspace-empty"><h2>Seus cortes vão aparecer aqui</h2><button type="button" class="primary" data-go-page="create">Criar cortes</button></div>
 <section id="status-card" class="card status-card hidden" aria-label="Processamento e cortes">
           <div class="card-title"><h2 id="status-title" tabindex="-1">Processamento</h2></div>
           <div id="idle" hidden></div>
-          <div id="progress-panel" class="progress-panel hidden"><div class="progress-track"><div id="progress-bar"></div></div><div class="progress-meta"><span id="progress-message">Preparando…</span><b id="progress-percent">0%</b></div><div id="phase-list" class="phase-list"><div data-phase="download"><span class="phase-icon">1</span><div><b id="source-phase-title">Baixando vídeo</b><small id="source-phase-detail">Salvando o arquivo localmente</small></div></div><div data-phase="transcribe"><span class="phase-icon">2</span><div><b>Transcrevendo</b><small>Reconhecendo as falas</small></div></div><div data-phase="ranking"><span class="phase-icon">3</span><div><b>Encontrando momentos</b><small>Selecionando trechos da live</small></div></div><div data-phase="export"><span class="phase-icon">4</span><div><b>Exportando cortes</b><small>Renderizando vídeo e legendas</small></div></div></div><div class="bounds-actions progress-actions"><button id="pause-processing" class="secondary" type="button" hidden>Pausar processamento</button><button id="cancel" class="secondary" type="button">Cancelar processamento</button></div></div>
+          <div id="progress-panel" class="progress-panel hidden"><article id="wait-card" class="video-card wait-card"><div id="wait-cover"></div><strong id="wait-percent"></strong><div class="card-text"><h2 id="wait-title"></h2><p id="wait-stage" role="status"></p><p id="wait-text"></p><div class="wait-actions"><button id="wait-retry" type="button" class="bold-action" hidden>Tentar de novo</button><button id="pause-processing" class="bold-plain" type="button" hidden>Pausar</button><button id="cancel" class="bold-plain" type="button">Cancelar</button></div></div></article><div class="wait-details" hidden><div class="progress-track"><div id="progress-bar"></div></div><div class="progress-meta"><span id="progress-message">Preparando…</span><b id="progress-percent">0%</b></div><div id="phase-list" class="phase-list"><div data-phase="download"><span class="phase-icon">1</span><div><b id="source-phase-title">Baixando vídeo</b><small id="source-phase-detail">Salvando o arquivo localmente</small></div></div><div data-phase="transcribe"><span class="phase-icon">2</span><div><b>Transcrevendo</b><small>Reconhecendo as falas</small></div></div><div data-phase="ranking"><span class="phase-icon">3</span><div><b>Encontrando momentos</b><small>Selecionando trechos da live</small></div></div><div data-phase="export"><span class="phase-icon">4</span><div><b>Exportando cortes</b><small>Renderizando vídeo e legendas</small></div></div></div></div></div>
+          <section id="picker" class="picker" aria-labelledby="picker-project" hidden>
+            <header class="picker-top"><button id="picker-back" type="button" class="bold-plain">Voltar</button><h1 id="picker-project"></h1><span id="picker-place" aria-live="polite"></span><button id="picker-all" type="button" class="bold-plain"></button></header>
+            <div class="picker-body">
+              <button id="picker-before" type="button" class="picker-arrow" aria-label="Corte anterior"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M17 3L7 13l10 10" fill="none" stroke="currentColor" stroke-width="3.4"/></svg></button>
+              <div id="picker-screen" class="picker-screen" role="button" tabindex="0" aria-label="Tocar o corte"><video id="picker-video" playsinline preload="metadata" hidden></video><img id="picker-cover" alt="" hidden><span id="picker-length"></span><span class="picker-play" aria-hidden="true"><svg width="34" height="38" viewBox="0 0 34 38"><path d="M4 2l28 17L4 36z" fill="currentColor"/></svg></span><i id="picker-time"></i></div>
+              <div class="picker-info">
+                <div id="picker-note"></div>
+                <textarea id="picker-title" rows="2" maxlength="90" aria-label="Título do corte" spellcheck="true"></textarea>
+                <textarea id="picker-text" rows="3" maxlength="2000" aria-label="Descrição do corte" spellcheck="true"></textarea>
+                <button id="picker-describe" type="button" class="picker-describe">Gerar outra descrição</button>
+                <p id="picker-warning"></p>
+                <div id="picker-actions" class="picker-actions"></div>
+                <p id="picker-hint" role="status"></p>
+              </div>
+              <button id="picker-next" type="button" class="picker-arrow" aria-label="Próximo corte"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M9 3l10 10L9 23" fill="none" stroke="currentColor" stroke-width="3.4"/></svg></button>
+              <div id="picker-empty" hidden><h2>Você descartou todos os cortes</h2><button type="button" class="bold-action">Trazer todos de volta</button></div>
+            </div>
+            <div id="picker-strip" class="picker-strip" role="group" aria-label="Todos os cortes"></div>
+            <div id="picker-undo" class="picker-undo" role="status" hidden>Corte descartado.<button type="button">Desfazer</button></div>
+          </section>
           <section id="draft-review" class="results hidden" aria-labelledby="draft-title">
             <header class="editor-top">
-              <button id="editor-back" class="secondary" type="button" title="Voltar para Meus cortes">← Voltar</button>
+              <button id="editor-back" class="secondary" type="button" title="Voltar para a escolha dos cortes">Voltar</button>
               <div class="editor-project"><h2 id="draft-title" tabindex="-1"></h2><span id="editor-save-state" role="status">Salvo</span></div>
               <div class="editor-actions">
                 <button id="library-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="editor-library">Cortes <span id="editor-cut-count"></span></button>
@@ -314,8 +326,8 @@
                     <label class="clip-toggle"><input type="checkbox" id="clip-preview-captions" checked> Legenda</label>
                     <button id="clip-toggle-audio" type="button" class="secondary" aria-pressed="false">Silenciar</button>
                     <button id="result-open" type="button" class="secondary">Ver resultado</button>
-                    <button id="editor-undo" type="button" class="secondary" aria-label="Desfazer" title="Desfazer" disabled>↶</button>
-                    <button id="editor-redo" type="button" class="secondary" aria-label="Refazer" title="Refazer" disabled>↷</button>
+                    <button id="editor-undo" type="button" class="secondary" aria-label="Desfazer" title="Desfazer" disabled><span aria-hidden="true">↶</span><span class="step-name">Desfazer</span></button>
+                    <button id="editor-redo" type="button" class="secondary" aria-label="Refazer" title="Refazer" disabled><span aria-hidden="true">↷</span><span class="step-name">Refazer</span></button>
                   </div>
                 </div>
               </section>
@@ -422,7 +434,8 @@
 
                     <div data-tool="caption-text" id="captions5"></div>
                     <div data-tool="caption-style" id="caption-style-row"><label for="draft-caption-style">Estilo</label>
-                      <select id="draft-caption-style"><option value="clean">Branca com contorno</option><option value="bold">Branca em destaque</option><option value="gold">Amarela em destaque</option><option value="pink">Rosa</option><option value="box">Branca com fundo escuro</option></select></div>
+                      <select id="draft-caption-style"><option value="pop">Pulo</option><option value="karaoke">Karaokê</option><option value="marker">Marca-texto</option><option value="shout">Grito</option><option value="neon">Neon</option><option value="stamp">Carimbo</option><option value="clean">Clássica</option><option value="bold">Destaque</option><option value="pink">Rosa</option><option value="gold">Amarela</option><option value="box">Caixa</option></select>
+                      <div id="draft-look" class="look-tools"></div></div>
                     <div data-tool="caption-place"><fieldset id="caption-place"><span>Lugar da legenda</span>
                       <label>Mover<select id="caption-place-scope"><option value="all">Todas as frases do corte</option><option value="one">Só esta frase</option></select></label>
                       <div class="editor-row"><button type="button" data-caption-y=".12">Em cima</button><button type="button" data-caption-y=".5">Meio</button><button type="button" data-caption-y=".85">Embaixo</button></div>
@@ -659,21 +672,29 @@
             </div>
           </details>
         </section>
-          <details id="stored-projects" class="review-subtitles hidden" open>
-            <summary>Projetos salvos</summary>
-            <div id="stored-project-list" class="stored-project-list"></div>
+          <section id="stored-projects" class="library hidden" aria-label="Seus vídeos">
+            <div id="stored-project-list" class="video-grid"></div>
             <div id="stored-project-pages" class="stored-project-pages" hidden>
               <button id="stored-project-newer" type="button" class="secondary">Mais recentes</button>
               <button id="stored-project-older" type="button" class="secondary">Mais antigos</button>
             </div>
-          </details>
+          </section>
         </section>
-        <section class="workspace-view" id="app-settings" data-page-panel="settings" aria-labelledby="settings-title" hidden>
+        <section class="workspace-view" data-page-panel="editor" aria-labelledby="editor-home-title" hidden>
+          <div class="editor-home">
+            <h1 id="editor-home-title" tabindex="-1">O que vamos editar?</h1>
+            <div class="editor-choices">
+              <button type="button" class="open-editor open-video"><svg class="open-art" viewBox="0 0 64 64" aria-hidden="true"><g class="open-top"><path d="M10 8h44v18L10 42z" fill="#21122e"/></g><g class="open-low"><path d="M54 28v28H10V44z" fill="#21122e"/></g><path d="M26 22l16 10-16 10z" fill="#fff7ff"/></svg><b>Abrir um vídeo do PC</b><span>Edite do seu jeito, sem a IA escolher nada.</span></button>
+              <section id="editor-recents" aria-labelledby="editor-recents-title" hidden><h2 id="editor-recents-title">Continuar de onde parei</h2><div id="editor-recent-list"></div></section>
+            </div>
+          </div>
+        </section>
+        <section class="workspace-view settings-bold" id="app-settings" data-page-panel="settings" aria-labelledby="settings-title" hidden>
           <header class="view-header"><div><h1 id="settings-title" tabindex="-1">Configurações</h1><p>As mudanças são salvas na hora.</p></div><div class="settings-state"><span id="settings-saved" role="status"></span><button id="settings-retry" type="button" class="text-button" hidden>Tentar de novo</button></div></header>
           <nav class="settings-nav" aria-label="Categorias de configurações">
-            <button type="button" data-settings-section="general" aria-current="true">Geral</button>
-            <button type="button" data-settings-section="ai">Inteligência</button>
-            <button type="button" data-settings-section="advanced">Avançado</button>
+            <button type="button" data-settings-section="general" aria-current="true"><b>Geral</b><span>Pasta dos vídeos, YouTube e atualizações</span></button>
+            <button type="button" data-settings-section="ai"><b>Inteligência</b><span>Quem escolhe os cortes e o que ela aprende</span></button>
+            <button type="button" data-settings-section="advanced"><b>Avançado</b><span>Ajustes finos, para quem quiser mexer</span></button>
           </nav>
           <div class="settings-layout">
             <section class="card settings-page" data-settings-panel="general"><h2>Geral</h2>
@@ -836,12 +857,16 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="/rank-training.js"></script>
+  <script src="/editor-layout.js"></script>
+  <script src="/caption-words.js"></script>
+  <script src="/caption-looks.js"></script>
   <script src="/create-prefs.js"></script>
+  <script src="/app-art.js"></script>
+  <script src="/library-ui.js"></script>
   <script src="/create-ui.js"></script>
   <script src="/simple-mode.js"></script>
   <script src="/settings-ui.js"></script>
   <script src="/workspace-layout.js"></script>
-  <script src="/editor-layout.js"></script>
   <script src="/engine-client.js"></script>
   <script src="/auto-save.js"></script>
   <script src="/app.js"></script>
@@ -852,10 +877,10 @@
   <script src="/editor-actions.js"></script>
   <script src="/editor-timeline.js"></script>
   <script src="/editor-keys.js"></script>
-  <script src="/project-review.js"></script>
+  <script src="/project-review.js"></script><script src="/picker-ui.js"></script>
   <script src="/motion.js"></script><script src="/look.js"></script><script src="/clip-effects.js"></script>
   <script src="/clip-editor.js"></script>
   <script src="/workflow-ui.js"></script>
   <script src="/dashboard.js"></script>
-<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/duck.js"></script><script src="/caption-words.js"></script><script src="/tracks-ui.js"></script><script src="/voice-view.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/enhance-view.js"></script><script src="/backdrop-view.js"></script><script src="/templates-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
+<script src="/pilot-ui.js"></script><script src="/studio-cover.js"></script><script src="/maintenance-ui.js"></script><script src="/duck.js"></script><script src="/tracks-ui.js"></script><script src="/voice-view.js"></script><script src="/captions5.js"></script><script src="/studio5.js"></script><script src="/editor-screen.js"></script><script src="/motion-view.js"></script><script src="/text-cut.js"></script><script src="/text-view.js"></script><script src="/transitions.js"></script><script src="/transition-view.js"></script><script src="/pace-view.js"></script><script src="/look-view.js"></script><script src="/enhance-view.js"></script><script src="/backdrop-view.js"></script><script src="/templates-view.js"></script><script src="/caption-move.js"></script><script src="/result-view.js"></script></body>
 </html>

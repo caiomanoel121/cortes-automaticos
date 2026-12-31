@@ -84,3 +84,39 @@ test('baixador: falhou por versão antiga, atualiza e tenta uma vez só',async t
   const aborted=AbortSignal.abort(new Error('cancelado'));
   await assert.rejects(u.attempt(async()=>{throw Error('Unable to extract')},{signal:aborted,fetch:()=>assert.fail('não baixa')}),/cancelado|extract/);
 });
+
+test('pouca memória livre nunca impede de gerar: usa a IA mais leve',async()=>{
+  const {lighter}=require('./model-engine.cjs');
+  const item=(id,bytes,installed)=>({id,bytes,installed});
+  const fits=limit=>async id=>({model:id,limited:({big:7,mid:5,'qwen3.5:4b':4})[id]>limit});
+  const big=item('big',7,true),mid=item('mid',5,true),light=item('qwen3.5:4b',4,false);
+  const pick=async(list,limit)=>{const r=await lighter(list[0],list,fits(limit));return [r.model,Boolean(r.limited),Boolean(r.notice)]};
+  assert.deepEqual(await pick([big,mid,light],6),['mid',false,true],'a instalada que cabe vem antes');
+  assert.deepEqual(await pick([big,light],5),['qwen3.5:4b',false,true],'sem outra instalada, baixa a leve');
+  assert.deepEqual(await pick([big,mid,light],1),['mid',false,true],'nada cabe: tenta a menor já instalada');
+  assert.deepEqual(await pick([{...big,installed:false},light],1),['qwen3.5:4b',false,true]);
+  assert.deepEqual(await pick([big],1),['big',false,true]);
+  const server=require('node:fs').readFileSync('server.js','utf8');
+  assert.doesNotMatch(server,/modelPlan\.limited/);
+});
+
+test('quem insiste na IA mais forte recebe a escolha, com aviso',async()=>{
+  const {underPressure}=require('./model-engine.cjs');
+  const list=[{id:'qwen3.5:9b',bytes:7e9,installed:true},{id:'qwen3.5:4b',bytes:3e9,installed:true}],wanted=list[0];
+  const ask=async id=>({model:id,limited:id===wanted.id}),low=await ask(wanted.id);
+  const strong=await underPressure(low,{strong:true,manual:false,wanted,list,ask});
+  assert.equal(strong.model,wanted.id);assert.equal(strong.memory,'strong');assert.match(strong.notice,/lento/);
+  const light=await underPressure(low,{strong:false,manual:false,wanted,list,ask});
+  assert.equal(light.model,'qwen3.5:4b');assert.equal(light.memory,'light');
+  const own=await underPressure(low,{strong:false,manual:true,wanted,list,ask});
+  assert.equal(own.model,wanted.id);assert.match(own.notice,/lento/,'escolha manual também avisa');
+  assert.equal((await underPressure({model:'x',limited:false},{strong:true})).notice,undefined);
+});
+
+test('abrir ou localizar um projeto não espera a IA terminar de ligar',()=>{
+  const code=require('node:fs').readFileSync(require('node:path').join(__dirname,'server.js'),'utf8');
+  for(const start of ["if (action === 'locate') {","if (action === 'manual') {","if (action === 'open' || action === 'editor') {"]){
+    const at=code.indexOf(start);assert.ok(at>0,start);
+    assert.match(code.slice(at,at+420),/server\.isBusy\(\{aiStarting:false\}\)/,start);
+  }
+});

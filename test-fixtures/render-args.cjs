@@ -12,7 +12,7 @@ async function commands(clip,keep,{input={},media,reframe,fail,missing}={}){
   const c={title:'Corte',...clip};
   const context={console,path,Math,Object,Array,Number,String,Boolean,JSON,globalThis:{},process:{platform:'win32',env:{}},
     fs:{writeFileSync:(f,v)=>{written[path.basename(f)]=v},existsSync:f=>!missing?.test(f),copyFileSync(){},readFileSync:f=>written[path.basename(f)],rmSync(){}},
-    composition:require(root+'/editor-layout'),editorEffects:require(root+'/clip-effects'),renderEffects:require(root+'/clip-render-effects'),
+    composition:require(root+'/editor-layout'),looks:require(root+'/caption-looks'),singleWords:require(root+'/caption-words').singleWords,editorEffects:require(root+'/clip-effects'),renderEffects:require(root+'/clip-render-effects'),
     transitions:require(root+'/transitions'),clipTime:require(root+'/clip-time'),clipSource:fs.existsSync(root+'/clip-source.js')?require(root+'/clip-source'):null,
     voiceClean:fs.existsSync(root+'/voice-clean.js')?require(root+'/voice-clean'):null,backdrop:{...require(root+'/backdrop'),available:()=>true,frameRate:async()=>({rate:'30/1',fps:30}),mask:async o=>{calls.push(['recorte','matte.cjs',o.picture]);return 'pasta/recorte.nut'}},learnedSubtitles:{apply:(_,srt)=>srt},highlightCaptions:()=>'',singleWordSrt:s=>s,parseSrt:require(root+'/workflow-support').parseSrt,
     tool:n=>n,TOOLS:'tools',EDITOR_ASSETS:'assets',processingPreferences:()=>({profile:'balanced',device:'auto'}),diag:null,lowMemory:()=>false,processingThreads:()=>4,

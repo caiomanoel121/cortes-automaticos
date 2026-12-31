@@ -17,14 +17,15 @@ function clean(text) {
   return text.replace(/\\/g,'/').replace(/\{/g,'(').replace(/\}/g,')');
 }
 
-function toAss(srt,words,{horizontal,captionY,captionPos}) {
+function toAss(srt,words,{horizontal,captionY,captionPos,look}) {
+  const lit = look?.color ? '&H00'+(look.color.slice(5)+look.color.slice(3,5)+look.color.slice(1,3)).toUpperCase()+'&' : pink;
   const width = horizontal ? 1920 : 1080;
   const height = horizontal ? 1080 : 1920;
   const place = captionPos && captionPlace(captionPos);
   const y = Math.round(height*(place ? place.y : captionY ?? (horizontal ? .8 : .39)));
   const x = Math.round(width*(place ? place.x : .5));
   const margin = place ? Math.round(width*(1-place.width*.9)/2) : 26;
-  const fontSize = horizontal ? 68 : 58;
+  const fontSize = Math.round((horizontal ? 68 : 58)*(look?.scale || 1));
   const events = [];
   for (const cue of parseSrt(srt)) {
     const phrase = timedWords(cue,words);
@@ -34,7 +35,7 @@ function toAss(srt,words,{horizontal,captionY,captionPos}) {
         if (Math.round(100*word.end) <= Math.round(100*word.start)) continue;
         const styled = group.map(({text},i) => {
           const safe = clean(text.toLocaleUpperCase('pt-BR'));
-          return i === active ? '{\\c'+pink+'}'+safe+'{\\rDestaque}' : safe;
+          return i === active ? '{\\c'+lit+'}'+safe+'{\\rDestaque}' : safe;
         }).join(' ');
         events.push('Dialogue: 0,'+stamp(word.start)+','+stamp(word.end)+',Destaque,,0,0,0,,{\\an5\\pos('+x+','+y+')}'+styled);
       }

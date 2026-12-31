@@ -91,7 +91,7 @@ function queueCaptionDraft(clip) {
   noteEdit('caption');
   pendingCaptionDrafts.set(draftProject.id + ':' + clip.id,{
     id:draftProject.id,clipId:clip.id,captionEdits:clip.captionEdits || [],captionTimes:clip.captionTimes,
-    captionStyle:clip.captionStyle,burnCaptions:clip.burnCaptions
+    captionStyle:clip.captionStyle,captionLook:clip.captionLook || null,burnCaptions:clip.burnCaptions
   });
   clearTimeout(captionSaveTimer);
   captionSaveTimer = setTimeout(() => flushCaptionDrafts().catch(error => {
@@ -130,8 +130,99 @@ let storedProjectsRequest = 0;
 $('#stored-project-newer').onclick = () => refreshStoredProjects(storedProjectsPage - 1);
 $('#stored-project-older').onclick = () => refreshStoredProjects(storedProjectsPage + 1);
 window.addEventListener('cortes:page-change',event => {
-  if (event.detail.page === 'review') refreshStoredProjects();
+  if (['review','editor'].includes(event.detail.page)) refreshStoredProjects();
 });
+
+async function removeProject(project) {
+  let deleteFiles = false;
+  const skipKey = 'cortes.skipDeleteConfirm';
+  const filesKey = 'cortes.skipDeleteFiles';
+  if (localStorage.getItem(skipKey) === '1') {
+    deleteFiles = localStorage.getItem(filesKey) === '1';
+  } else {
+    const choice = await new Promise(resolve => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'card';
+      dialog.classList.add('bold-dialog');
+      const title = document.createElement('h3');
+      title.style.margin = '0 0 8px';
+      title.textContent = 'Apagar processamento?';
+      const desc = document.createElement('p');
+      desc.style.cssText = 'margin:0 0 16px;opacity:.85;font-size:14px;';
+      desc.textContent = 'O histórico, a transcrição e os rascunhos de “' + project.title + '” serão excluídos.';
+      const mkCheck = (text, checked = false) => {
+        const label = document.createElement('label');
+        label.style.cssText = 'display:flex;align-items:flex-start;gap:10px;margin:10px 0;font-size:14px;cursor:pointer;';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = checked;
+        input.style.cssText = 'margin-top:3px;width:16px;height:16px;flex:0 0 auto;';
+        label.append(input, Object.assign(document.createElement('span'), {textContent: text}));
+        return {label, input};
+      };
+      const filesOpt = mkCheck('Excluir também os arquivos gerados (vídeo baixado, cortes exportados, legendas e capas)');
+      const skipOpt = mkCheck('Não exibir esta caixa de diálogo novamente');
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:20px;';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'secondary';
+      cancelBtn.textContent = 'Cancelar';
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'primary';
+      confirmBtn.textContent = 'Apagar';
+      const closeWith = val => { dialog.close(); dialog.remove(); resolve(val); };
+      cancelBtn.onclick = () => closeWith(null);
+      confirmBtn.onclick = () => closeWith({deleteFiles: filesOpt.input.checked, skip: skipOpt.input.checked});
+      dialog.oncancel = e => { e.preventDefault(); closeWith(null); };
+      actions.append(cancelBtn, confirmBtn);
+      dialog.append(title, desc, filesOpt.label, skipOpt.label, actions);
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+    if (!choice) return;
+    deleteFiles = choice.deleteFiles;
+    if (choice.skip) {
+      localStorage.setItem(skipKey, '1');
+      localStorage.setItem(filesKey, deleteFiles ? '1' : '0');
+    }
+  }
+  try {
+    const {closed} = await api('/api/projects/delete',{id:project.id,deleteFiles});
+    for (const [key,change] of pendingCaptionDrafts) {
+      if (change.id === project.id) pendingCaptionDrafts.delete(key);
+    }
+    if (closed) {
+      draftProject = null;
+      resetDraftRange();
+      previewCues = [];
+      draftVideo.pause();
+      window.trackStudio?.release();
+      draftVideo.removeAttribute('src');
+      draftVideo.load();
+      $('#draft-review').classList.add('hidden');
+      releaseSourcePreview();
+      showIdle();
+      renderDiagnostics(null,false);
+      errorBox.classList.add('hidden');
+    }
+    await refreshStoredProjects();
+    if (!$('#review-title').closest('[hidden]')) $('#review-title').focus({preventScroll:true});
+    toast('Processamento apagado.');
+  } catch(error) { toast(error.message); }
+}
+async function openProject(project) {
+  try {
+    releaseSourcePreview();
+    draftVideo.pause();
+    await flushEditorSave();
+    await flushCaptionDrafts();
+    await api('/api/projects/open',{id:project.id,migrate:true});
+    window.cortesLayout.showPage('review',{focus:true});
+    startProjectPolling();
+  } catch(error) { toast(error.message); }
+}
 
 async function refreshStoredProjects(page = storedProjectsPage) {
   storedProjectsPage = page;
@@ -141,7 +232,6 @@ async function refreshStoredProjects(page = storedProjectsPage) {
     if (request !== storedProjectsRequest) return;
     storedProjectsPage = currentPage;
     const list = $('#stored-project-list');
-    list.replaceChildren();
     const hasOtherPage = currentPage > 1 || hasOlder;
     const hasProjects = Boolean(projects.length || hasOtherPage);
     $('#stored-projects').classList.toggle('hidden',!hasProjects);
@@ -149,146 +239,24 @@ async function refreshStoredProjects(page = storedProjectsPage) {
     $('#stored-project-newer').disabled = currentPage <= 1;
     $('#stored-project-older').disabled = !hasOlder;
     window.cortesLayout.setProjectsAvailable(hasProjects);
-    for (const project of projects) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'secondary';
-      button.textContent = {done:'Ver cortes',review:'Continuar revisão',paused:'Continuar processamento',resume:'Retomar processamento'}[project.state] + ' · ' + project.title;
-      const date = document.createElement('small');
-      date.textContent = new Date(project.updatedAt).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
-      button.append(date);
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'text-button';
-      remove.textContent = 'Apagar';
-      remove.setAttribute('aria-label','Apagar processamento de ' + project.title);
-      remove.onclick = async () => {
-        let deleteFiles = false;
-        const skipKey = 'cortes.skipDeleteConfirm';
-        const filesKey = 'cortes.skipDeleteFiles';
-        if (localStorage.getItem(skipKey) === '1') {
-          deleteFiles = localStorage.getItem(filesKey) === '1';
-        } else {
-          const choice = await new Promise(resolve => {
-            const dialog = document.createElement('dialog');
-            dialog.className = 'card';
-            dialog.style.cssText = 'max-width:460px;width:90%;padding:24px;border-radius:16px;border:1px solid var(--line,#333);background:var(--card,#181a20);color:var(--ink,#f3f4f6);';
-            const title = document.createElement('h3');
-            title.style.margin = '0 0 8px';
-            title.textContent = 'Apagar processamento?';
-            const desc = document.createElement('p');
-            desc.style.cssText = 'margin:0 0 16px;opacity:.85;font-size:14px;';
-            desc.textContent = 'O histórico, a transcrição e os rascunhos de “' + project.title + '” serão excluídos.';
-            const mkCheck = (text, checked = false) => {
-              const label = document.createElement('label');
-              label.style.cssText = 'display:flex;align-items:flex-start;gap:10px;margin:10px 0;font-size:14px;cursor:pointer;';
-              const input = document.createElement('input');
-              input.type = 'checkbox';
-              input.checked = checked;
-              input.style.cssText = 'margin-top:3px;width:16px;height:16px;flex:0 0 auto;';
-              label.append(input, Object.assign(document.createElement('span'), {textContent: text}));
-              return {label, input};
-            };
-            const filesOpt = mkCheck('Excluir também os arquivos gerados (vídeo baixado, cortes exportados, legendas e capas)');
-            const skipOpt = mkCheck('Não exibir esta caixa de diálogo novamente');
-            const actions = document.createElement('div');
-            actions.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:20px;';
-            const cancelBtn = document.createElement('button');
-            cancelBtn.type = 'button';
-            cancelBtn.className = 'secondary';
-            cancelBtn.textContent = 'Cancelar';
-            const confirmBtn = document.createElement('button');
-            confirmBtn.type = 'button';
-            confirmBtn.className = 'primary';
-            confirmBtn.textContent = 'Apagar';
-            const closeWith = val => { dialog.close(); dialog.remove(); resolve(val); };
-            cancelBtn.onclick = () => closeWith(null);
-            confirmBtn.onclick = () => closeWith({deleteFiles: filesOpt.input.checked, skip: skipOpt.input.checked});
-            dialog.oncancel = e => { e.preventDefault(); closeWith(null); };
-            actions.append(cancelBtn, confirmBtn);
-            dialog.append(title, desc, filesOpt.label, skipOpt.label, actions);
-            document.body.append(dialog);
-            dialog.showModal();
-          });
-          if (!choice) return;
-          deleteFiles = choice.deleteFiles;
-          if (choice.skip) {
-            localStorage.setItem(skipKey, '1');
-            localStorage.setItem(filesKey, deleteFiles ? '1' : '0');
-          }
-        }
-        button.disabled = remove.disabled = true;
-        try {
-          const {closed} = await api('/api/projects/delete',{id:project.id,deleteFiles});
-          for (const [key,change] of pendingCaptionDrafts) {
-            if (change.id === project.id) pendingCaptionDrafts.delete(key);
-          }
-          if (closed) {
-            draftProject = null;
-            resetDraftRange();
-            previewCues = [];
-            draftVideo.pause();
-            window.trackStudio?.release();
-            draftVideo.removeAttribute('src');
-            draftVideo.load();
-            $('#draft-review').classList.add('hidden');
-            releaseSourcePreview();
-            showIdle();
-            renderDiagnostics(null,false);
-            errorBox.classList.add('hidden');
-          }
-          await refreshStoredProjects();
-          if (!$('#review-title').closest('[hidden]')) $('#review-title').focus({preventScroll:true});
-          toast('Processamento apagado.');
-        } catch(error) { toast(error.message); }
-        finally { button.disabled = remove.disabled = false; }
-      };
-      button.onclick = async () => {
-        button.disabled = true;
-        try {
-          releaseSourcePreview();
-          draftVideo.pause();
-          await flushEditorSave();
-          await flushCaptionDrafts();
-          await api('/api/projects/open',{id:project.id,migrate:true});
-          window.cortesLayout.showPage('review',{focus:true});
-          startProjectPolling();
-        } catch(error) { toast(error.message); }
-        finally { button.disabled = false; }
-      };
-      const row = document.createElement('div');
-      row.className = 'stored-project-row';
-      row.append(button);
-      if (project.state === 'review' || project.state === 'done') {
-        const edit = document.createElement('button');
-        edit.type = 'button';
-        edit.className = 'secondary';
-        edit.textContent = 'Voltar ao editor';
-        edit.onclick = async () => {
-          button.disabled = edit.disabled = remove.disabled = true;
-          try {
-            await openInternalEditor(project.id);
-
-          } catch (error) { toast(error.message); }
-          finally { button.disabled = edit.disabled = remove.disabled = false; }
-        };
-        row.append(edit);
-      }
-      row.append(remove);
-      list.append(row);
-    }
+    window.cortesLibrary.recents(projects);
+    // O vídeo que está sendo preparado já aparece no alto.
+    const working = $('#progress-panel').classList.contains('hidden') || $('#status-card').classList.contains('hidden') ? null : $('#wait-card').dataset.id;
+    list.replaceChildren(...projects.filter(project => project.id !== working).map(project => window.cortesLibrary.card(project)));
   } catch(error) {
     if (request === storedProjectsRequest) toast(error.message);
   }
 }
 
-function showDraftReview(project) {
+let reviewView = 'picker';
+function showDraftReview(project,{editor} = {}) {
   stopPolling();
   releaseSourcePreview();
   reviewResult = null;
   const sameProject = draftProject?.id === project.id;
   const previousId = sameProject ? draftProject.clips[draftIndex]?.id : null;
   const hadComparison = sameProject && draftProject.comparison;
+  reviewView = editor ?? (sameProject && reviewView === 'editor') ? 'editor' : 'picker';
   draftProject = project;
   cortesStore.open(project);
   syncHistory();
@@ -308,7 +276,8 @@ function showDraftReview(project) {
   const sameClip = addedClip >= 0 ? addedClip : project.clips.findIndex(clip => clip.id === previousId);
   draftIndex = sameClip >= 0 ? sameClip : Math.max(0,project.clips.findIndex(clip => !clip.exported));
   for (const id of ['#progress-panel','#results']) $(id).classList.add('hidden');
-  draftReview.classList.remove('hidden');
+  draftReview.classList.toggle('hidden',reviewView !== 'editor');
+  if (reviewView === 'editor') window.cortesPicker.hide();
   errorBox.classList.add('hidden');
   setProjectStatusVisible(true);
   generate.disabled = chooseVideoFile.disabled = clearVideoFile.disabled = false;
@@ -321,6 +290,7 @@ function showDraftReview(project) {
   $('#draft-message').textContent = project.notice || '';
   loadDraftClip();
   if (!sameProject && !draftReview.closest('[data-page-panel]').hidden) $('#draft-title').focus({preventScroll:true});
+  if (reviewView === 'picker') { window.cortesPicker.show(); window.cortesPicker.hint(/^(?:Não deu|Exportação cancelada)/.test(project.notice || '') ? project.notice : ''); }
   if (addedClip >= 0) $('#draft-cuts [aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
   refreshStoredProjects();
   refreshFeedbackTotals();
@@ -355,7 +325,7 @@ const cortesStore = window.cortesStore = window.cortesStoreFactory.createStore({
   structural:(action,fields) => api('/api/projects/'+action,{...window.cortesStoreFactory.payload(draftProject),
     whisperX:draftWhisperX.checked,...fields})
 });
-const editorReady = () => draftProject && !draftSubmitting && !draftReview.classList.contains('hidden') && !jobPollActive;
+const editorReady = () => draftProject && !draftSubmitting && (!draftReview.classList.contains('hidden') || window.cortesPicker.active) && !jobPollActive;
 let pointerHeld = false;
 // Compara o projeto com o último passo: só grava e entra no desfazer o que mudou.
 function noteEdit(group){
@@ -634,10 +604,10 @@ function updateDraftCaptionPreview() {
     updateDraftOpening(clip);
     if (draftPiece !== null) resetDraftRange();
   }
-  const active = previewCues.filter(cue => cue.start <= at && at < cue.end)
-    .map(cue => ({...cue,text:clip?.captionEdits?.find(([id]) => id === cue.id)?.[1] ?? cue.original}))
-    .filter(cue => cue.text);
-  window.cortesEditor?.previewCaption(active.map(cue => cue.text).join('\n'),active[0],at);
+  const edits = new Map(clip?.captionEdits || []);
+  const near = previewCues.filter(cue => cue.start <= at+6 && at-6 < cue.end)
+    .map(cue => ({start:cue.start,end:cue.end,text:edits.get(cue.id) ?? cue.original})).filter(cue => cue.text);
+  window.cortesEditor?.previewCaption(near,at);
   window.captionStudio?.paint?.();
 }
 
@@ -667,6 +637,7 @@ async function refreshDraftCaptions() {
   draftCaptionBurn.disabled = true;
   $('#draft-caption-style').disabled = !clip || clip.exported;
   $('#draft-caption-style').value = clip?.captionStyle || 'clean';
+  paintCaptionLook(clip);
   $('#draft-caption-learning-status').textContent = 'A IA aprende trocas de palavras para futuras legendas do mesmo perfil.';
   updateDraftCaptionLearning();
   if (!clip) return;
@@ -811,17 +782,50 @@ function draftCueControls(project,clip,cue,field,seek,status) {
   return detail;
 }
 
-$('#draft-caption-style').onchange = event => {
+function paintCaptionLook(clip) {
+  const look = clip?.captionLook, box = $('#draft-look'), looks = window.cortesLooks;
+  if (!box.childElementCount) {
+    const names = ['Branco','Amarelo','Rosa','Verde','Azul'];
+    const button = (label,change) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.title = label;
+      item.setAttribute('aria-label',label);
+      item.onclick = () => changeCaptionStyle(change);
+      box.append(item);
+      return item;
+    };
+    for (const [index,color] of [null,...looks.colors].entries()) {
+      const item = button(color ? names[index-1] : 'Cor do estilo',{color});
+      item.dataset.color = color || '';
+      item.style.setProperty('--k',color || 'conic-gradient(#ff5fa2,#ffb35c,#4df0a0,#5ce9ff,#ff5fa2)');
+    }
+    for (const [index,scale] of looks.sizes.entries()) {
+      const item = button(['Letra pequena','Letra média','Letra grande'][index],{scale});
+      item.textContent = 'PMG'[index];
+      item.dataset.scale = scale;
+    }
+  }
+  for (const item of box.children) {
+    item.disabled = !clip || clip.exported;
+    item.setAttribute('aria-pressed',String('color' in item.dataset ? item.dataset.color === (look?.color || '') : Number(item.dataset.scale) === (look?.scale || 1)));
+  }
+}
+$('#draft-caption-style').onchange = event => changeCaptionStyle({style:event.target.value});
+function changeCaptionStyle({style,...change}) {
   const clip = draftProject?.clips[draftIndex];
   if (!clip || clip.exported) return;
-  clip.captionStyle = event.target.value;
+  if (style) clip.captionStyle = style;
+  clip.captionLook = window.cortesLooks.normalizeLook({color:null,scale:1,...clip.captionLook,...change});
+  paintCaptionLook(clip);
   if (clip.burnCaptions === undefined) {
     clip.burnCaptions = true;
     draftCaptionBurn.checked = true;
   }
   queueCaptionDraft(clip);
+  window.captionStudio?.restyle?.();
   updateDraftCaptionPreview();
-};
+}
 
 draftCaptionPanel.ontoggle = () => {
   if (draftCaptionPanel.open && !readDraftBounds()) draftCaptionPanel.open = false;
@@ -995,6 +999,29 @@ function splitPoint(clip) {
   return {at:clip.pieces ? time : draftTime(),pieceId};
 }
 
+// Troca entre a escolha dos cortes e o editor sem reabrir o projeto.
+function showReviewView(view) {
+  if (!draftProject) return;
+  reviewView = view;
+  draftVideo.pause();
+  if (view === 'picker') window.cortesPicker.show(); else window.cortesPicker.hide();
+  draftReview.classList.toggle('hidden',view !== 'editor');
+  loadDraftClip();
+  renderDraftCuts();
+  window.scrollTo(0,0);
+}
+// Fecha o projeto aberto e volta para a lista. Tudo já fica salvo.
+async function leaveProject() {
+  draftVideo.pause();
+  await flushEditorSave();
+  await flushCaptionDrafts();
+  window.cortesPicker.hide();
+  draftReview.classList.add('hidden');
+  $('#results').classList.add('hidden');
+  setProjectStatusVisible(false);
+  await refreshStoredProjects();
+}
+
 async function submitDraft(action,variant) {
   if (draftSubmitting || !draftProject) return;
   if (!readDraftBounds()) {
@@ -1021,14 +1048,17 @@ async function submitDraft(action,variant) {
     const count = action === 'add-cut' ? Number(draftAddCount.value) : undefined;
     const structural = {'delete-cut':'Apagar corte','move-cut':'Mover corte',split:'Separar corte','manual-cut':'Novo corte','duplicate-cut':'Duplicar corte','join-cut':'Juntar cortes'}[action];
     const result = structural ? await cortesStore.structural(action,{...point,step:action==='move-cut'?variant:undefined},structural) :
-      await api('/api/projects/' + action,{...window.cortesStoreFactory.payload(project),soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:variant==='montage',variant:variant==='montage'?undefined:variant,count,whisperX:draftWhisperX.checked});
+      await api('/api/projects/' + action,{...window.cortesStoreFactory.payload(project),stay:action==='export' && ['solo','rest'].includes(variant),soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:variant==='montage',variant:variant==='montage'?undefined:variant,count,whisperX:draftWhisperX.checked});
     if (draftProject !== project) return;
     refreshFeedbackTotals();
     if (['export','compare','add-cut'].includes(action)) {
       draftVideo.pause();
       window.trackStudio?.release();
-      draftVideo.removeAttribute('src');
-      draftVideo.load();
+      // Na escolha dos cortes a imagem continua na tela durante a exportação.
+      if (!(action === 'export' && ['solo','rest'].includes(variant))) {
+        draftVideo.removeAttribute('src');
+        draftVideo.load();
+      }
       startProjectPolling();
     } else if (result.draft) {
       showDraftReview(result.draft);
@@ -1036,6 +1066,7 @@ async function submitDraft(action,variant) {
     } else if (action === 'feedback') {
       $('#draft-message').textContent = result.examples ? result.examples + ' escolha(s) registrada(s) para a IA local.' : 'Nenhum corte novo para registrar.';
     } else $('#draft-message').textContent = 'Revisão salva.';
+    return true;
   } catch(error) { $('#draft-message').textContent = error.message; }
   finally {
     draftSubmitting = false;
@@ -1166,3 +1197,8 @@ function paintCueEditor(draft) {
 }
 
 refreshStoredProjects();
+
+window.cortesReview = {leave:async () => {
+  const open = window.cortesPicker.open || !draftReview.classList.contains('hidden') || !$('#results').classList.contains('hidden');
+  if (open && !draftSubmitting && !jobPollActive) await leaveProject().catch(error => toast(error.message));
+}};

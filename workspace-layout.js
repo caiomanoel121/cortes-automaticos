@@ -68,7 +68,11 @@
     paintEmpty();
   }
 
-  for (const button of pageButtons) button.addEventListener('click',() => showPage(button.dataset.page,{focus:true}));
+  for (const button of pageButtons) button.addEventListener('click',async () => {
+    // Meus cortes sempre mostra a lista. O projeto aberto fica salvo.
+    if (button.dataset.page === 'review') await window.cortesReview?.leave();
+    showPage(button.dataset.page,{focus:true});
+  });
   for (const button of document.querySelectorAll('[data-go-page]')) {
     button.addEventListener('click',() => showPage(button.dataset.goPage,{section:button.dataset.goSection,focus:true}));
   }

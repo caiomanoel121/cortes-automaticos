@@ -502,8 +502,8 @@ ipcMain.handle('clips:open-upload', async (event, platform, projectId, name) => 
   if (event.sender !== mainWindow?.webContents || !uploadPage) throw new Error('Plataforma de publicação inválida.');
   const file = localServer?.getReviewClipPath(projectId, name);
   if (!file) throw new Error('O arquivo do corte selecionado não está mais disponível.');
+  shell.showItemInFolder(file);
   await shell.openExternal(uploadPage);
-  clipboard.writeText(file);
 });
 
 function createWindow(port) {

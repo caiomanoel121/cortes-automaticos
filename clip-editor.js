@@ -331,7 +331,8 @@
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     area.style.aspectRatio = String(aspect);
-    area.style.width = Math.floor(Math.max(1,Math.min(stage.clientWidth-24,(stage.clientHeight-24)*aspect))) + 'px';
+    const gap = stage.closest('#picker') ? 0 : 24;
+    area.style.width = Math.floor(Math.max(1,Math.min(stage.clientWidth-gap,(stage.clientHeight-gap)*aspect))) + 'px';
     stage.classList.toggle('is-source',raw);
     stage.classList.toggle('is-picking-face',pickingFace);
     const layoutEditing = !horizontal && Boolean(clip.layout) && Boolean(drag);
@@ -992,53 +993,18 @@
       const selected = current.clips.filter(item => item.selected && !item.exported).length;
       $('#editor-cut-count').textContent = selected+' de '+current.clips.length;
     },
-    previewCaption(text,cue,time) {
-      const pink = clip?.captionStyle === 'pink';
+    previewCaption(cues,time) {
+      const looks = window.cortesLooks, name = looks.known(clip?.captionStyle) ? clip.captionStyle : 'clean';
       const horizontal = project && model.clipFormat(clip,project.horizontal) === 'horizontal';
-      const y = clip?.layout?.captionY;
-      const pinkY = y === .9 || y == null ? (horizontal ? .80 : .39) : y;
       const inCanvas = !stage.hidden;
-      for (const [element,visible,bottom] of [
-        [caption,inCanvas && !sourceMode && !pickingFace,model.captionBottom(project && model.clipFormat(clip,project.horizontal) === 'horizontal',clip?.faceTrack ? undefined : clip?.layout?.captionY)],
-        [nativeCaption,!inCanvas,model.captionBottom(true)]
+      for (const [element,visible,wide] of [
+        [caption,inCanvas && !sourceMode && !pickingFace,horizontal],
+        [nativeCaption,!inCanvas,true]
       ]) {
-        element.hidden = !visible || !captionSwitch.checked || !text;
-        if (pink && !element.hidden && cue) {
-          const words = cue.text.toLocaleUpperCase('pt-BR').split(/\s+/).filter(Boolean);
-          const available = (clip?.captionAlternative?.words || []).filter(word => word.start<cue.end && word.end>cue.start);
-          const clean = value => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-          const aligned = available.length === words.length &&
-            words.every((word,index) => clean(word) === clean(available[index].text));
-          const active = Math.min(words.length-1,aligned
-            ? Math.max(0,available.findLastIndex(word=>word.start<=time))
-            : Math.floor(words.length*(time-cue.start)/(cue.end-cue.start)));
-          const first = Math.floor(active/4)*4;
-          const line = words.slice(first,first+4);
-          const key = JSON.stringify([line,active-first]);
-          if (element.dataset.karaoke !== key) {
-            const highlight = document.createElement('span');
-            highlight.className = 'caption-pink-active';
-            highlight.textContent = line[active-first];
-            element.replaceChildren(line.slice(0,active-first).join(' ')+' ',highlight,' '+line.slice(active-first+1).join(' '));
-            element.dataset.karaoke = key;
-          }
-        } else {
-          delete element.dataset.karaoke;
-          element.textContent = element.hidden ? '' : text;
-        }
-        element.dataset.style = clip?.captionStyle || 'clean';
-        element.style.setProperty('--caption-bottom',(pink ? 1-pinkY : bottom)*100 + '%');
-        // Mesmo tamanho e mesmo lugar do vídeo pronto.
-        const height = element.parentElement.clientHeight, style = model.captionStyles[clip?.captionStyle] || model.captionStyles.clean;
-        element.style.fontSize = height*(pink ? (horizontal ? 68/1080 : 58/1920) : style.size/288)/1.12+'px';
-        const place = clip?.captionPos && model.captionPlace(clip.captionPos);
-        element.classList.toggle('is-placed',!!place);
-        element.style.left = place ? place.x*100+'%' : '';
-        element.style.maxWidth = place ? place.width*90+'%' : '';
-        if (place && !element.hidden) {
-          const half = Math.min(.5,element.offsetHeight/2/height);
-          element.style.top = Math.max(half,Math.min(1-half,place.y))*100+'%';
-        } else element.style.top = '';
+        const {clientHeight:height,clientWidth:width} = element.parentElement;
+        element.hidden = !visible || !captionSwitch.checked || !looks.at(cues,time,name);
+        if (!element.hidden) looks.show(element,{cues,time,name,look:clip?.captionLook,horizontal:wide,pos:clip?.captionPos,
+          y:clip?.faceTrack ? undefined : clip?.layout?.captionY,width,height});
       }
     }
   };
