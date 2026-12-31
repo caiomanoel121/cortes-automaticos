@@ -80,7 +80,7 @@ let monitor = performanceMonitor({ollamaPort:Number(new URL(OLLAMA_URL).port)});
 let showOllamaUsage = false;
 try { showOllamaUsage = JSON.parse(fs.readFileSync(dashboardConfig,'utf8'))?.showOllamaUsage === true; } catch {}
 const studio5=require('./studio-model');
-const UI_FILES = new Set(['settings-look.js','clip-time.js','editor-store.js','editor-inspector.js','editor-strip.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','backdrop-view.js','duck.js','caption-words.js','caption-looks.js','app-art.js','bold.css','library-ui.js','picker-ui.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
+const UI_FILES = new Set(['settings-look.js','clip-time.js','editor-store.js','editor-inspector.js','editor-strip.js','editor-actions.js','editor-timeline.js','editor-keys.js','editor-screen.js','caption-move.js','motion.js','motion-view.js','text-cut.js','text-view.js','transitions.js','transition-view.js','pace-view.js','look.js','look-view.js','enhance-view.js','backdrop-view.js','duck.js','caption-words.js','caption-looks.js','app-art.js','bold.css','library-ui.js','speech-ask.js','picker-ui.js','voice-view.js','templates-view.js','result-view.js','editor-theme.css','create-prefs.js','create-ui.js','auto-save.js','settings-ui.js','ui-theme.css','tracks-ui.js','captions5.js','captions5.css','studio5.js','maintenance-ui.js','pilot-ui.js','pilot.css','studio-cover.js','pix-qrcode.png','simple-mode.js','simple-mode.css','app-polish.css','editor-layout.js','clip-effects.js','clip-editor.js','dashboard.js','dashboard.css','workflow-ui.js','index.html','app.js','project-review.js','rank-training.js','workspace-layout.js','workspace.css','style.css','ai.css','review.css','studio.css','ai-api.css','comfort.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.png': 'image/png' };
 let job = null;
 let selectedVideo = null;
@@ -203,6 +203,11 @@ function processingPreferences() {
 const pilot=require('./pilot');
 const scheduler = require('./scheduler');
 const earlyAudio = require('./early-audio');
+const eta = require('./eta'), speech = require('./speech-choice'), localAi = require('./local-ai');
+const RHYTHM = () => path.join(DATA,'ritmo.json');
+const cpuOnly = () => processingPreferences().gpuMode === 'cpu';
+const speechPlan = async value => speech.plan(transcriptionChoice(value),await require('./diagnostics.cjs').detect(),{cpuOnly:cpuOnly(),rate:key => eta.rate(RHYTHM(),key)});
+const speechModel = async settings => speech.resolve(transcriptionChoice(settings.transcriptionModel),await require('./diagnostics.cjs').detect(),cpuOnly());
 const memoryPressure = scheduler.memoryMonitor();
 const lowMemory = () => memoryPressure(processingPreferences(),os.freemem()/os.totalmem());
 function batchCapacity() {
@@ -501,7 +506,7 @@ async function probeWhisperVulkan(folder) {
   if (!fs.existsSync(executable) || !fs.existsSync(path.join(folder, 'ggml-vulkan.dll'))) {
     throw new Error('O pacote Vulkan está incompleto. Reinstale a versão atualizada do Cortes Automáticos.');
   }
-  const model = await prepareModel(path.join(DATA,'caption-models'),'large-v3',new AbortController().signal,()=>{});
+  const model = await prepareModel(path.join(DATA,'caption-models'),await speechModel(videoEnhancementOptions()),new AbortController().signal,()=>{});
   const temp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cortes-vulkan-probe-'));
   const probe = { controller: new AbortController() };
   const timeout = setTimeout(() => {
@@ -901,10 +906,10 @@ async function requestClipRanking(ai, messages, signal, maxTokens = 1400, localM
     if (!ai.rankingWithoutFormat) requestBody.format = ai.format || rankingFormat(messages[0]?.content || '',ai.singleClip);
   }
   if (!isApi && Number.isInteger(ai.seed)) requestBody.options.seed = ai.seed;
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(300000)]);
   const send = () => {
     if (!isApi) ai.onModelUsed?.(ai.model);
-    return fetch(endpoint,{method:'POST',headers,body:JSON.stringify(requestBody),signal:requestSignal});
+    if (!isApi) return localAi.post(endpoint,requestBody,signal);
+    return fetch(endpoint,{method:'POST',headers,body:JSON.stringify(requestBody),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])});
   };
   let response = await send();
   if (!response.ok) {
@@ -1985,6 +1990,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       if (timedPhase) record.diagnostics[timedPhase] = (record.diagnostics[timedPhase] || 0) + Math.round(now - phaseStarted);
       timedPhase = phase;
       phaseStarted = now;
+      Object.assign(videoJob,{stageStarted:Date.now(),fraction:undefined,fractionFrom:undefined,audioPart:undefined,audioTotal:undefined});
     }
     Object.assign(videoJob, {phase, message, percent, updatedAt:Date.now()});
   };
@@ -2059,7 +2065,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         projects.save(record);
       } else if (!video) {
         const videoPath = path.join(downloadStage, 'origem.%(ext)s');
-        const early = earlyAudio.worth({duration:meta.duration,kick:kickSource,segments:record.segments});
+        const early = earlyAudio.worth({duration:meta.duration,kick:kickSource,formats:meta.formats,segments:record.segments});
         update('download', early ? `Baixando o áudio: ${title}` : `Baixando: ${title}`, 8);
         const downloadArgs = [...sourceOptions,...downloadOptions(processingPreferences().profile,input.downloadResolution),
           '--newline','-f','bv*+ba/b','--merge-output-format','mp4','-o',videoPath,input.url];
@@ -2083,7 +2089,7 @@ async function executeJob(input, videoJob, youtubeSession) {
           });
           keepVideo(fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => /[\\/]origem\.(mp4|mkv|webm|mov)$/i.test(p)));
         };
-        const showPercent = value => { videoJob.percent = Math.min(53, 8 + Math.round(Number(value) * 0.45)); videoJob.message = `Baixando vídeo… ${value}%`; };
+        const showPercent = value => { videoJob.fraction = Number(value)/100; videoJob.percent = Math.min(53, 8 + Math.round(Number(value) * 0.45)); videoJob.message = `Baixando vídeo… ${value}%`; };
         if (!early) await fetchVideo(runVideo,showPercent);
         else {
           const part = id => fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => path.basename(p).startsWith('parte-'+id+'.'));
@@ -2098,12 +2104,13 @@ async function executeJob(input, videoJob, youtubeSession) {
             try {
               let audioPart, videoPart;
               await apart(downloader,[...sourceOptions,...downloadOptions(processingPreferences().profile,input.downloadResolution),
-                ...earlyAudio.downloadArgs(downloadStage),input.url],earlyAudio.reader({
+                ...earlyAudio.downloadArgs(downloadStage,kickSource),input.url],earlyAudio.reader({
                 onAudio:id => { audioPart = part(id); audioReady(audioPart); },
                 onVideo:id => { videoPart = part(id); },
                 onPercent:(kind,value) => {
                   if (kind === 'video') return onVideoPercent(value);
                   videoJob.percent = Math.min(50,8 + Math.round(Number(value) * 0.42));
+                  videoJob.fraction = Number(value)/100;
                   videoJob.message = `Baixando o áudio… ${value}%`;
                 }}));
               if (!audioPart || !videoPart) throw new Error('o site não separa áudio e vídeo');
@@ -2145,13 +2152,13 @@ async function executeJob(input, videoJob, youtubeSession) {
           .catch(error => { throw checks.friendlyAudioError(error); });
       }
       const selectedModel = enhancements.transcriptionModel;
-      const modelId = captionModels.has(selectedModel) ? selectedModel : 'large-v3';
+      const modelId = cloudCaptionProvider(selectedModel) ? selectedModel : await speechModel(enhancements);
       const modelLabel = captionModels.get(modelId).label;
       const threads = processingThreads();
       update('transcribe', 'Preparando ' + modelLabel + '…', 59);
       const cloud = cloudCaptionProvider(modelId);
       const splitWords = enhancements.wordCaptions;
-      const language = enhancements.preciseCaptions || captionModels.has(selectedModel) ? 'pt' : 'auto';
+      const language = 'pt';
       // With early audio the source stays the same whether or not the video has arrived after a pause.
       const sourcePath = video || audio;
       const stat = fs.statSync(sourcePath);
@@ -2160,9 +2167,15 @@ async function executeJob(input, videoJob, youtubeSession) {
       const model = cloud ? null : await prepareModel(path.join(DATA,'caption-models'),modelId,signal,(message, percent) => {
         update('transcribe',message,59 + Math.round((percent || 0) * 0.05));
       });
+      const resumedSpeech = fs.existsSync(transcriptCheckpoint);
       const recognitionStarted = performance.now();
       update('transcribe','Transcrevendo com ' + modelLabel + '…',65);
+      videoJob.speechModel = modelId;
+      videoJob.stageStarted = Date.now();
+      videoJob.speechGuess = (await speechPlan(modelId)).options.find(option => option.id === modelId)?.pace;
       const showProgress = (percent,part,total) => {
+        videoJob.fraction = percent/100;
+        videoJob.fractionFrom ??= videoJob.fraction;
         videoJob.percent = Math.max(videoJob.percent,Math.min(72,65+Math.round(percent*.07)));
         videoJob.message = 'Transcrevendo áudio' + (part ? ' · trecho '+part+' de '+total : '') + ' · '+Math.floor(percent)+'% da etapa';
         if(part && part!==videoJob.audioPart)require('./support-log').log('whisper',null,videoJob.percent,part,total);
@@ -2239,6 +2252,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       if (cleaned.silence) record.diagnostics.filteredSilence = cleaned.silence;
       if (cleaned.repeats) record.diagnostics.filteredRepeats = cleaned.repeats;
       record.diagnostics.whisperSpeech = Math.round(performance.now()-recognitionStarted);
+      if (!resumedSpeech && !cloud) eta.learn(RHYTHM(),{['transcribe:'+modelId]:record.diagnostics.whisperSpeech},meta.duration);
       if (!segments.length) throw new Error('Não encontrei falas neste vídeo.');
       Object.assign(record,{segments,captionSegments});
       projects.save(record);
@@ -2275,6 +2289,8 @@ async function executeJob(input, videoJob, youtubeSession) {
       record.proposals = proposals;
       record.reviewNotice ||= checks.countNotice(proposals.length,input.count) || undefined;
       if(diag)prepareDetector();
+      eta.learn(RHYTHM(),{download:record.earlyAudio ? 0 : record.diagnostics.download,metadata:record.diagnostics.metadata,audio:record.diagnostics.audio,
+        ranking:Date.now()-videoJob.stageStarted},meta.duration);
       update('selected','Sugestões salvas.',85);
       if (used.size) record.diagnostics.feedbackExamples = used.size;
       projects.save(record);
@@ -2316,6 +2332,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         if (cookieFile) clearYoutubeCookieFile(cookieFile);
       }
     }
+    await placeCamera(record,signal);
     if(input.quality && !record.screened && !record.exportRequested) {
       update('selected','Verificando a qualidade dos cortes…',85);
       await screenProposals(record,runVideo,signal,energy);
@@ -2490,7 +2507,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       }
       return returnToChoice(videoJob,signal.aborted ? 'Exportação cancelada.' : 'Não deu para exportar este corte. Tente de novo.');
     }
-    if (!signal.aborted && videoJob.phase === 'ranking') clearRankingCheckpoints(record,'ranking','shortlist');
+    if (!signal.aborted && videoJob.phase === 'ranking' && !err.keepProgress) clearRankingCheckpoints(record,'ranking','shortlist');
     if (!signal.aborted) require('./support-log').log(videoJob.phase,err,videoJob.percent,videoJob.audioPart,videoJob.audioTotal);
     record.lastDiagnostic = diagnosticFailure(signal.aborted ? signal.reason : err,videoJob.phase);
     if (signal.aborted) update('cancelled', signal.reason.message, videoJob.percent);
@@ -2882,7 +2899,7 @@ async function addProjectCut(project) {
         project.message = 'Buscando '+count+' corte(s) · parte '+done+' de '+total+'…';
       }});
     const newClips = additional.map(clip => ({...clip,suggestedStart:clip.start,suggestedEnd:clip.end,manualBounds:false,
-      ...(record.input.simple ? simpleClip(record.input.simple,clip.title) : {})}));
+      ...(record.input.simple ? simpleClip(record.input.simple,clip.title,record.camera) : {})}));
     newMedia = await prepareAdditionalMedia(project,newClips);
     signal.throwIfAborted();
     const proposals = record.replaceBatch ? newClips : [...record.proposals,...newClips];
@@ -3341,7 +3358,7 @@ async function recognizeClipWords(model,clip,prefix,input,options,task) {
 async function alignCutBatch(record,clips,folder,task,recognize = false) {
   const signal = task.controller.signal;
   const aligned = new Map();
-  const modelId = transcriptionChoice(videoEnhancementOptions().transcriptionModel);
+  const modelId = await speechModel(videoEnhancementOptions());
   const jobs=[];
   const sources=[];
   const model = await prepareModel(path.join(DATA,'caption-models'),modelId,signal,
@@ -4631,6 +4648,19 @@ async function handleQueue(req,res) {
     return json(res,200,queue.snapshot());
   } catch(error) {return json(res,400,{error:error.message});}
 }
+// Andamento mostrado na tela: porcentagem e tempo restante pelo ritmo deste PC.
+function jobView(job) {
+  const duration = Number(job.record.meta?.duration);
+  if (!eta.STAGES.includes(job.phase) || !(duration > 0) || !job.stageStarted) return {};
+  const file = RHYTHM(), rates = {};
+  for (const stage of eta.STAGES) rates[stage] = eta.rate(file,stage);
+  rates.transcribe = eta.rate(file,'transcribe:'+job.speechModel) ?? job.speechGuess;
+  const view = eta.estimate({stage:job.phase,fraction:job.fraction,from:job.fractionFrom,elapsed:Date.now()-job.stageStarted,duration,rates});
+  if (!view) return {};
+  job.shownPercent = Math.max(job.shownPercent || 0,view.percent);
+  return {percent:job.shownPercent,left:view.left,late:view.left === null,...(job.phase === 'transcribe' && job.audioTotal > 1 ? {part:job.audioPart,parts:job.audioTotal} : {})};
+}
+
 function simpleOptions(value) {
   const pick = (v,list) => list.includes(v) ? v : list[0];
   return {layout:pick(value.layout,['full','split','webcam','wide']),corner:pick(value.corner,['tl','tr','bl','br']),
@@ -4639,12 +4669,27 @@ function simpleOptions(value) {
     request:String(value.request || '').replace(/\s+/g,' ').trim().slice(0,300)};
 }
 
-function simpleClip(options,title) {
+// Procura a câmera uma vez por vídeo. Sem certeza, fica o recorte do canto escolhido.
+async function placeCamera(record,signal) {
+  const options = record.input.simple, media = fullVideo(record);
+  if (record.camera !== undefined || record.exportRequested || !media || !['split','webcam'].includes(options?.layout)) return;
+  record.camera = null;
+  try {
+    record.camera = await require('./webcam-find').find({file:media.file,duration:record.sourceDuration,corner:options.corner,ffmpeg:tool('ffmpeg'),signal});
+  } catch (error) {
+    signal.throwIfAborted();
+    console.warn('Câmera não localizada:',error.message);
+  }
+  if (record.camera) for (const proposal of record.proposals) if (proposal.layout?.webcam) proposal.layout.webcam.source = {...record.camera};
+  projects.save(record);
+}
+
+function simpleClip(options,title,camera) {
   const caption = {captionStyle:options.captionStyle,...(options.captionLook ? {captionLook:options.captionLook} : {}),
     ...(options.captionPlace ? {captionPos:looks.placeOf(options.captionPlace,options.layout === 'wide')} : {})};
   if (options.layout === 'wide') return {format:'horizontal',...caption};
   const layout = composition.preset(options.layout === 'full' ? 'gameplay' : 'split');
-  layout.webcam.source = {x:options.corner[1] === 'r' ? .75 : 0,y:options.corner[0] === 'b' ? .75 : 0,w:.25,h:.25};
+  layout.webcam.source = camera ? {...camera} : {x:options.corner[1] === 'r' ? .75 : 0,y:options.corner[0] === 'b' ? .75 : 0,w:.25,h:.25};
   if (options.layout === 'webcam') { layout.gameplay.visible = false; layout.webcam.box = {x:0,y:0,w:1,h:1}; }
   layout.title.text = options.hook ? String(title || '').slice(0,72) : '';
   if (options.captionStyle === 'pink') layout.captionY = .39;
@@ -4812,7 +4857,7 @@ const server = http.createServer(async (req,res) => {
         fs.appendFileSync(path.join(DATA,'logs','desktop.log'),new Date().toISOString()+' '+action+' '+Number(args[0]||0)+'\n');
         return json(res,200,{});
       }
-      if(process.versions.electron && !['modelPlan','modelManual','diagnostics','benchmark'].includes(action))throw Error('Ação indisponível.');
+      if(process.versions.electron && !['modelPlan','modelManual','speechPlan','diagnostics','benchmark'].includes(action))throw Error('Ação indisponível.');
       const value=await require('./lab-bridge.cjs').handle(action,args,server);
       return json(res,200,{value});
     }catch(e){return json(res,400,{error:e.message})}
@@ -5119,7 +5164,7 @@ const server = http.createServer(async (req,res) => {
       job.message = stage.message || 'Preparando a IA local…';
       job.percent = stage.percent || 0;
     }
-    return json(res,200,{ ready: available, lowMemory:lowMemory(), job: job && { id:job.record.id, title:job.record.meta?.title || path.basename(job.record.input.localVideo || ''), staying:job.record.staying === true, exportOnly:job.record.exportOnly, phase:job.phase, canPause:pausablePhases.includes(job.phase), pausedPhase:job.record.pausedPhase, message:job.message, percent:job.percent, source:job.source, draft:job.phase === 'review' ? projectDraft(job.record,job.reviewNotice,job.addedClipId) : null, diagnostics:job.record?.diagnostics, youtubeLoginRequired:job.youtubeLoginRequired === true, result:job.result || null } });
+    return json(res,200,{ ready: available, lowMemory:lowMemory(), job: job && { id:job.record.id, title:job.record.meta?.title || path.basename(job.record.input.localVideo || ''), staying:job.record.staying === true, exportOnly:job.record.exportOnly, phase:job.phase, canPause:pausablePhases.includes(job.phase), pausedPhase:job.record.pausedPhase, message:job.message, percent:job.percent, ...jobView(job), source:job.source, draft:job.phase === 'review' ? projectDraft(job.record,job.reviewNotice,job.addedClipId) : null, diagnostics:job.record?.diagnostics, youtubeLoginRequired:job.youtubeLoginRequired === true, result:job.result || null } });
   }
   if (req.method === 'POST' && url.pathname === '/api/generate') {
     let body; try { body = await parseBody(req); } catch (error) { return json(res,400,{error:error.message}); }
@@ -5332,6 +5377,8 @@ server.forgetYoutubeSession = () => {
   importedYoutubeCookies = null;
   return server.youtubeSessionStatus();
 };
+server.speechPlan = speechPlan;
+server.speechFile = async () => captionModels.get(await speechModel(videoEnhancementOptions())).file;
 server.probeWhisperVulkan = probeWhisperVulkan;
 server.localVideoExtensions = LOCAL_VIDEO_EXTENSIONS;
 server.saveNarration=(id,bytes)=>studio5.narrate(job,id,bytes,path.join(EDITOR_ASSETS,String(job?.record.id)),run,tool,()=>job,record=>projects.save(record));

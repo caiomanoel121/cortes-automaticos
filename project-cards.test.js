@@ -25,11 +25,11 @@ test('cartão conta a situação do vídeo em uma frase',()=>{
   assert.equal(status({state:'review',cuts:3,missing:true}),'O vídeo não está mais nesta pasta.');
 });
 test('tempo restante só aparece com medida suficiente',()=>{
-  const {remaining}=lib(),t=1e6;
-  assert.equal(remaining('a',10,t),'');
-  assert.equal(remaining('a',12,t+30000),'');
-  assert.equal(remaining('a',30,t+60000),'Faltam cerca de 4 min.');
-  assert.equal(remaining('b',50,t+90000),'');
+  const {remaining}=lib();
+  assert.equal(remaining({}),'');
+  assert.equal(remaining({left:240000}),'Faltam cerca de 4 min.');
+  assert.equal(remaining({left:5400000}),'Faltam cerca de 1,5 h.');
+  assert.equal(remaining({left:null,late:true}),'Está demorando mais que o normal neste PC.');
 });
 test('mensagem técnica nunca chega à tela',()=>{
   const {simpleError}=lib();

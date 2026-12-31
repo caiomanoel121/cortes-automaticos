@@ -43,3 +43,14 @@ test('o servidor usa o áudio cedo e espera o vídeo antes da revisão',()=>{
   assert.ok(s.indexOf('await pendingVideo.wait()')<s.indexOf("await screenProposals(record,runVideo"));
   assert.match(require('./package.json').build.files.join(),/early-audio\.js/);
 });
+test('Kick começa pela menor qualidade quando há mais de uma',()=>{
+  const {worth,downloadArgs,reader}=require('./early-audio');
+  const base={duration:1800,kick:true};
+  assert.equal(worth({...base,formats:[{height:160},{height:1080}]}),true);
+  assert.equal(worth({...base,formats:[{height:1080}]}),false);
+  assert.ok(downloadArgs('C:/p',true).includes('w[height<=360]/w,b'));
+  const seen=[];
+  const read=reader({onAudio:id=>seen.push('som '+id),onVideo:id=>seen.push('video '+id),onPercent(){}});
+  read('CORTES_PARTE avc1 160p');read('CORTES_PARTE avc1 1080p60');
+  assert.deepEqual(seen,['som 160p','video 1080p60']);
+});

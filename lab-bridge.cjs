@@ -73,7 +73,7 @@ function defaults(root) {
     videoEnhancements:{learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false,
       useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:true, vulkanDir:'',
       sceneSnap:false, trimPauses:false, wordCaptions:true, recognitionCleanup:true, preciseCaptions:false,
-      preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing:'center',
+      preciseScope:'selected', downloadResolution:0, transcriptionModel:'auto', framing:'center',
       speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(root,'advanced-ai'), autoPython:true}
   };
 }
@@ -125,6 +125,7 @@ async function handle(action,args,server) {
   switch (action) {
     case 'modelManual': return require('./model-engine.cjs').manual(value);
     case 'modelPlan': return require('./model-engine.cjs').plan(value,server);
+    case 'speechPlan': return server.speechPlan(value);
     case 'diagnostics': return require('./diagnostics.cjs').report();
     case 'benchmark': return require('./diagnostics.cjs').start(server,true);
     case 'openLogs': {

@@ -83,3 +83,8 @@ test('limpar notificações: some tudo, os avisos do corte não voltam e erros n
   assert.equal(list.length,4);
   assert.doesNotMatch(code,/\bmode\(true\)/);
 });
+test('a linha do tempo responde ao arraste na área toda',()=>{
+  const code=require('node:fs').readFileSync(require('node:path').join(__dirname,'editor-screen.js'),'utf8');
+  assert.match(code,/scroll\.addEventListener\('pointerdown'/);
+  assert.doesNotMatch(code,/(?:lanes|ruler)\.addEventListener\('pointerdown'/);
+});

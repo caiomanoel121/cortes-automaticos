@@ -94,7 +94,7 @@ test('a mesma análise não encolhe o contexto e a revisão usa o próprio forma
   const source=require('node:fs').readFileSync(require.resolve('./server'),'utf8'),sent=[];
   const ask=require('node:vm').runInNewContext(source.slice(source.indexOf('function rankingFormat('),source.indexOf('async function prepareSemanticScores('))+'\nrequestClipRanking',{
     AbortSignal,OLLAMA_URL:'local',rankingContext:require('./performance-plan').rankingContext,processingPreferences:()=>({}),ollamaPerformanceOptions:()=>({num_ctx:8192}),
-    fetch:async(_,o)=>{sent.push(JSON.parse(o.body));return {ok:true,json:async()=>({message:{content:'{}'}})}}});
+    localAi:{post:async(_,b)=>{sent.push(JSON.parse(JSON.stringify(b)));return {ok:true,json:async()=>({message:{content:'{}'}})}}}});
   const ai={provider:'ollama',model:'m',plannedContext:8192,diagnostics:{}},signal=new AbortController().signal;
   await ask(ai,[{role:'system',content:'a'.repeat(9000)}],signal,100,600);
   await ask({...ai,format:{type:'object',mine:1}},[{role:'system',content:'curto'}],signal,100,100);
@@ -162,8 +162,9 @@ test('a transcrição usa a busca curta e não carrega o texto anterior',()=>{
 test('a transcrição tem as escolhas mais precisa e mais rápida, sem nome de modelo na tela',()=>{
   const fs=require('node:fs'),{transcriptionChoice,alignmentPreset,models}=require('./subtitle-tools');
   assert.equal(transcriptionChoice('rapida'),'rapida');
-  for(const old of [undefined,'auto','turbo','medium','large-v3'])assert.equal(transcriptionChoice(old),'large-v3','escolha antiga: '+old);
-  assert.ok(models.get('rapida').limit<600_000_000);
+  assert.equal(transcriptionChoice('large-v3'),'large-v3');
+  for(const old of [undefined,'auto','turbo','medium'])assert.equal(transcriptionChoice(old),'auto','escolha antiga: '+old);
+  assert.ok(models.get('rapida').limit<900_000_000);
   assert.equal(alignmentPreset('rapida'),'large.v3.turbo');assert.equal(alignmentPreset('large-v3'),'large.v3');
   const select=fs.readFileSync('index.html','utf8').match(/<select[^>]*id="transcription-model"[\s\S]*?<\/select>/)[0];
   assert.doesNotMatch(select,/hidden/);assert.match(select,/>Mais precisa</);assert.match(select,/value="rapida">Mais rápida</);

@@ -9,10 +9,11 @@ function rankingContext(messages,outputTokens,preferred,automatic) {
   return contextSizes.find(size => size >= estimated && size <= ceiling) ?? ceiling;
 }
 
+// Twitch e Kick entregam o vídeo em pedaços: oito por vez chegam várias vezes mais rápido.
 function downloadOptions(profile,resolution) {
   const size = Number(resolution);
   return [
-    ...(profile === 'fast' ? ['--concurrent-fragments','3'] : []),
+    '--concurrent-fragments','8',
     ...([720,1080,1440].includes(size) ? ['--format-sort','res:' + size] : [])
   ];
 }

@@ -1145,6 +1145,7 @@ $('#create-form').addEventListener('submit', async event => {
     await videoPreferencesReady;
     await flushSettings();
     await saveVideoEnhancements();
+    if (!await window.cortesSpeech.confirm()) return;
     const standardCaptions = false;
     releaseSourcePreview();
     draftVideo.pause();
@@ -1609,7 +1610,8 @@ async function loadVideoEnhancements() {
     $('#precise-captions').checked = videoEnhancements.preciseCaptions === true;
     $('#precise-scope').value = videoEnhancements.preciseScope || 'selected';
     $('#download-resolution').value = videoEnhancements.downloadResolution || 0;
-    $('#transcription-model').value = videoEnhancements.transcriptionModel || 'large-v3';
+    $('#transcription-model').value = videoEnhancements.transcriptionModel || 'auto';
+    window.cortesSpeech.paint();
     if (videoEnhancements.transcriptionModel === 'large-v3') $('#caption-model').value = 'large-v3';
     if (videoEnhancements.transcriptionModel === 'groq-large-v3') $('#groq-captions-settings').open = true;
     window.cortesSecure.groqCaptionsKeyStatus().then(paintGroqCaptionsKey).catch(error => {

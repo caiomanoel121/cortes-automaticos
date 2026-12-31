@@ -462,3 +462,6 @@
 @media (max-width:760px) { #app-shell #app-settings .opts .opt.has-seg { flex-wrap:wrap; } #app-shell #app-settings .opt-seg { max-width:100%; overflow-x:auto; } }
 #app-shell #app-settings .opts :is(h3,.hint) { flex:1 1 100%; }
 @media (max-width:900px) { #app-shell #app-settings .opts .opt-full { flex-wrap:wrap; } }
+#app-shell .speech-ask p { margin:8px 0 16px; }
+#app-shell .speech-ask button { display:grid; gap:4px; width:100%; height:auto; margin-top:10px; padding:14px 18px; text-align:left; white-space:normal; }
+#app-shell .speech-ask button b { font:700 21px/1.1 var(--titulo); font-stretch:75%; } #app-shell .speech-ask button span { font:14px/1.4 var(--corpo); }

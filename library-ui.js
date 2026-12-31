@@ -116,12 +116,10 @@
   const names = {ai_setup:'Preparando a IA',metadata:'Abrindo o vídeo',download:'Trazendo o vídeo',audio:'Ouvindo as falas',transcribe:'Ouvindo as falas',
     ranking:'Escolhendo os melhores momentos',comparing:'Comparando as escolhas',selected:'Conferindo os cortes',export:'Preparando os cortes','adding-cut':'Procurando outro corte',finalizing:'Terminando'};
   const stageName = phase => names[phase] || 'Preparando';
-  let pace = null;
-  function remaining(id,percent,now = Date.now()) {
-    if (!pace || pace.id !== id || percent < pace.percent) pace = {id,percent,time:now};
-    const elapsed = now-pace.time, done = percent-pace.percent;
-    if (elapsed < 20000 || done < 3 || percent >= 100) return '';
-    return 'Faltam cerca de ' + Math.max(1,Math.round(elapsed/done*(100-percent)/60000)) + ' min.';
+  function remaining(job) {
+    if (!Number.isFinite(job.left)) return job.late ? 'Está demorando mais que o normal neste PC.' : '';
+    const minutes = Math.max(1,Math.round(job.left/60000));
+    return minutes < 60 ? 'Faltam cerca de ' + minutes + ' min.' : 'Faltam cerca de ' + (minutes/60).toLocaleString('pt-BR',{maximumFractionDigits:1}) + ' h.';
   }
   let shown = null;
   function wait(job) {
@@ -136,8 +134,8 @@
     box.classList.toggle('is-failed',failed);
     $('#wait-title').textContent = job.title || 'Seu vídeo';
     $('#wait-percent').textContent = failed ? '' : percent + '%';
-    $('#wait-stage').textContent = failed ? '' : stopped ? 'Pausado. Continue quando quiser.' : stageName(job.phase) + '…';
-    $('#wait-text').textContent = failed ? simpleError(job.message) : stopped ? '' : (remaining(job.id,percent) + ' Pode minimizar.').trim();
+    $('#wait-stage').textContent = failed ? '' : stopped ? 'Pausado. Continue quando quiser.' : stageName(job.phase) + (job.part ? ', trecho ' + job.part + ' de ' + job.parts : '') + '…';
+    $('#wait-text').textContent = failed ? simpleError(job.message) : stopped ? '' : (remaining(job) + ' Pode minimizar.').trim();
     $('#wait-retry').hidden = !failed;
     $('#wait-retry').onclick = guard(async () => {
       await api('/api/projects/open',{id:job.id});
@@ -148,7 +146,7 @@
   function simpleError(message = '') {
     const technical = /[{}<>\\]|\b(?:error|failed|exit|code|undefined|null|ffmpeg|ffprobe|python|yt-dlp|ollama|cuda|vulkan|whisper|http|status|timeout|stack|ENOENT|EPERM|EBUSY|ECONN\w*)\b/i;
     if (/ENOSPC|no space/i.test(message)) return 'Acabou o espaço no disco. Libere espaço e tente de novo.';
-    if (/ECONN|ENOTFOUND|network|fetch failed|timed? ?out/i.test(message)) return 'A internet falhou no meio do caminho. Confira a conexão e tente de novo.';
+    if (/ECONN|ENOTFOUND|network|fetch failed|timed? ?out/i.test(message) && !/aborted due to timeout/i.test(message)) return 'A internet falhou no meio do caminho. Confira a conexão e tente de novo.';
     if (!message || message.length > 220 || technical.test(message)) return 'Algo deu errado neste vídeo. O que já foi feito está guardado.';
     return message;
   }

@@ -797,7 +797,7 @@
 </div></details>
               <details class="settings-group"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.500h8M8 12.500h5"/></svg><span><b>Transcrição e extras</b><small>Placa de vídeo na transcrição e recursos opcionais</small></span></summary>
 <div class="opts">
-<label class="opt"><span><b>Como transcrever</b><small>A mais rápida pode perder palavras.</small></span><select id="transcription-model"><option value="large-v3">Mais precisa</option><option value="rapida">Mais rápida</option></select></label><details hidden id="groq-captions-settings" class="storage-settings">
+<label class="opt"><span><b>Como transcrever</b><small id="speech-plan" role="status"></small></span><select id="transcription-model"><option value="auto">Escolher pelo meu PC</option><option value="large-v3">Mais precisa</option><option value="rapida">Mais rápida</option></select></label><details hidden id="groq-captions-settings" class="storage-settings">
                   <summary>Configurar chave da Groq para legendas</summary>
                   <label for="groq-captions-key">Chave da API de transcrição</label>
                   <div class="token-row">
@@ -862,6 +862,7 @@
   <script src="/app-art.js"></script>
   <script src="/library-ui.js"></script>
   <script src="/create-ui.js"></script>
+  <script src="/speech-ask.js"></script>
   <script src="/simple-mode.js"></script>
   <script src="/settings-ui.js"></script>
   <script src="/workspace-layout.js"></script>

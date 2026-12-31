@@ -17,10 +17,10 @@ test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', 
     require:name=>name==='./model-engine.cjs' ? {
       resolve:(segments,[item])=>segments[item.end_id] ? [{...item,start:0,end:21}] : []
     } : require(name),
-    fetch:async (_,request)=>{
-      calls.push(JSON.parse(request.body));
+    localAi:{post:async (_,body)=>{
+      calls.push(JSON.parse(JSON.stringify(body)));
       return {ok:true,json:async()=>({message:{content:JSON.stringify({clips:[answers.shift() ?? clip]})}})};
-    }
+    }}
   });
   const run = (count=1,end=21,model='qwen3.5:9b') => rank(speech,30,count,
     {provider:'ollama',plannedContext:4096,model,audioPeaks:[7]},null,[],end,new AbortController().signal);

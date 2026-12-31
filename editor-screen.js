@@ -535,8 +535,9 @@
     draw();
   }
 
-  lanes.addEventListener('pointerdown',event => {
-    const node = event.target.closest('[data-item]');
+  // A área toda responde, inclusive o espaço vazio abaixo das faixas.
+  scroll.addEventListener('pointerdown',event => {
+    const node = event.target.closest('#timeline-lanes [data-item]');
     if (!node) return scrub(event);
     if (event.button !== 0) return;
     const [kind,...rest] = node.dataset.item.split('/'), part = rest.pop(), id = rest.join('/');
@@ -569,7 +570,7 @@
   // Arrastar o fundo ou a régua anda no vídeo; um clique leva o cursor até o ponto.
   function scrub(event) {
     if (event.button !== 0) return;
-    if (event.target.closest?.('#timeline-lanes') && store.selection.ids.length) store.select({kind:'clip',ids:[]});
+    if (!event.target.closest?.('#timeline-ruler') && store.selection.ids.length) store.select({kind:'clip',ids:[]});
     const x = event.clientX, from = scroll.scrollLeft;
     let moved = false;
     const go = e => { if (moved ||= Math.abs(e.clientX-x) > 3) scroll.scrollLeft = from+x-e.clientX; };
@@ -581,7 +582,6 @@
     window.addEventListener('pointerup',stop);
     window.addEventListener('pointercancel',stop);
   }
-  ruler.addEventListener('pointerdown',scrub);
   // Rolagem feita pela pessoa. A que o próprio cursor provoca termina em "placed" e é ignorada.
   scroll.addEventListener('scroll',() => {
     if (!clip() || drag || !scroll.clientWidth || Math.abs(scroll.scrollLeft-placed) < 1.5) return;

@@ -1,14 +1,15 @@
 'use strict';
 // Um só baixador traz o áudio e depois o vídeo inteiro: a transcrição começa em segundos
 // e o editor continua com o vídeo completo. Dois baixadores no mesmo vídeo levam erro 403.
-const worth=({duration,kick,segments})=>Number(duration)>=180&&!kick&&!segments;
-const downloadArgs=folder=>['--newline','--progress','-f','ba,bv*','--print','after_move:CORTES_PARTE %(vcodec)s %(format_id)s',
+// A Kick não separa o áudio, mas a menor qualidade tem o mesmo som e os mesmos tempos.
+const worth=({duration,kick,formats,segments})=>Number(duration)>=180&&!segments&&(!kick||new Set((formats||[]).map(f=>f.height).filter(Boolean)).size>1);
+const downloadArgs=(folder,kick)=>['--newline','--progress','-f',kick?'w[height<=360]/w,b':'ba,bv*','--print','after_move:CORTES_PARTE %(vcodec)s %(format_id)s',
   '-o',require('node:path').join(folder,'parte-%(format_id)s.%(ext)s')];
 function reader({onAudio,onVideo,onPercent}){
   let audio=false;
   return line=>{
     const part=line.match(/CORTES_PARTE (\S+) (\S+)/);
-    if(part){if(part[1]==='none'){audio=true;onAudio(part[2])}else onVideo(part[2]);return}
+    if(part){if(!audio){audio=true;onAudio(part[2])}else onVideo(part[2]);return}
     const percent=line.match(/(\d+(?:\.\d+)?)%/);
     if(percent)onPercent(audio?'video':'audio',percent[1]);
   };

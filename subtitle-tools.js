@@ -15,9 +15,10 @@ const models = new Map([
     hash: '64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2',
     base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/'
   }],
-  // Menor: ouve em cerca de metade do tempo com placa de vídeo, mas engole algumas palavras.
-  ['rapida', { label: 'Whisper Large-v3 Turbo', file: 'ggml-large-v3-turbo-q5_0.bin', limit: 590_000_000,
-    hash: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2', base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/98aa99a/' }],
+  // Menor: ouve em cerca de metade do tempo e cabe em placas de 4 GB. É o piso de qualidade do app.
+  ['rapida', { label: 'Whisper Large-v3 Turbo Q8', file: 'ggml-large-v3-turbo-q8_0.bin', limit: 874188075,
+    hash: '317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1',
+    base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/' }],
   [GROQ_CAPTIONS, { label:'Groq · Whisper Large-v3' }],
   [DEEPGRAM_CAPTIONS, { label:'Deepgram · Nova-3' }],
 ]);
@@ -66,7 +67,7 @@ async function prepareModel(dir, modelId, signal, update) {
   }
 
   const temp = file + '.' + crypto.randomUUID() + '.part';
-  const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(modelId === "large-v3" ? 3600000 : 180000)]);
+  const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(3600000)]);
   try {
     update('Baixando ' + model.label + '…', 0);
     const response = await fetch((model.base || MODEL_BASE) + model.file, { signal: downloadSignal });
@@ -275,7 +276,7 @@ function phraseWords(phrase,from,to,after = from,until = to) {
 // Carregar o texto anterior fazia frases inteiras se repetirem. Sem isso, dois caminhos de busca
 // dão quase o mesmo texto que cinco (2,7% de diferença) em bem menos tempo.
 const WHISPER_SEARCH = ['-bs','2','-bo','2','-mc','0'];
-const transcriptionChoice = value => value === 'rapida' ? 'rapida' : 'large-v3';
+const transcriptionChoice = value => ['rapida','large-v3'].includes(value) ? value : 'auto';
 const alignmentPreset = modelId => modelId === 'rapida' ? 'large.v3.turbo' : 'large.v3';
 module.exports = {transcriptionChoice,alignmentPreset,WHISPER_SEARCH,wasVerified,markVerified,phraseWords, clipWords, repairWordTiming, GROQ_CAPTIONS, DEEPGRAM_CAPTIONS, models, prepareModel, normalizeSrt, parakeetWordReader, groupCaptionWords };
 

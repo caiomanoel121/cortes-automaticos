@@ -45,8 +45,10 @@ async function bench(force,signal){
  state.hardware=h;
  const data=process.env.CORTES_APP_DATA;
  const cache=path.join(data,'diagnostico.json');
+ // Testar com um modelo que não cabe na placa fazia o app desistir dela e usar só o processador.
+ const speechFile=await server.speechFile();
  const voice=[path.join(data,'caption-models'),process.env.CORTES_LEGACY_CAPTIONS].filter(Boolean)
- .map(p=>path.join(p,'ggml-large-v3.bin')).find(fs.existsSync);
+ .map(p=>path.join(p,speechFile)).find(fs.existsSync);
  const model=server.labModel();
  const models=process.env.OLLAMA_MODELS;
  const manifest=/^[\w.-]+:[\w.-]+$/.test(model)?path.join(models,'manifests','registry.ollama.ai','library',...model.split(':')):null;
@@ -95,7 +97,7 @@ async function bench(force,signal){
  });
  for(const [title,exe] of [['Vulkan',vk],['CPU',cpu]]){
   test('Whisper · '+title,async()=>{
-   if(!voice)return skip('O teste será feito após instalar o Large-v3.');
+   if(!voice)return skip('O teste será feito após baixar o modelo de transcrição.');
    if(!fs.existsSync(wav))return skip('Sem voz de teste');
    if(title==='Vulkan'&&!h.gpus.length&&!h.partial)return skip('GPU ausente');
    const {stderr,stdout}=await run(exe,['-m',voice,'-f',wav,'-t',String(policy(h).threads),'-l','pt','-oj','-of',path.join(dir,title),...(title==='CPU'?['--no-gpu']:[])],150000);
@@ -103,7 +105,7 @@ async function bench(force,signal){
    if(title==='Vulkan'&&!/using Vulkan\d* backend/i.test(log))return {status:'failed',detail:'A GPU não confirmou a execução'};
    const out=JSON.parse(fs.readFileSync(path.join(dir,title+'.json'),'utf8'));
    if(!out.transcription?.length)throw Error('sem saída');
-   return 'Large-v3 · inclui carregamento do modelo';
+   return (speechFile.includes('turbo')?'Turbo Q8':'Large-v3')+' · inclui carregamento do modelo';
   });
  }
  for(const candidate of new Set([model,...candidates.map(c=>c.id)]))test('IA local · '+candidate,async()=>{
@@ -150,9 +152,11 @@ function start(s,force=false){
 function interrupt(){if(state.phase==='running')controller.abort()}
 function watch(s){
  let previous;
+ let speechFile='ggml-large-v3.bin';
  function signature(){
+  s.speechFile?.().then(file=>{speechFile=file}).catch(()=>{});
   const model=s.labModel();
-  const file=path.join(process.env.CORTES_APP_DATA,'caption-models','ggml-large-v3.bin');
+  const file=path.join(process.env.CORTES_APP_DATA,'caption-models',speechFile);
   const manifest=path.join(process.env.OLLAMA_MODELS,'manifests','registry.ollama.ai','library',...model.split(':'));
   return JSON.stringify([model,stamp(file),stamp(manifest)]);
  }

@@ -275,7 +275,7 @@ function defaultStorageSettings() {
     videosDir:path.join(app.getPath('videos'),'Cortes Automáticos'),
     trashOriginal: false,
     aiPerformance: { profile: 'light', cpuThreads: 0, gpuMode: 'auto', gpuLayers: 20, contextTokens: 8192, adaptiveContext: true, twoPassRanking: false },
-    videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: true, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'large-v3', framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
+    videoEnhancements: { learnFromCuts:false, learnFromSubtitleExports:false, semanticMemory:false, useTrainedRanker:true, memoryProfile:'Geral', diverse:false, whisperVulkan:false, vulkanDir:'', sceneSnap: false, trimPauses: false, wordCaptions: true, recognitionCleanup:true, preciseCaptions:false, preciseScope:'selected', downloadResolution:0, transcriptionModel:'auto', speechAsked:1, framing: 'center', speakerReframe:false, speakerEngine:'talknet', pythonPath:'', advancedAiDir:path.join(app.getPath('userData'),'advanced-ai'), autoPython:true }
   };
 }
 function readStorageSettings() {
@@ -292,7 +292,10 @@ function readStorageSettings() {
 
   storageSettings = { ...defaults, ...saved, trashOriginal:saved.trashOriginal === true, aiPerformance: { ...defaults.aiPerformance, ...(saved.aiPerformance || {}) }, videoEnhancements: { ...defaults.videoEnhancements, ...(saved.videoEnhancements || {}) } };
   const {transcriptionChoice} = require('./subtitle-tools');
-  storageSettings.videoEnhancements.transcriptionModel = transcriptionChoice(saved.videoEnhancements?.transcriptionModel);
+  // Até a 0.13 a precisa era o padrão de todos. A troca para a escolha pelo PC acontece uma vez.
+  const oldSpeech = saved.videoEnhancements?.transcriptionModel;
+  storageSettings.videoEnhancements.transcriptionModel = transcriptionChoice(oldSpeech === 'large-v3' && !saved.videoEnhancements.speechAsked ? 'auto' : oldSpeech);
+  storageSettings.videoEnhancements.speechAsked = 1;
   // Sem o tempo de cada palavra, a IA recebia blocos de até 29 segundos e errava o começo e o fim dos cortes.
   storageSettings.videoEnhancements.wordCaptions = true;
   storageSettings.videoEnhancements.preciseCaptions = false;

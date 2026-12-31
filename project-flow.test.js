@@ -13,6 +13,7 @@ const { test } = require('node:test');
 const {projectStore} = require('./project-store');
 // The simulated Ollama must not depend on the machine's own configuration.
 delete process.env.OLLAMA_MODELS;
+require('./local-ai').post = (url,body,signal) => fetch(url,{method:'POST',body:JSON.stringify(body),signal});
 const {rankingContext,downloadOptions,processingTotals} = require('./performance-plan');
 const {relatedClips,filterRecognitionLoops} = require('./video-analysis');
 const {processReading} = require('./performance-monitor');
@@ -26,8 +27,8 @@ test('ajusta o contexto ao pedido e só muda o download no perfil escolhido', ()
   assert.equal(rankingContext([{content:'Oi'}],620,16384,false),16384);
   assert.equal(rankingContext([{content:'f'.repeat(17000)}],620,16384,true),8192);
   assert.equal(rankingContext([{content:'f'.repeat(22000)}],620,4096,true),4096);
-  assert.deepEqual(downloadOptions('balanced',0),[]);
-  assert.deepEqual(downloadOptions('fast',1080),['--concurrent-fragments','3','--format-sort','res:1080']);
+  assert.deepEqual(downloadOptions('balanced',0),['--concurrent-fragments','8']);
+  assert.deepEqual(downloadOptions('fast',1080),['--concurrent-fragments','8','--format-sort','res:1080']);
   assert.deepEqual(processingTotals({download:200,ranking:700,export:300,toReviewMs:900}),{review:900,total:1200});
 });
 
