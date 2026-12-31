@@ -968,13 +968,15 @@ publishPanel.addEventListener('click', async event => {
   }
 });
 
+const publicationText = ({description,tags}) => [description,(tags || []).join(' ')].filter(Boolean).join('\n\n');
+
 function currentPublishDraft() {
   const clip = reviewResult?.clips[selectedClipIndex];
   if (!clip) return null;
   if (!publishDrafts.has(clip.name)) {
     const saved = clip.publication;
     publishDrafts.set(clip.name, {title:saved?.title || clip.title || clip.name.replace(/\.mp4$/, ''),
-      description:saved?.description || '', generated:Boolean(saved),status:''});
+      description:publicationText(saved || clip), generated:Boolean(saved),status:''});
   }
   return publishDrafts.get(clip.name);
 }
@@ -1034,7 +1036,7 @@ generatePublishText.addEventListener('click', async () => {
       if (heading) heading.textContent = draftText.title;
       if (selectedClipIndex === index) $('#preview-caption').textContent = draftText.title;
     }
-    Object.assign(draft,{title:draftText.title,description:draftText.description,generated:true,
+    Object.assign(draft,{title:draftText.title,description:publicationText(draftText),generated:true,
       status:draftText.grounding === 'visual' ? 'Texto baseado nos quadros do corte. Confira antes de publicar.'
         : 'Confira o título e a descrição antes de publicar.'});
   } catch (error) {

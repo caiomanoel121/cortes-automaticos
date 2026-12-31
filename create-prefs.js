@@ -27,7 +27,7 @@
   function summary({layout, captionStyle, autoExport, duration, count, quality}) {
     const title = isLong(duration) ? 'Vídeo longo na horizontal' : layouts[layout] + ', ' + captions[captionStyle];
     const automatic = count === 'max', one = String(count) === '1';
-    const fixed = longDurations[duration] || (/^\d+$/.test(duration) ? 'de ' + duration + ' segundos' : '');
+    const fixed = longDurations[duration] || (/^\d+$/.test(duration) ? 'de cerca de ' + duration + ' segundos' : '');
     const flexible = {'variable-custom': 'nos limites escolhidos', 'variable-free': 'duração livre'}[duration] || 'duração automática';
     let detail;
     if (automatic && duration === 'variable-short') detail = 'O app escolhe a quantidade e a duração';

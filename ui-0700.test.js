@@ -16,9 +16,9 @@ test('resumo descreve o que o app vai fazer',()=>{
   const base={...p.DEFAULTS,duration:'variable-short',count:'max'};
   assert.deepEqual(p.summary(base),{title:'Câmera em cima, legenda clássica',detail:'O app escolhe a quantidade e a duração'});
   assert.deepEqual(p.summary({...base,layout:'full',captionStyle:'off',count:'5',duration:'60',autoExport:true}),
-    {title:'Tela cheia, sem legenda',detail:'5 cortes de 60 segundos, exportados sem revisar'});
+    {title:'Tela cheia, sem legenda',detail:'5 cortes de cerca de 60 segundos, exportados sem revisar'});
   assert.equal(p.summary({...base,count:'1'}).detail,'1 corte, duração automática');
-  assert.equal(p.summary({...base,duration:'60'}).detail,'Quantidade automática, cortes de 60 segundos');
+  assert.equal(p.summary({...base,duration:'60'}).detail,'Quantidade automática, cortes de cerca de 60 segundos');
   assert.equal(p.summary({...base,duration:'600'}).title,'Vídeo longo na horizontal');
 });
 

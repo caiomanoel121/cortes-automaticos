@@ -28,7 +28,7 @@ for (const mode of [undefined,'normal','maximum']) {
         requests.push(JSON.parse(messages[1].content)[0]);
         return [{id:0,score:85}];
       },
-      selectRankedClips:async clips=>clips,naturalReviewBounds:clips=>clips,groundClip:()=>({})
+      selectRankedClips:async clips=>clips,naturalReviewBounds:clips=>clips,reviewClips:clips=>clips,groundClip:()=>({})
     };
     const analyze = vm.runInNewContext(between('function reviewContext','async function rankLongClips')+
       between('async function analyzeProject','function markFeedbackUsed')+'analyzeProject',env);

@@ -246,8 +246,10 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       return Response.json({embeddings:input.map(() => [1,...Array(1023).fill(0)])});
     }
     assert.ok(String(url).endsWith('/api/chat'));
-    requests++;
     const payload = JSON.parse(options.body);
+    // The final review of the clips is optional. Without an answer the choice stands.
+    if (payload.messages[0].content.startsWith('Você revisa cortes')) return Response.json({message:{content:'{"clips":[]}'}});
+    requests++;
     if (mode === 'publication-vision') {
       assert.equal(payload.messages[1].images.length,5);
       assert.ok(payload.messages[1].images.every(image => image.length > 100));
@@ -922,7 +924,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     try {
       assert.equal((await api('/api/projects/open',{id:testId})).status,202);
       const {draft} = await state('review');
-      assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Chegamos ao outro lado e vencemos a partida!',22,45]]);
+      assert.deepEqual(draft.clips.map(({title,start,end}) => [title,start,end]),[['Precisamos passar pela ponte antes que ela caia',22,45]]);
     } finally { mode = 'regular'; }
   });
 
@@ -1427,7 +1429,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
         const generated = await api('/api/clip-publication-text',{projectId:publicationId,name:result.clips[0].name});
         assert.equal(generated.status,200,generated.error);
         assert.equal(generated.fromModel,variant === 'valid');
-        assert.equal(generated.title,variant === 'contrary' ? 'Trecho da live · 0:00' : '“Nós não ganhamos a partida.”');
+        assert.equal(generated.title,variant === 'contrary' ? 'Trecho da live · 0:00' : 'Nós não ganhamos a partida');
         assert.match(generated.description,variant === 'valid' ? /terminou empatado/ : /não ganhamos a partida/);
       }
       mode = 'publication-vision';

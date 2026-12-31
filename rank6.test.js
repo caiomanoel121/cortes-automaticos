@@ -9,9 +9,9 @@ test('Qwen 9B compacta apenas um corte curto e mantém validação e contexto', 
   const calls = [], answers = [];
   const speech = [{start:0,end:9,text:'Você ganhou?'},{start:9,end:21,text:'Não, eu perdi.'}];
   const clip = {start_id:0,end_id:1,title:speech[1].text,reason:'Ele revela a derrota.',score:80};
-  const rank = vm.runInNewContext(source.slice(source.indexOf('async function requestClipRanking('),
+  const rank = vm.runInNewContext(source.slice(source.indexOf('function rankingFormat('),
     source.indexOf('function reviewContext(')) + '\nrankClips', {
-    AbortSignal, OLLAMA_URL:'local', timeline:require('./timeline-index'),
+    AbortSignal, OLLAMA_URL:'local', checks:require('./clip-checks'), modelText:t=>t, clipTags:()=>[], timeline:require('./timeline-index'),
     rankingContext:()=>4096, processingPreferences:()=>({}), ollamaPerformanceOptions:()=>({}),
     guideRanking:messages=>({messages,ids:[]}), parseModelJson:JSON.parse, snapToSpeech:t=>t,
     require:name=>name==='./model-engine.cjs' ? {

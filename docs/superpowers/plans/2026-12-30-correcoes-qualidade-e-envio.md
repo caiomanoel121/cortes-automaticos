@@ -48,6 +48,23 @@ Primeiro a régua: 12 transcrições inventadas (conversa, jogo, aula, entrevist
 Metas contra a régua, iguais ou melhores em todas: momento certo (sobreposição ≥ 50%), começo e fim completos ≥ 90%, zero repetidos, zero "Trecho da live", zero nome ou número inventado, tempo de IA até 15% maior.
 Mudança que não melhorar a régua não entra.
 
+### Resultado (feito em 30/12/2026)
+Régua em `scripts/cut-quality.cjs`: 14 transcrições **inventadas**, 38 histórias. Nenhum vídeo real anotado foi medido. Hardware: RX 5700 XT 8 GB, 32 GB de RAM.
+
+| Medida | Leve, 45 s: antes (12 vídeos) → depois (14) | Leve, automático: antes → depois | Normal, 45 s, só conferência: antes → depois |
+|---|---|---|---|
+| Histórias achadas | 33/36 → 34/38 | 17/38 → 27/38 | 15/18 → 15/18 |
+| Começo em fala completa | 6% → 100% | 100% → 100% | 6% → 100% |
+| Fim em fala completa | 76% → 100% | 100% → 100% | 94% → 100% |
+| Do começo ao desfecho, sem sobra | 0% → 80% | 44% → 63% | 0% → 80% |
+| Conversa sobrando | 37% → 4% | 16% → 14% | 38% → 9% |
+
+- Normal no automático, só depois: 12/18 histórias, 75% completas. Não há medida de antes.
+- 2.1 saiu diferente: pedir três notas na mesma pergunta piorou a escolha. No lugar, uma segunda pergunta curta lê cada corte sozinho.
+- 2.5 saiu mais rígido: a IA pode encurtar uma fala, mas não trocar palavras. O título livre inventava fatos.
+- 2.4 não entrou: a régua não tem áudio para provar ganho.
+- A segunda pergunta passa da meta de 15% de tempo de IA. Tratar na Etapa 4, junto com o modelo normal, que rende perto de 10 palavras por segundo neste PC contra 80 do leve.
+
 ## Etapa 3: interface e envio
 | # | Tela | Mudança | Pronto quando |
 |---|---|---|---|

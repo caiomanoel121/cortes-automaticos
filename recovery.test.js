@@ -28,7 +28,7 @@ test('limita tentativas e distingue disco cheio',async()=>{
 
 const checks=require('./clip-checks');
 test('duração fixa preserva fim da fala e limites definidos são verificados',()=>{
-  assert.deepEqual(checks.fixed({start:0,end:60},60,90,[{start:58,end:68}]),{start:8,end:68});
+  assert.deepEqual(checks.fixed({start:0,end:60},60,90,[{start:58,end:68}]),{start:0,end:68});
   assert.throws(()=>checks.limits('variable-custom',40,10));
   assert.equal(checks.limits('variable-free').free,true);
 });

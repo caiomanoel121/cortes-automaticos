@@ -41,6 +41,7 @@ function createFeedbackEntry(project,clip,selected) {
   if (!speech) return null;
 
   const entry = {id:project.id + ':' + id,source:sourceKey(project),format:formatKey(project),decision,speech};
+  if (selected && clip.titleEdited && typeof clip.title === 'string' && clip.title.trim()) entry.title = clip.title.trim().slice(0,90);
   if (original.warnings) entry.checks=Object.keys(original.warnings);
   entry.profile = profileName(project.input.memoryProfile);
   if (decision === 'descartado' && Object.hasOwn(discardReasons,clip.discardReason)) entry.discardReason = clip.discardReason;
@@ -113,6 +114,11 @@ function terms(text) {
   return new Set(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').match(/\b[a-z0-9]{4,}\b/g) || []);
 }
 
+function titleStyle(examples) {
+  const titles = (examples || []).map(({entry}) => entry.title).filter(title => typeof title === 'string' && title).slice(0,3);
+  return titles.length ? ' Títulos que o criador escreveu em outros vídeos. Siga o jeito de escrever, nunca os assuntos: ' + JSON.stringify(titles) : '';
+}
+
 function guideRanking(messages,examples,semanticScores) {
   if (!examples?.length) return {messages,ids:[]};
   const current = terms(messages.at(-1)?.content || '');
@@ -138,4 +144,4 @@ function guideRanking(messages,examples,semanticScores) {
     {role:'user',content:'Exemplos locais de decisões anteriores (JSON):\n' + JSON.stringify(picked)},...rest]};
 }
 
-module.exports = {cutFeedbackStore,guideRanking,formatKey,sourceKey};
+module.exports = {titleStyle,cutFeedbackStore,guideRanking,formatKey,sourceKey};

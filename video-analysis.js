@@ -1,3 +1,5 @@
+'use strict';
+const {spoken,modelText} = require('./clip-text');
 const {hasAudibleSamples} = require('./audio-hooks');
 
 async function sceneNear(runVideo,ffmpeg,file,time,duration) {
@@ -172,18 +174,29 @@ function groundClip(clip,segments,suggestedTitle=clip.title,suggestedDescription
   const evidence = titleQuote || sentences[0];
   const safeStart = Math.floor(Math.max(0,clip.start));
   const stamp = Math.floor(safeStart/60)+':'+String(safeStart%60).padStart(2,'0');
-  const title = titleQuote ? '“'+titleQuote.text+'”' : 'Trecho da live · '+stamp;
+  const title = titleQuote ? titleQuote.text.replace(/([^.])\.$/,'$1') : 'Trecho da live · '+stamp;
+  const speech = segments.filter(s=>s.end>clip.start+.05 && s.start<clip.end-.05).map(s=>s.text).join(' ');
+  const freeTitle = !titleQuote && modelText(suggestedTitle,74);
+  const checked = freeTitle && spoken(freeTitle,speech) ? freeTitle.charAt(0).toUpperCase()+freeTitle.slice(1) : '';
+  const freeDescription = modelText(suggestedDescription ?? clip.description,220);
+  const checkedDescription = freeDescription && freeDescription.split(/(?<=[.!?…])\s+/u).every(line => spoken(line,speech)) ? freeDescription : '';
   const exactDescription = sentences.find(({text}) => compareWords(text)===compareWords(suggestedDescription));
   const description = exactDescription || evidence;
-  return {title,description:description ? 'Neste trecho, ouve-se: “'+description.text+'”' : 'Trecho do vídeo original.',
+  return {title:checked || title,description:checkedDescription || (description ? '“'+description.text+'”' : 'Trecho do vídeo original.'),
     reason:evidence ? 'Trecho sugerido pela IA com fala disponível para conferência.' : 'Trecho sugerido para revisão.',
-    grounding:titleQuote ? 'quote' : 'neutral',evidence};
+    grounding:titleQuote ? 'quote' : checked ? 'checked' : 'neutral',evidence};
 }
 
 function matchedSpeech(clip,segments,cues) {
   const words = text => text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') || '';
   const reference = ' '+words(cues.map(cue => cue.text).join(' '))+' ';
   return spokenSentences(clip,segments).filter(({text}) => reference.includes(' '+words(text)+' '));
+}
+
+// The clip starts at its hook, so the first full line introduces it.
+function openingTitle(clip,segments) {
+  const line = spokenSentences(clip,segments).slice(0,2).find(({text}) => text.length <= 90 && (text.match(/\p{L}+/gu) || []).length >= 4);
+  return line ? line.text.replace(/([^.])\.$/,'$1') : '';
 }
 
 // Use complete utterances only. Cutting at a comma or stripping prefixes can reverse the meaning.
@@ -232,4 +245,4 @@ function reviewTitle(clip,segments,transcript) {
   return 'Trecho da live · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 
-module.exports = {reviewTitle,cleanTranscript,filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};
+module.exports = {openingTitle,reviewTitle,cleanTranscript,filterRecognitionLoops,snapClipToScenes,relatedClips,groundClip,spokenSentences,matchedSpeech};

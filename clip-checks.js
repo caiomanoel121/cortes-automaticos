@@ -17,17 +17,50 @@ function limits(mode,min,max){
     throw Error('Escolha limites de 1 a 1800 segundos, com máximo igual ou maior que o mínimo.');
   return {min,max,long:max>=600};
 }
+// The chosen duration is a target. Whole sentences come first, with up to 20% more when needed.
 function fixed(clip,duration,total,segments){
-  const nearby=overlap(segments,clip.end-2,clip.end+12);
-  const last=nearby.filter(s=>s.start<clip.end).at(-1);
-  let end=Math.min(total,Math.max(duration,clip.end,last?.end??0));
+  const limit=duration*1.2,brk=(a,b)=>!a||!b||/[.!?…]["'”’)]*\s*$/.test(a.text)||b.start-a.end>=.58;
+  const inside=s=>s.end>clip.start+.05&&s.start<clip.end-.05;
+  let first=segments.findIndex(inside),last=segments.findLastIndex(inside);
+  if(first<0)return {...clip,start:Math.max(0,clip.start,clip.end-limit),end:Math.min(total,clip.end)};
+  // An unpunctuated stream has no sentence to look for, so the search stops after a few lines.
+  const reach=(i,step,ok)=>{for(let n=0,j=i;n<4&&j>=0&&j<segments.length;n++,j+=step)if(ok(j))return j;return i};
   // A countdown or a question is often the setup, not the end of the story.
   const setup=/(?:\?|faltava[m]?\b.*\bsegundos?\b|contagem regressiva|olha (?:só )?o que aconteceu)/i;
-  if(last && setup.test(last.text)){
-    const next=nearby.find(s=>s.start>=last.end && s.start-last.end<2.5 && s.end<=clip.end+Math.min(12,duration/3));
-    if(next && !setup.test(next.text)) end=Math.min(total,Math.max(end,next.end));
+  last=reach(last,1,j=>brk(segments[j],segments[j+1]));
+  const next=segments[last+1];
+  if(setup.test(segments[last].text)&&next&&!setup.test(next.text)&&next.start-segments[last].end<2.5&&next.end<=clip.end+Math.min(12,duration/3))last=reach(last+1,1,j=>brk(segments[j],segments[j+1]));
+  first=reach(first,-1,j=>brk(segments[j-1],segments[j]));
+  // A silent scene before or after the speech stays in the clip.
+  const quietStart=segments[first].start>clip.start,quietEnd=segments[last].end<clip.end&&(!segments[last+1]||segments[last+1].start>=clip.end-.05);
+  const end=Math.min(total,quietEnd?clip.end:segments[last].end),length=i=>end-(quietStart&&i===opening?clip.start:segments[i].start),opening=first;
+  // The ending alone does not explain itself. Bring the sentences that led to it.
+  if(length(first)<15)for(let i=first-1;i>=0&&length(i)<=limit&&length(first)<Math.min(duration,Math.max(15,duration*.6));i--)if(brk(segments[i-1],segments[i]))first=i;
+  if(end-segments[first].start>limit){
+    let i=first+1;while(i<last&&length(i)>limit)i++;
+    const whole=segments.findIndex((s,j)=>j>=i&&j<=last&&brk(segments[j-1],s)&&length(j)>=15);
+    first=whole>0?whole:i;
   }
-  return {...clip,start:Math.max(0,+(end-duration).toFixed(6)),end};
+  const start=quietStart&&first===opening?clip.start:segments[first].start;
+  return {...clip,start:Math.max(0,start,+(end-limit).toFixed(6)),end};
+}
+// Joins recognition pieces into sentences.
+function sentenceLines(segments){
+  const lines=[];let open=null;
+  for(const [i,s] of segments.entries()){
+    if(open)Object.assign(open,{end:s.end,text:open.text+' '+s.text});else lines.push(open={start:s.start,end:s.end,text:s.text});
+    const next=segments[i+1];
+    if(/[.!?…]["'”’)]*\s*$/.test(s.text)||!next||next.start-s.end>=.58||open.text.length>220)open=null;
+  }
+  return lines;
+}
+// The review says which sentences hold the story. It often drops the introduction, so one sentence
+// of slack stays and a short lead-in is never cut. Anything odd keeps the clip as it was.
+function trimmed(clip,lines,first,last){
+  if(!Number.isInteger(first)||!Number.isInteger(last)||first<0||last<first||last>=lines.length)return clip;
+  first=first>=4?first-1:0;last=Math.min(lines.length-1,last+1);
+  const start=first?Math.max(clip.start,lines[first].start):clip.start,end=last<lines.length-1?Math.min(clip.end,lines[last].end):clip.end;
+  return end-start<15||(start===clip.start&&end===clip.end)?clip:{...clip,start,end,contextAdjusted:true};
 }
 function captionIssues(cues,speech){
   if(!cues.some(c=>c.text?.trim())) return Number.MAX_SAFE_INTEGER;
@@ -93,4 +126,8 @@ function modelSpaceError(freeBytes,bytes) {
 function friendlyAudioError(error) {
   return /does not contain any stream/i.test(error?.message) ? new Error('Este vídeo não tem som. O app precisa das falas para encontrar os cortes.',{cause:error}) : error;
 }
-module.exports={friendlyAudioError,spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
+function countNotice(found,wanted){
+  if(!found||!(Number(wanted)>found))return '';
+  return 'Encontramos '+found+(found===1?' momento bom':' momentos bons')+' dos '+wanted+' pedidos. Os mais fracos ficaram de fora.';
+}
+module.exports={countNotice,trimmed,sentenceLines,friendlyAudioError,spaceError,modelSpaceError,captionIssues,faceRisk,limits,profile,fixed,thresholds,assess};
