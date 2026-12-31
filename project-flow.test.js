@@ -1479,7 +1479,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     store.save({version:1,id:alignmentId,archive:destination,video,sourceDuration:50,
       captionTiming:2,meta:{title:'Tempos seletivos'},segments,
       input:{localVideo:video,reviewBeforeExport:true,duration:4,count:4,horizontal:true,
-        ai:{provider:'ollama',model:'qwen3.5:9b'},whisperX:true,enhancements:{preciseCaptions:false}},
+        ai:{provider:'ollama',model:'qwen3.5:9b'},whisperX:true,enhancements:{preciseCaptions:false,transcriptionModel:'large-v3'}},
       proposals:raw,completed:[],diagnostics:{}});
     const oldPython = process.env.CORTES_CLIPSAI_PYTHON;
     const processModule = require('./video-process');
