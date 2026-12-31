@@ -24,7 +24,9 @@
 
 ## Mais rápido
 
+- Vídeos do YouTube: o áudio chega primeiro e a transcrição começa enquanto o vídeo ainda baixa.
 - A transcrição ficou mais rápida e parou de repetir frases inteiras.
+- Em PCs sem placa de vídeo, silêncios longos não gastam mais tempo de transcrição.
 - A placa de vídeo agora monta os cortes em todos os perfis, e o app exporta dois cortes por vez quando o PC aguenta.
 - Em PCs nos quais a IA completa não cabe na placa, o modo Normal usa a leve.
 - Os arquivos de transcrição não são mais conferidos por inteiro a cada abertura do app.
@@ -39,7 +41,6 @@
 
 - Vídeo com fala corrida, sem pausas, não perde mais todos os cortes.
 - Toda instalação marca o tempo de cada palavra, o que melhora o começo e o fim dos cortes.
-
 - Com pouca memória, o app usa uma IA mais leve em vez de parar com erro. Quem quiser pode escolher a mais forte, com um aviso.
 - Fila de vídeos, componentes do pacote e gravação bloqueada por outro programa.
 

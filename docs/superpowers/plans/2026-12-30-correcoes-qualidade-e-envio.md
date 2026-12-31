@@ -113,8 +113,10 @@ Hardware: Ryzen 7 5700X, RX 5700 XT 8 GB, 32 GB. Vídeo: 200 s de uma amostra re
 | Transcrição de 60 s sem placa, versão compacta | 94 s com 2 núcleos | 59 s com 4 |
 
 - IA leve contra a completa na régua inventada, 18 histórias: 16 contra 15 em 45 s; 11 contra 12 no automático.
-- 4.2 já existia e continua desligada: o efeito no editor não foi medido. 4.3 só vale com a 4.2, então não entrou.
-- 4.4: sem placa, "Mais rápida" só ganha 28% (42 s contra 59 s, 8 núcleos). Virou escolha, não padrão. Pular silêncio não entrou.
+- 4.2 feita de outro jeito: um só baixador traz o áudio e segue com o vídeo inteiro, então o editor não perde nada. Vídeo real de 10 min (83 MB): de 124 s para 122 s em internet rápida. Com 700 KB/s: 135 s; pela conta, seriam perto de 240 s esperando o vídeo. Dois baixadores no mesmo vídeo levavam erro 403, por isso é um só.
+- 4.3: trechos em dupla, só em projetos antigos sem o vídeo inteiro. 4 trechos: 144 s para 93 s, com um 403 em cada rodada. O trecho recusado é repetido sozinho. Continua recodificando.
+- 4.4: sem placa, "Mais rápida" só ganha 28% (42 s contra 59 s, 8 núcleos). Virou escolha, não padrão.
+- 4.4, silêncio: 110 s de áudio com 50 s de silêncio (sintético), sem placa: 51 s para 34 s. Erro mediano no início das palavras 0,02 s para 0,00 s. O filtro pronto do Whisper levava 24 s, mas o erro subia para 0,13 s, então não foi usado. Fala sem silêncio longo não muda.
 
 ## Fora do plano
 Servidor próprio, conta paga, assinatura digital, envio automático pelo site das redes.

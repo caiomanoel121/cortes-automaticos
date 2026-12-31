@@ -28,7 +28,7 @@ test('Qwen recebe texto e apenas picos dentro da janela analisada', async () => 
 
 test('geração extrai áudio antes da transcrição e mantém análise visual no editor', () => {
   const job = server.slice(server.indexOf('async function screenProposals'),server.indexOf('function transcriptionCheckpoint'));
-  const download = job.indexOf('fs.renameSync(downloaded, video)');
+  const download = job.indexOf('fs.renameSync(downloaded, target)');
   const extract = job.indexOf("'-i', video, '-vn'");
   const transcribe = job.indexOf('transcribeWhisperBlocks(');
   assert.ok(job.indexOf('await compute()',transcribe) > transcribe);

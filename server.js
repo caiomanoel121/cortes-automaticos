@@ -202,6 +202,7 @@ function processingPreferences() {
 }
 const pilot=require('./pilot');
 const scheduler = require('./scheduler');
+const earlyAudio = require('./early-audio');
 const memoryPressure = scheduler.memoryMonitor();
 const lowMemory = () => memoryPressure(processingPreferences(),os.freemem()/os.totalmem());
 function batchCapacity() {
@@ -1675,16 +1676,17 @@ function audioSource(record,clip) {
     : segmentVideo(record,clip));
 }
 
-async function downloadSelectiveClipSections({proposals,url,destDir,key,sourceOptions,downloader,downloadArgs,duration,runVideo,signal,onProgress}) {
+async function downloadSelectiveClipSections({proposals,url,destDir,key,sourceOptions,downloader,downloadArgs,duration,signal,onProgress}) {
   const targets = proposals.filter(p => !p.sourceVideo || !fs.existsSync(p.sourceVideo));
-  for (let i = 0; i < targets.length; i++) {
-    signal.throwIfAborted();
-    const p = targets[i];
+  // Two downloaders would write to the same cookie file.
+  const width = sourceOptions.includes('--cookies') ? 1 : 2;
+  let done = 0;
+  await earlyAudio.sections(targets,width,async p => {
     const from = Math.max(0,Math.floor(p.start - 8));
     const to = Math.min(duration || (p.end + 8),Math.ceil(p.end + 8));
     const outPath = path.join(destDir, `${key}_trecho_${p.id}.mp4`);
-    onProgress(i,targets.length);
-    await runVideo(downloader,[
+    onProgress(done,targets.length);
+    await runDownloadApart(downloader,[
       ...sourceOptions,
       ...downloadArgs,
       '--newline',
@@ -1694,14 +1696,15 @@ async function downloadSelectiveClipSections({proposals,url,destDir,key,sourceOp
       '--merge-output-format','mp4',
       '-o',outPath,
       url
-    ],() => {});
+    ],() => {},signal);
     if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 1024) {
       throw new Error('Download seletivo não gerou o arquivo do trecho.');
     }
     p.sourceVideo = outPath;
     p.sourceOffset = from;
     p.sourceEnd = to;
-  }
+    done++;
+  },signal);
 }
 
 async function renderClip({runVideo,signal,width=1,media,folder,base,mp4,srt,c,keep,captionSegments,input,reviewedSrt,alignedWords,onReframe,onEncoder,projectId}) {
@@ -1894,6 +1897,16 @@ function downloadSourceOptions(input,session,cookieFile) {
   return opts;
 }
 
+// Each simultaneous download needs its own handle for cancellation.
+async function runDownloadApart(exe,args,onLine,signal) {
+  signal.throwIfAborted();
+  const task = {controller:{signal}};
+  const stop = () => stopVideoProcess(task.child);
+  signal.addEventListener('abort',stop,{once:true});
+  try { return await runDownloader(exe,args,onLine,null,task); }
+  finally { signal.removeEventListener('abort',stop); }
+}
+
 async function sessionForSource(input) {
   if (!input.youtubeSessionSource) return undefined;
   if (input.youtubeSessionSource === 'browser' && server.readYoutubeBrowserSession) return server.readYoutubeBrowserSession();
@@ -1962,6 +1975,7 @@ async function executeJob(input, videoJob, youtubeSession) {
     try { return await run(exe,args,onLine,env,task,cwd); }
     finally { signal.removeEventListener('abort',stop); }
   };
+  let pendingVideo, videoPercent = 0, waitingVideo = false;
   let timedPhase;
   let phaseStarted = performance.now();
   const update = (phase, message, percent) => {
@@ -2045,27 +2059,77 @@ async function executeJob(input, videoJob, youtubeSession) {
         projects.save(record);
       } else if (!video) {
         const videoPath = path.join(downloadStage, 'origem.%(ext)s');
-        update('download', `Baixando: ${title}`, 8);
+        const early = earlyAudio.worth({duration:meta.duration,kick:kickSource,segments:record.segments});
+        update('download', early ? `Baixando o áudio: ${title}` : `Baixando: ${title}`, 8);
         const downloadArgs = [...sourceOptions,...downloadOptions(processingPreferences().profile,input.downloadResolution),
           '--newline','-f','bv*+ba/b','--merge-output-format','mp4','-o',videoPath,input.url];
-        await runVideo(downloader, downloadArgs, line => {
-          const match = line.match(/(\d+(?:\.\d+)?)%/);
-          if (match) { videoJob.percent = Math.min(53, 8 + Math.round(Number(match[1]) * 0.45)); videoJob.message = `Baixando vídeo… ${match[1]}%`; }
-        });
-        if (cookieFile) clearYoutubeCookieFile(cookieFile);
-        const downloaded = fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => /\.(mp4|mkv|webm|mov)$/i.test(p));
-        if (!downloaded) throw new Error('O download terminou, mas não encontrei o arquivo de vídeo.');
-        const ext = path.extname(downloaded) || '.mp4';
-        const originalName = `${slug(title)}_${key}${ext}`;
-        video = path.join(originals, originalName);
-        record.meta = {title,duration:meta.duration,heatmap:meta.heatmap};
-        record.downloadTarget = video;
-        projects.save(record);
-        fs.renameSync(downloaded, video);
+        const keepVideo = downloaded => {
+          if (cookieFile) clearYoutubeCookieFile(cookieFile);
+          if (!downloaded) throw new Error('O download terminou, mas não encontrei o arquivo de vídeo.');
+          const ext = path.extname(downloaded) || '.mp4';
+          const target = path.join(originals, `${slug(title)}_${key}${ext}`);
+          record.meta = {title,duration:meta.duration,heatmap:meta.heatmap};
+          record.downloadTarget = target;
+          projects.save(record);
+          fs.renameSync(downloaded, target);
+          record.video = video = target;
+          delete record.downloadTarget;
+          projects.save(record);
+        };
+        const fetchVideo = async (download,onPercent) => {
+          await download(downloader, downloadArgs, line => {
+            const match = line.match(/(\d+(?:\.\d+)?)%/);
+            if (match) onPercent(match[1]);
+          });
+          keepVideo(fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => /[\\/]origem\.(mp4|mkv|webm|mov)$/i.test(p)));
+        };
+        const showPercent = value => { videoJob.percent = Math.min(53, 8 + Math.round(Number(value) * 0.45)); videoJob.message = `Baixando vídeo… ${value}%`; };
+        if (!early) await fetchVideo(runVideo,showPercent);
+        else {
+          const part = id => fs.readdirSync(downloadStage).map(n => path.join(downloadStage,n)).find(p => path.basename(p).startsWith('parte-'+id+'.'));
+          let audioReady;
+          const audioArrived = new Promise(resolve => { audioReady = resolve; });
+          pendingVideo = earlyAudio.background(signal,async own => {
+            const apart = (exe,args,onLine) => runDownloadApart(exe,args,onLine,own);
+            const onVideoPercent = value => {
+              videoPercent = value;
+              if (waitingVideo) videoJob.message = `Terminando de baixar o vídeo… ${value}%`;
+            };
+            try {
+              let audioPart, videoPart;
+              await apart(downloader,[...sourceOptions,...downloadOptions(processingPreferences().profile,input.downloadResolution),
+                ...earlyAudio.downloadArgs(downloadStage),input.url],earlyAudio.reader({
+                onAudio:id => { audioPart = part(id); audioReady(audioPart); },
+                onVideo:id => { videoPart = part(id); },
+                onPercent:(kind,value) => {
+                  if (kind === 'video') return onVideoPercent(value);
+                  videoJob.percent = Math.min(50,8 + Math.round(Number(value) * 0.42));
+                  videoJob.message = `Baixando o áudio… ${value}%`;
+                }}));
+              if (!audioPart || !videoPart) throw new Error('o site não separa áudio e vídeo');
+              const joined = path.join(downloadStage,'juntos.mp4');
+              await apart(tool('ffmpeg'),['-v','error','-y','-i',videoPart,'-i',audioPart,'-map','0:v:0','-map','1:a:0','-c','copy',joined]);
+              keepVideo(joined);
+            } catch (error) {
+              own.throwIfAborted();
+              console.warn('Download em partes indisponível, baixando de uma vez:',error.message);
+              await fetchVideo(apart,onVideoPercent);
+            } finally { audioReady(); }
+          });
+          const early = await audioArrived;
+          signal.throwIfAborted();
+          if (early && !pendingVideo.done()) {
+            update('audio','Preparando áudio para transcrição…',52);
+            const partial = path.join(folder,'audio-parcial.wav');
+            await runVideo(tool('ffmpeg'),['-y','-i',early,'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',partial]);
+            fs.renameSync(partial,path.join(folder,'audio.wav'));
+            record.earlyAudio = true;
+          } else await pendingVideo.wait();
+        }
       }
       record.meta = meta = {title, duration:meta.duration, heatmap:meta.heatmap};
       if (video) record.video = video;
-      delete record.downloadTarget;
+      if (!pendingVideo || pendingVideo.done()) delete record.downloadTarget;
       projects.save(record);
     }
     let {captionSegments, segments} = record;
@@ -2075,7 +2139,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       const audio = audioFirstMode && record.audioFile && fs.existsSync(record.audioFile)
         ? record.audioFile
         : path.join(folder, 'audio.wav');
-      if (!audioFirstMode || !fs.existsSync(audio)) {
+      if (!fs.existsSync(audio)) {
         update('audio', 'Preparando áudio para transcrição…', 55);
         await runVideo(tool('ffmpeg'), ['-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio])
           .catch(error => { throw checks.friendlyAudioError(error); });
@@ -2088,9 +2152,10 @@ async function executeJob(input, videoJob, youtubeSession) {
       const cloud = cloudCaptionProvider(modelId);
       const splitWords = enhancements.wordCaptions;
       const language = enhancements.preciseCaptions || captionModels.has(selectedModel) ? 'pt' : 'auto';
+      // With early audio the source stays the same whether or not the video has arrived after a pause.
       const sourcePath = video || audio;
       const stat = fs.statSync(sourcePath);
-      const checkpoint = {file:transcriptCheckpoint,source:[sourcePath,stat.size,stat.mtimeMs]};
+      const checkpoint = {file:transcriptCheckpoint,source:record.earlyAudio ? [input.url,meta.duration] : [sourcePath,stat.size,stat.mtimeMs]};
       const alignFile = transcriptCheckpoint+'.alinhamento';
       const model = cloud ? null : await prepareModel(path.join(DATA,'caption-models'),modelId,signal,(message, percent) => {
         update('transcribe',message,59 + Math.round((percent || 0) * 0.05));
@@ -2139,6 +2204,19 @@ async function executeJob(input, videoJob, youtubeSession) {
             }catch{record.diagnostics.modelPrepared=false}
           },100);
           try{
+            // Without a graphics card, long silences stay out of the transcription.
+            let parts = null;
+            const lean = path.join(folder,'audio-enxuto.wav');
+            if (splitWords && !whisperGpu(enhancements).useVulkan) {
+              const total = pcmDuration > 0 ? pcmDuration : await transcriptionAudioDuration(audio,videoJob);
+              parts = await require('./silence-skip').prepare(audio,lean,total,(args,onLine) => runVideo(tool('ffmpeg'),args,onLine))
+                .catch(error => { signal.throwIfAborted(); console.warn('Silêncios mantidos:',error.message); return null; });
+            }
+            if (parts) {
+              const {phrases,...found} = await transcribeWhisperBlocks(model,lean,threads,videoJob,showProgress,enhancements,
+                {...checkpoint,source:[checkpoint.source,'sem-silencio',parts],modelId,language,splitWords});
+              return {...found,cues:require('./silence-skip').restore(found.cues,parts)};
+            }
             return await transcribeWhisperBlocks(model,audio,threads,videoJob,showProgress,enhancements,
               {...checkpoint,modelId,language,splitWords,pcmDuration,pcmPlan});
           }catch(error){cancel.abort();throw error}
@@ -2203,6 +2281,13 @@ async function executeJob(input, videoJob, youtubeSession) {
       clearRankingCheckpoints(record,'ranking','shortlist');
       markFeedbackUsed(used);
     }
+    if (pendingVideo) {
+      if (!pendingVideo.done()) {
+        waitingVideo = true;
+        update('download',`Terminando de baixar o vídeo… ${videoPercent}%`,85);
+      }
+      await pendingVideo.wait();
+    }
     if (audioFirstMode && !input.localVideo && !video) {
       const needVideo = input.reviewBeforeExport ? record.proposals : record.proposals.filter(p => p.selected);
       if (needVideo.some(p => !p.sourceVideo || !fs.existsSync(p.sourceVideo))) {
@@ -2211,7 +2296,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         try {
           await downloadSelectiveClipSections({
             proposals:needVideo,url:input.url,destDir:originals,key,sourceOptions,downloader,downloadArgs:dlArgs,
-            duration:record.sourceDuration,runVideo,signal,
+            duration:record.sourceDuration,signal,
             onProgress:(done,total) => update('download',`Baixando os trechos em HD (${done + 1} de ${total})…`,85)
           });
           projects.save(record);
@@ -2422,6 +2507,8 @@ async function executeJob(input, videoJob, youtubeSession) {
       update('error','A Kick informou que o vídeo está indisponível ou tem o acesso restrito. Confira se o replay ou clipe está público.',videoJob.percent);
     } else update('error', err.message || 'Erro inesperado.', videoJob.percent);
   } finally {
+    // After an error or a pause nothing keeps downloading behind the person's back.
+    await pendingVideo?.stop();
     if (['error','cancelled'].includes(videoJob.phase)) {
       delete record.result;
       try { projects.save(record); } catch {}
@@ -2745,11 +2832,10 @@ async function prepareAdditionalMedia(project,clips) {
     signal.throwIfAborted();
     if (session?.cookies) cookieFile = path.join(temp,YOUTUBE_COOKIE_TEMP);
     const sourceOptions = downloadSourceOptions(record.input,session,cookieFile);
-    const runVideo = (exe,args,onLine) => runDownloader(exe,args,onLine,null,project);
     await downloadSelectiveClipSections({
       proposals:missing,url:record.input.url,destDir:temp,key:record.id+'_'+path.basename(temp),sourceOptions,downloader:tool('yt-dlp'),
       downloadArgs:downloadOptions(processingPreferences().profile,record.input.downloadResolution),
-      duration:record.sourceDuration,runVideo,signal,
+      duration:record.sourceDuration,signal,
       onProgress:(done,total) => {
         project.percent = 75 + Math.round(done/total*24);
         project.message = 'Baixando o trecho '+(done+1)+' de '+total+'…';
