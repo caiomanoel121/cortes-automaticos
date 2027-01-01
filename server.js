@@ -2668,7 +2668,7 @@ async function judgeSpeechClips(record,segments,{count,ai,heatmap,openRanges,sig
   if (automatic) candidates = candidates.filter((clip,i) => i < 3 || (clip.learnedScore ?? clip.score) >= 50);
   const system = 'Você é o jurado de cortes de vídeo. Os momentos já foram escolhidos pela transcrição e quase todos servem. A fala é espontânea e a transcrição tem erros e pouca pontuação: isso não é defeito. Cada item traz as falas de um corte. Para cada id responda: ' +
     'what: o assunto e o que acontece, em até 14 palavras. approved: true quando dá para entender um assunto, com notícia, caso, opinião forte, explicação, piada ou reação. ' +
-    'approved: false somente quando o corte inteiro é cumprimento, pedido de inscrição, anúncio, ajuste de equipamento, espera ou falas soltas sem assunto. ' + titleGuidance + titleStyle(ai.feedbackExamples) +
+    'approved: false somente quando o corte inteiro é cumprimento, pedido de inscrição, anúncio ou patrocínio, ajuste de equipamento, espera, falas soltas sem assunto ou frase feita sobre a vida sem contar caso nem motivo. ' + titleGuidance + titleStyle(ai.feedbackExamples) +
     ' Retorne somente JSON {"clips":[{"id":0,"what":"texto","approved":true,"title":"título","description":"descrição","tags":["assunto"]}]}.';
   const approved = [], size = 4;
   let answered = false;
@@ -2678,7 +2678,8 @@ async function judgeSpeechClips(record,segments,{count,ai,heatmap,openRanges,sig
     signal.throwIfAborted();
     const batch = candidates.slice(from,from+size);
     const falas = clip => long ? sampleClipSpeech(segments,clip.start,clip.end,400) : clip.text.length > 1600 ? clip.text.slice(0,800)+' […] '+clip.text.slice(-800) : clip.text;
-    const items = await requestRankingItems({...ai,moments:false,hook:false,singleClip:false,format:juryFormat},
+    // Mesmo tamanho de contexto em todos os lotes: mudar no meio faz a IA ser carregada de novo.
+    const items = await requestRankingItems({...ai,sharedContext:true,moments:false,hook:false,singleClip:false,format:juryFormat},
       [{role:'system',content:system},{role:'user',content:JSON.stringify(batch.map((clip,i) => ({id:from+i,falas:falas(clip)})))}],signal,'clips',scores?.[from/size],batch.length*200,batch.length*200,from/size);
     if (items?.some(item => Number.isInteger(item.id) && typeof item.approved === 'boolean')) answered = true;
     for (const [i,clip] of batch.entries()) {

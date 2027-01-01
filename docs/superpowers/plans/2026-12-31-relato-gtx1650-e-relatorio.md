@@ -88,3 +88,8 @@ Medidas em RX 5700 XT e Ryzen 7 5700X, uma rodada cada. Roteiros inventados, com
 | 4B | transcrição + jurada | 30 de 36 |
 
 Modo desempenho: Whisper na CPU, 20 s de áudio, 8 fios 8,6 s, 16 fios 7,0 s. Sem ganho que compense e fora da versão: dois Whispers na mesma placa (14%), duas leituras da IA juntas (8%), três exportações juntas (3%).
+
+## Correção 0.14.1 (31/12/2026)
+Relato real de uma GTX 1650 com a IA 4B: cortes de 20 a 30 s e de qualidade ruim. As regras tinham sido ajustadas em histórias inventadas curtas.
+Medidas na RX 5700 XT, 4B, uma rodada: roteiros inventados 34 de 36 histórias (0.14.0: 30; 0.13.1: 32). Jurada diante de textos prontos: 18 de 18 bons aprovados, 8 de 10 enrolações barradas. Amostra real de 7 min, duração padrão: 3 cortes de 55, 59 e 128 s em 56 s.
+Não medido: GTX 1650.

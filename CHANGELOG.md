@@ -1,3 +1,11 @@
+# 0.14.1
+
+- **Cortes mais longos e completos**: os cortes saíam com 20 a 30 segundos mesmo quando você pedia mais. Agora a duração pedida é respeitada.
+- **Menos cortes bons perdidos**: a IA dos PCs com placa pequena reprovava trechos bons. Ela recebeu uma instrução mais clara.
+- **Escolha mais rápida**: a IA não é mais carregada de novo no meio da análise.
+- **Ajudar a corrigir erros**: os botões para salvar, relatar, ver e apagar agora aparecem. Na 0.14.0 a opção ligava, mas não guardava nada. Ligue de novo depois de atualizar.
+- **Conferir os arquivos**: o texto não sai mais grudado.
+
 # 0.14.0
 
 - **Cortes escolhidos pela transcrição**: o app acha os momentos pelo que foi dito, pelas pausas e pela energia do áudio. A IA do PC só aprova ou reprova. Vídeos longos ficam bem mais rápidos.
