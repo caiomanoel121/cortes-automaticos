@@ -60,3 +60,20 @@ test('título é uma fala do corte, sem contar o final',() => {
   assert.equal(headline(''),'');
 });
 test('sem fala não inventa corte',() => assert.deepEqual(pick([],{min:15,max:45}),[]));
+
+test('com duração desejada, o corte não encolhe e os espaços livres viram candidatos',() => {
+  const name = (i,k) => String.fromCharCode(97 + i % 26,97 + k,98 + (i * 7 + k) % 24,101,97 + (i * 3) % 26);
+  const {segments,total} = talk(Array.from({length:60},(_,i) => 'Eu achei ' + name(i,1) + ' e ' + name(i,2) + ' perto de ' + name(i,3) + ' com ' + name(i,4) + ' e ' + name(i,5) + '.'));
+  const size = clips => clips.map(clip => clip.end - clip.start).sort((a,b) => a - b)[Math.floor(clips.length / 2)];
+  const options = {min:15,max:180,limit:20,videoEnd:total}, clips = pick(segments,{...options,ideal:50});
+  assert.ok(size(clips) >= 35,String(size(clips)));
+  const order = clips.slice().sort((a,b) => a.start - b.start);
+  assert.ok(order.every((clip,i) => !i || clip.start >= order[i - 1].end));
+  assert.ok(clips.reduce((sum,clip) => sum + clip.end - clip.start,0) > total * .6);
+});
+test('história completa e curta continua inteira, mas vai para trás na fila de quem quer cortes maiores',() => {
+  const {segments,total} = talk([...chat,...story,...chat,...chat]);
+  const first = options => pick(segments,{min:15,max:180,limit:1,videoEnd:total,...options})[0], plain = first({}), wanted = first({ideal:50});
+  assert.equal(wanted.text,plain.text);
+  assert.ok(wanted.score < plain.score,wanted.score + ' ' + plain.score);
+});

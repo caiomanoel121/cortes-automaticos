@@ -82,7 +82,7 @@ function headline(text) {
 }
 
 // limits: {min,max,exact}. exact mantém a duração pedida nos vídeos longos.
-function pick(segments,{words:timed,min,max,exact = false,limit = 12,ranges,videoEnd,peaks,request,replay} = {}) {
+function pick(segments,{words:timed,min,max,ideal = 0,exact = false,limit = 12,ranges,videoEnd,peaks,request,replay} = {}) {
   // Com o tempo de cada palavra, o corte começa e termina na frase certa.
   const fine = timed?.length > segments.length * 2 && timed.every(item => !/\s/.test(String(item.text || '').trim()));
   const list = describe(sentences(fine ? timed : segments),{peaks,request}), found = [];
@@ -93,7 +93,10 @@ function pick(segments,{words:timed,min,max,exact = false,limit = 12,ranges,vide
     broken.push(broken[index] + (index ? Math.max(0,item.shift - .75) * 4 : 0) + (item.filler ? 1.5 : 0));
     quiet.push(quiet[index] + (index ? Math.max(0,item.start - list[index - 1].end - 1) : 0));
   });
-  for (const range of ranges || [{start:0,end:videoEnd ?? list.at(-1)?.end ?? 0}]) {
+  // Corte curto demais perde a história: abaixo da duração desejada, cada segundo a menos custa.
+  const wish = clamp(ideal,min,max), growth = ideal ? .3 : .4;
+  const whole = ranges || [{start:0,end:videoEnd ?? list.at(-1)?.end ?? 0}], chosen = [];
+  const search = areas => { for (const range of areas) {
     if (exact) {
       // O trecho tem tamanho fixo: perto do fim ele recua para caber.
       let tail = 0;
@@ -118,25 +121,35 @@ function pick(segments,{words:timed,min,max,exact = false,limit = 12,ranges,vide
         if (length < min) continue;
         const count = last - first + 1, heat = replay?.(from.start,end);
         // Frases a mais só valem se trouxerem algo: a média segura a duração.
-        const score = 50 + from.open + to.close + clamp((body[last + 1] - body[first]) / Math.pow(count,.4) * 1.5,-20,26)
+        const score = 50 + from.open + to.close + clamp((body[last + 1] - body[first]) / Math.pow(count,growth) * 1.5,-20,26)
           - (broken[last + 1] - broken[first + 1]) * (max > 300 ? .4 : 2.2) - clamp((quiet[last + 1] - quiet[first + 1]) * 1.5,0,18)
-          - (length < 18 ? 5 : 0) + clamp((asked[last + 1] - asked[first]) * 9,0,36) + (Number.isFinite(heat) ? (heat - 50) * .16 : 0);
+          - (length < 18 ? 5 : 0) - (ideal ? Math.max(0,1 - length / wish) * 24 + clamp((length / wish - 1.6) * 6,0,10) : 0) + clamp((asked[last + 1] - asked[first]) * 9,0,36) + (Number.isFinite(heat) ? (heat - 50) * .16 : 0);
         if (!best || score > best.raw) best = {start:from.start,end,first,last,raw:score};
       }
       if (best) found.push(best);
     }
-  }
-  found.sort((a,b) => b.raw - a.raw || a.start - b.start);
-  const chosen = [];
-  for (const item of found) {
+  } };
+  const choose = () => { for (const item of found.sort((a,b) => b.raw - a.raw || a.start - b.start)) {
     if (chosen.length >= limit) break;
     if (chosen.some(other => item.end > other.start && item.start < other.end)) continue;
     // A mesma história contada de novo não vira outro corte.
     item.bag ??= new Set(words(list.slice(item.first,item.last + 1).map(row => row.text).join(' ')));
     if (max <= 300 && chosen.some(other => { let same = 0; for (const word of item.bag) if (other.bag.has(word)) same++; return same >= 8 && same / Math.min(item.bag.size,other.bag.size) > .8; })) continue;
     chosen.push(item);
+  } };
+  search(whole); choose();
+  // O que sobrou entre os escolhidos pode ter outro momento bom, só que mais curto.
+  for (let turn = 0; ideal && turn < 4 && chosen.length && chosen.length < limit; turn++) {
+    const before = chosen.length, taken = chosen.slice().sort((a,b) => a.start - b.start), gaps = [];
+    for (const range of whole) {
+      let from = range.start;
+      for (const item of taken) if (item.end > range.start && item.start < range.end) { if (item.start - from >= min) gaps.push({start:from,end:item.start}); from = Math.max(from,item.end); }
+      if (range.end - from >= min) gaps.push({start:from,end:range.end});
+    }
+    found.length = 0; search(gaps); choose();
+    if (chosen.length === before) break;
   }
-  return chosen.map(item => ({start:item.start,end:item.end,score:Math.round(clamp(item.raw,0,100)),
+  return chosen.sort((a,b) => b.raw - a.raw || a.start - b.start).map(item => ({start:item.start,end:item.end,score:Math.round(clamp(item.raw,0,100)),
     text:list.slice(item.first,item.last + 1).map(row => row.text).join(' '),
     headline:headline(list.slice(item.first,item.last + 1).map(row => row.text)),
     before:list.slice(Math.max(0,item.first - 2),item.first).map(row => row.text).join(' ').slice(-240),

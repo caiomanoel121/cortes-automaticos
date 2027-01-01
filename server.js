@@ -2649,9 +2649,13 @@ async function judgeSpeechClips(record,segments,{count,ai,heatmap,openRanges,sig
   if (LONG_CLIP_DURATIONS.has(input.duration) && !range && videoEnd < input.duration) throw new Error('O vídeo tem menos de ' + input.duration / 60 + ' minutos. Escolha uma duração menor.');
   const limit = automatic ? 80 : Math.min(Math.max(40,count+8),count*(input.quality?.mode === 'maximum' ? 5 : 3)+2);
   const started = performance.now();
-  const candidates = speechPick.pick(segments,{words:record.captionSegments,min:range?.min ?? 15,max:range?.max ?? input.duration,exact:long && !range,limit,ranges:openRanges,videoEnd,
+  // "Cerca de 60 segundos" não pode virar 20: o corte fica perto do pedido. Na duração livre, a história costuma pedir uns 50 segundos.
+  const max = range?.max ?? input.duration, near = !range && !long ? Math.max(15,Math.round(input.duration*.65)) : range?.min ?? 15;
+  const search = min => speechPick.pick(segments,{words:record.captionSegments,min,max,ideal:long ? 0 : range ? Math.min(50,max) : input.duration*.9,exact:long && !range,limit,ranges:openRanges,videoEnd,
     peaks:ai.audioPeaks,request:ai.request,replay:(start,end) => heatmap.length ? replayScore(heatmap,start,end) : undefined})
     .filter(clip => long || !endsInSetupQuestion(timeline.overlap(segments,clip.start,clip.end)));
+  let candidates = search(near);
+  if (!candidates.length && near > 15 && !range) candidates = search(15);
   diagnostics.speechPickMs = Math.round(performance.now()-started);
   diagnostics.rankingMode = 'Transcrição escolhe · ' + ai.model + ' aprova';
   for (const clip of candidates) {
@@ -2660,9 +2664,11 @@ async function judgeSpeechClips(record,segments,{count,ai,heatmap,openRanges,sig
   }
   if (ai.trainedRanker) diagnostics.trainedRanking = 'Classificação treinada · ' + ai.trainedRanker.examples + ' cortes de treino';
   candidates.sort((a,b) => (b.learnedScore ?? b.score)-(a.learnedScore ?? a.score));
-  const system = 'Você é o jurado de cortes de vídeo. Os momentos já foram escolhidos. Cada item traz as falas de um corte, e quem assiste não viu o resto do vídeo. Para cada id responda: ' +
-    'what: o que acontece e como termina, em até 14 palavras. approved: false quando é só conversa genérica, opinião vaga, cumprimento, anúncio ou ajuste de equipamento, ou quando a história é largada no meio. ' +
-    'Uma surpresa, uma piada ou uma lição no fim conta como final, e então approved é true. ' + titleGuidance + titleStyle(ai.feedbackExamples) +
+  // No automático a pessoa não disse quantos quer: só entra na fila o que a transcrição achou bom.
+  if (automatic) candidates = candidates.filter((clip,i) => i < 3 || (clip.learnedScore ?? clip.score) >= 50);
+  const system = 'Você é o jurado de cortes de vídeo. Os momentos já foram escolhidos pela transcrição e quase todos servem. A fala é espontânea e a transcrição tem erros e pouca pontuação: isso não é defeito. Cada item traz as falas de um corte. Para cada id responda: ' +
+    'what: o assunto e o que acontece, em até 14 palavras. approved: true quando dá para entender um assunto, com notícia, caso, opinião forte, explicação, piada ou reação. ' +
+    'approved: false somente quando o corte inteiro é cumprimento, pedido de inscrição, anúncio, ajuste de equipamento, espera ou falas soltas sem assunto. ' + titleGuidance + titleStyle(ai.feedbackExamples) +
     ' Retorne somente JSON {"clips":[{"id":0,"what":"texto","approved":true,"title":"título","description":"descrição","tags":["assunto"]}]}.';
   const approved = [], size = 4;
   let answered = false;
