@@ -609,3 +609,22 @@ test('revisão 0.8.0: Ver resultado logo depois de mexer num campo não se cance
   const run=nodes['#result-open'].onclick();notify('change');await run;
   assert.equal(nodes['#draft-message'].textContent,'');assert.equal(nodes['#result-view'].hidden,true);assert.equal(sent.filter(x=>x==='preview-result').length,1);
 });
+test('título digitado enquanto o app procura outro corte não se perde na volta',async()=>{
+  let working=true;const sent=[];const timers=new Map();let n=0;
+  const store=S.createStore({save:async p=>{if(working)return false;sent.push(structuredClone(p))},setTimer:fn=>{timers.set(++n,fn);return n},clearTimer:id=>timers.delete(id)});
+  const from=()=>({id:'p',skipPauses:false,globalTracks:[],clips:[{id:1,start:0,end:30,selected:true,title:'Antigo'},{id:2,start:40,end:60,selected:true,title:'Dois'}]});
+  const project=from();store.open(project);
+  Object.assign(project.clips[0],{title:'Meu título',titleEdited:true});store.commit();store.queue();
+  for(const fn of [...timers.values()])fn();await drain();
+  const back=from();back.clips.push({id:3,start:70,end:90,selected:true,title:'Novo'});back.clips[1].end=61;
+  working=false;store.open(back);
+  assert.equal(back.clips[0].title,'Meu título');assert.equal(back.clips[1].end,61,'O que mudou no servidor continua valendo.');
+  await store.flush();
+  assert.equal(sent.at(-1).clips[0].title,'Meu título');assert.equal(sent.at(-1).clips.length,3);
+});
+test('o que já foi gravado não volta por cima do servidor',async()=>{
+  const {store,project}=setup();
+  Object.assign(project.clips[0],{title:'A',titleEdited:true});store.commit();store.queue();await store.flush();
+  const back=structuredClone(project);back.clips[0].title='B';store.open(back);
+  assert.equal(back.clips[0].title,'B');
+});

@@ -56,12 +56,30 @@
 
   function createStore({save,structural,delay = 1250,retry = 5000,limit = 80,
     setTimer = (fn,ms) => setTimeout(fn,ms),clearTimer = id => clearTimeout(id),now = () => Date.now()}) {
-    let project = null, base = null, past = [], future = [], pending = null, timer = null, saving = null;
+    let project = null, base = null, sent = null, past = [], future = [], pending = null, timer = null, saving = null;
     let dragging = null, saveState = 'saved', selection = {kind:'clip',ids:[]}, scope = 'clip', busy = false;
     const listeners = new Set();
     const emit = (type,detail) => { for (const fn of listeners) fn(type,detail); };
     const setSave = value => { if (value !== saveState) { saveState = value; emit('save'); } };
 
+    function carry(next,before,after) {
+      const old = new Map(before.clips), mine = new Map(after.clips), state = capture(next);
+      let changed = false;
+      state.clips = state.clips.map(([id,text]) => {
+        if (!old.has(id) || !mine.has(id) || old.get(id) === mine.get(id) || next.clips.find(clip => clip.id === id).exported) return [id,text];
+        const from = JSON.parse(old.get(id)), to = JSON.parse(mine.get(id)), fields = JSON.parse(text);
+        for (const key of KEYS) if (JSON.stringify(from[key]) !== JSON.stringify(to[key])) {
+          if (Object.hasOwn(to,key)) fields[key] = to[key]; else delete fields[key];
+          changed = true;
+        }
+        const ordered = {};
+        for (const key of KEYS) if (Object.hasOwn(fields,key)) ordered[key] = fields[key];
+        return [id,JSON.stringify(ordered)];
+      });
+      for (const key of ['globalTracks','skipPauses']) if (before[key] !== after[key]) { state[key] = after[key]; changed = true; }
+      if (changed) apply(next,state);
+      return changed;
+    }
     function schedule(ms = delay) {
       clearTimer(timer);
       timer = setTimer(() => flush().catch(() => {}),ms);
@@ -83,6 +101,7 @@
           // No meio de um arraste, grava o que valia antes dele.
           let view = current;
           if (dragging && current === project) { view = structuredClone(current); apply(view,base); }
+          const state = capture(view);
           try { refused = await save(payload(view),current) === false; }
           catch (error) {
             // Um projeto que já foi fechado não volta para a fila do que está aberto.
@@ -91,6 +110,7 @@
             emit('error',error);
             throw error;
           }
+          if (!refused && current === project) sent = state;
           // A processing job blocks saving. The edit waits instead of counting as saved.
           if (refused && current === project && !pending) pending = current;
         }
@@ -160,15 +180,20 @@
 
     return {
       open(next) {
+        const arrived = capture(next);
+        // O que foi editado durante uma busca ou exportação ainda não foi gravado: passa para a versão que chegou.
+        const kept = project?.id === next.id && pending === project && sent ? carry(next,sent,capture(project)) : false;
         const fresh = capture(next);
         const keep = project?.id === next.id && same(base,fresh);
         if (project && project.id !== next.id && pending) flush().catch(() => {});
         else if (pending) pending = null;
         project = next;
         base = fresh;
+        sent = arrived;
         dragging = null;
         if (!keep) { past = []; future = []; selection = {kind:'clip',ids:[]}; scope = 'clip'; }
         emit('open');
+        if (kept) queue();
       },
       close() { project = base = dragging = null; past = []; future = []; emit('open'); },
       commit,edit,flush,queue,
@@ -199,7 +224,7 @@
           const result = await structural(action,fields);
           if (project?.id !== id || !result.draft) return result;
           project = result.draft;
-          base = capture(project);
+          base = sent = capture(project);
           if (result.cutState) push({label,time:now(),before,after:base,cuts:result.cutState});
           emit('change');
           return result;

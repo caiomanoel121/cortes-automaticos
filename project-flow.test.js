@@ -1139,6 +1139,22 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.ok((await fs.stat(video)).isFile());
   });
 
+  await t.test('apagar um projeto não toca no vídeo de outro com o mesmo título',async () => {
+    const a = randomUUID(), b = randomUUID(), destination = path.join(root,'mesmo título'), output = path.join(destination,'cortes');
+    await fs.mkdir(path.join(output,'.legendas'),{recursive:true});
+    const mp4 = path.join(output,'Foo.mp4'), files = [mp4,path.join(output,'Foo.jpg'),captionFile(mp4)];
+    for (const file of files) await fs.writeFile(file,'do projeto B');
+    const base = {version:1,archive:destination,video,input:{localVideo:video},meta:{title:'Foo'},proposals:[]};
+    store.save({...base,id:b,completed:[{name:'Foo.mp4'}]});
+    for (const clip of [{name:'Foo.mp4'},{name:'Foo.mp4',stamp:{size:3,time:1}}]) {
+      store.save({...base,id:a,completed:[clip]});
+      assert.equal((await api('/api/projects/delete',{id:a,deleteFiles:true})).status,200);
+      for (const file of files) assert.equal(await fs.readFile(file,'utf8'),'do projeto B');
+    }
+    assert.equal((await api('/api/projects/delete',{id:b,deleteFiles:true})).status,200);
+    for (const file of files) await assert.rejects(fs.access(file),{code:'ENOENT'});
+  });
+
   await t.test('salva a composição, gera miniatura e exporta webcam e gameplay nas posições editadas',async () => {
     const layoutId = randomUUID();
     const landscape = path.join(root,'webcam e gameplay.mp4');

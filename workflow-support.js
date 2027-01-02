@@ -20,6 +20,18 @@ function freeName(folder,title,taken = new Set()) {
   }
 }
 
+// Vários projetos dividem a mesma pasta. A marca diz se o arquivo ainda é o que este projeto gravou.
+function fileStamp(file) {
+  const stat = fs.statSync(file,{throwIfNoEntry:false});
+  return stat?.isFile() ? {size:stat.size,time:Math.round(stat.mtimeMs)} : undefined;
+}
+// `claimed` responde se outro projeto cita o mesmo nome.
+function ownsFile(file,stamp,claimed) {
+  const now = fileStamp(file);
+  if (now && stamp) return now.size === stamp.size && now.time === stamp.time;
+  return !claimed();
+}
+
 // O app usa a legenda para reabrir e ajustar o corte, então ela sai da vista sem ser apagada.
 function captionFile(mp4) {
   return path.join(path.dirname(mp4),'.legendas',path.basename(mp4).replace(/\.mp4$/i,'') + '.srt');
@@ -155,4 +167,4 @@ function diagnosticFailure(error,phase) {
   return {phase,cause,http,exit,at:new Date().toISOString()};
 }
 
-module.exports = {exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure};
+module.exports = {fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure};

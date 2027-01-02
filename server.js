@@ -14,7 +14,7 @@ const { transcriptionChoice, alignmentPreset, WHISPER_SEARCH, GROQ_CAPTIONS, DEE
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue,refusal} = require('./project-queue');
-const {exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {toAss:highlightCaptions,placedAss:placedCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, moveSelection, writeAtomicJson } = require('./project-store');
@@ -2423,7 +2423,8 @@ async function executeJob(input, videoJob, youtubeSession) {
     const names = record.exportNames = record.exportNames?.project === record.id ? record.exportNames : {project:record.id,clips:{}};
     const outputName = (id,title) => {
       const wanted = exportName(title), before = names.clips[id];
-      if (before?.title === wanted) return before.name;
+      const mine = before && path.join(output,before.name + '.mp4');
+      if (before?.title === wanted && (!fs.existsSync(mine) || before.stamp && ownsFile(mine,before.stamp,() => true))) return before.name;
       const name = freeName(output,title,new Set(Object.values(names.clips).map(item => item.name.toLowerCase())));
       names.clips[id] = {title:wanted,name};
       return name;
@@ -2464,6 +2465,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       record.diagnostics.renderClips = (record.diagnostics.renderClips || 0) + Math.round(performance.now()-renderStarted);
       return async () => {
         publishClip(srt,mp4,captionFile(finalFile),finalFile);
+        const stamp = names.clips[proposal.id].stamp = fileStamp(finalFile);
         const chosenCover = pilot.coverFile(DATA,{id:record.id,clipId:proposal.id});
         if (fs.existsSync(chosenCover)) {
           try { fs.copyFileSync(chosenCover,coverFile); } catch (error) { console.warn('Capa do corte:',error.message); }
@@ -2480,7 +2482,7 @@ async function executeJob(input, videoJob, youtubeSession) {
           }
         }
         const excerpt = clipTranscript(segments,c,longClip);
-        record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:finalName + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
+        record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:finalName + '.mp4',stamp,proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
           captionEngine:alignedCaptions ? 'Large-v3' : proposal.captionEngine,
           captionTimeline:enhancements.trimPauses || reordered ? keep : undefined,
           text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
@@ -3706,6 +3708,22 @@ const cards = choosing.projectCards({read:id => projects.read(id),thumbnails:THU
     const {stdout} = await execLocal(tool('ffprobe'),['-v','error','-show_entries','format=duration','-of','csv=p=0',file],{windowsHide:true,timeout:20000});
     return Number(stdout);
   }});
+// Tira da pasta só o que este projeto gravou. Com o app aberto, o vídeo vai para a Lixeira.
+async function removeExported(record,clip,discard) {
+  const output = path.join(record.archive,'cortes');
+  const inside = name => typeof name === 'string' && path.basename(name) === name;
+  const drop = async file => {
+    if (!mediaFileExists(file)) return;
+    if (discard) return trashGeneratedFile(file);
+    try { await trashGeneratedFile(file); } catch { fs.rmSync(file,{force:true}); }
+  };
+  const mine = (name,stamp) => ownsFile(path.join(output,name),stamp,() => projects.claims(name,record.archive,record.id));
+  if (inside(clip.captionedName) && mine(clip.captionedName,clip.captionedStamp)) await drop(path.join(output,clip.captionedName));
+  if (!inside(clip.name) || !mine(clip.name,clip.stamp)) return;
+  const mp4 = path.join(output,clip.name);
+  for (const file of new Set([captionFile(mp4),readableCaption(mp4),mp4.replace(/\.mp4$/i,'') + '.jpg',mp4])) await drop(file);
+}
+
 async function handleProjects(req,res,action,params) {
   try {
     if (req.method === 'GET' && action === 'list') {
@@ -3767,10 +3785,10 @@ async function handleProjects(req,res,action,params) {
       const list = [...(record.completed || []),...(record.result?.clips || [])].filter(item => item.name === body.name);
       if (!list.length) return json(res,404,{error:'Corte não encontrado.'});
       for (const item of list) {
-        if (title?.trim()) item.title = title.trim();
+        if (title?.trim() && title.trim() !== item.title) Object.assign(item,{title:title.trim(),titleEdited:true});
         if (description !== undefined) Object.assign(item,{description,descriptionEdited:true});
         const proposal = record.proposals?.find(clip => clip.id === item.proposalId);
-        if (proposal) Object.assign(proposal,{title:item.title,description:item.description,descriptionEdited:item.descriptionEdited});
+        if (proposal) Object.assign(proposal,{title:item.title,titleEdited:item.titleEdited,description:item.description,descriptionEdited:item.descriptionEdited});
       }
       projects.save(record);
       return json(res,200,{ok:true});
@@ -3859,17 +3877,7 @@ async function handleProjects(req,res,action,params) {
           for (const p of [...(record.proposals || []),...(record.completed || []),...(record.result?.clips || [])]) {
             if (p.sourceVideo) removeIfSafe(p.sourceVideo, originals);
           }
-          const exportedNames = new Set([
-            ...(record.completed || []).map(c => c.name),
-            ...(record.result?.clips || []).map(c => c.name)
-          ].filter(Boolean));
-          for (const name of exportedNames) {
-            const stem = path.basename(name, path.extname(name));
-            for (const ext of [path.extname(name) || '.mp4', '.srt', '.jpg']) {
-              removeIfSafe(path.join(output, stem + ext), output);
-            }
-            removeIfSafe(captionFile(path.join(output, name)), output);
-          }
+          for (const clip of new Set([...(record.completed || []),...(record.result?.clips || [])])) await removeExported(record,clip);
         }
         projects.remove(record.id);
         Promise.resolve(current ? previous.thumbnailQueue : null)
@@ -4285,7 +4293,7 @@ async function handleProjects(req,res,action,params) {
         proposals.splice(index,2,joined);
       } else if (action === 'duplicate-cut') {
         const clip = proposals[index];
-        proposals.splice(index+1,0,{...clip,id:nextId,title:(clip.title || 'Corte').slice(0,78)+' · Cópia',
+        proposals.splice(index+1,0,{...clip,id:nextId,...(record.completed.some(item => item.proposalId === clip.id) ? {title:clip.title,titleEdited:true} : {title:(clip.title || 'Corte').slice(0,78)+' · Cópia'}),
           manualBounds:true,selected:false,discardReason:undefined});
       } else {
         if (!Number.isFinite(body.at) || body.at < 0 || record.sourceDuration < 1) {
@@ -4508,10 +4516,10 @@ async function handleReviewAdjustment(req,res,action) {
     const applied=await studio5.processClip({file:mp4,srt,clip:{...c,captionAlternative:originalProposal?.captionAlternative || clip.alignedCaptions},keep,runVideo,tool,record,signal:task.controller.signal,horizontal:c.format==='horizontal',burn:keepBurnedSubtitles});
     if(c.customCaptions)burnSubtitles=applied;
     task.controller.signal.throwIfAborted();
-    const nextName = freeName(output,clip.title || clip.name.replace(/\.mp4$/,'')) + '.mp4';
+    const nextName = freeName(output,clip.title || clip.name.replace(/\.mp4$/,''),new Set(Object.values(record.exportNames?.clips || {}).map(item => item.name.toLowerCase()))) + '.mp4';
     publishClip(srt,mp4,captionFile(path.join(output,nextName)),path.join(output,nextName));
     const excerpt = clipTranscript(record.segments,c,end-start >= 600);
-    const next = {...clip,start,end,name:nextName,saved:false,manualAdjustment:true,
+    const next = {...clip,start,end,name:nextName,stamp:fileStamp(path.join(output,nextName)),saved:false,manualAdjustment:true,
       text:excerpt.slice(0,220),quote:excerpt.slice(0,220),reason:'Limites ajustados na revisão.',burnSubtitles};
     delete next.captionedName;
     delete next.captionRevision;
@@ -4647,6 +4655,7 @@ async function handleSubtitleReview(req, res, action) {
     const captionedName = clip.name.replace(/\.mp4$/, ' (legendado).mp4');
     publishClip(stagedSrt,rendered,sidecar,path.join(output,captionedName));
     clip.captionedName = captionedName;
+    clip.captionedStamp = fileStamp(path.join(output,captionedName));
     clip.captionRevision = Date.now();
     rememberReview(project);
     return json(res,200,{text,captionedName,captionRevision:clip.captionRevision});
@@ -5298,9 +5307,8 @@ const server = http.createServer(async (req,res) => {
       for (const clip of project.result.clips) {
         if (clip.saved) { kept.push(clip); continue; }
         try {
-          await trashGeneratedFile(readableCaption(path.join(project.result.output, clip.name)));
-          if (clip.captionedName) await trashGeneratedFile(path.join(project.result.output, clip.captionedName));
-          await trashGeneratedFile(path.join(project.result.output, clip.name));
+          await removeExported(project.record,clip,true);
+          project.record.completed = (project.record.completed || []).filter(item => item.name !== clip.name);
           discarded.push({...clip,selected:false});
           removed++;
         } catch {

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {test} = require('node:test');
-const {exportName,freeName,captionFile,readableCaption,publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {projectQueue} = require('./project-queue');
 const {transcribeDeepgramChunk} = require('./deepgram-captions');
 const {toAss} = require('./subtitle-highlight');
@@ -162,4 +162,16 @@ test('a escolha dos cortes tem um + que procura outro corte sem sair da tela',()
   assert.match(review,/variant === 'one' \? 1 :/);
   assert.match(review,/getAttribute\('src'\) !== src \|\| draftVideoStale/,'A prévia recarrega depois de uma busca ou exportação.');
   assert.match(review,/draftVideoStale = true/);
+});
+
+test('só reconhece como seu o arquivo que o próprio projeto gravou',t => {
+  const file = scratch(t), mp4 = file('Foo.mp4');
+  assert.equal(fileStamp(mp4),undefined);
+  fs.writeFileSync(mp4,'do projeto A');
+  const stamp = fileStamp(mp4);
+  assert.equal(ownsFile(mp4,stamp,() => true),true);
+  fs.rmSync(mp4); fs.writeFileSync(mp4,'agora é do projeto B');
+  assert.equal(ownsFile(mp4,stamp,() => false),false);
+  assert.equal(ownsFile(mp4,undefined,() => true),false,'Sem marca e citado por outro projeto: não mexe.');
+  assert.equal(ownsFile(mp4,undefined,() => false),true);
 });

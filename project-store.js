@@ -104,7 +104,23 @@ function projectStore(directory) {
     return {projects,page:currentPage,hasOlder:currentPage < lastPage};
   }
 
-  return { read, save, remove, list };
+  // Diz se outro projeto exportou um corte com este nome, na mesma pasta.
+  function claims(name,archive,exceptId) {
+    const wanted = name.toLowerCase(), folder = path.resolve(archive).toLowerCase();
+    return (fs.existsSync(directory) ? fs.readdirSync(directory) : []).some(file => {
+      const id = file.slice(0,-5);
+      if (!file.endsWith('.json') || !validId(id) || id === exceptId) return false;
+      try {
+        const text = fs.readFileSync(path.join(directory,file),'utf8');
+        if (!text.toLowerCase().includes(JSON.stringify(wanted).slice(1,-1))) return false;
+        const record = JSON.parse(text);
+        return Boolean(record.archive) && path.resolve(record.archive).toLowerCase() === folder &&
+          [...(record.completed || []),...(record.result?.clips || [])].some(clip => [clip.name,clip.captionedName].some(item => item?.toLowerCase() === wanted));
+      } catch { return true; } // Sem conseguir ler, não arrisca.
+    });
+  }
+
+  return { read, save, remove, list, claims };
 }
 
 function prepareSelections(proposals, edits, duration) {
