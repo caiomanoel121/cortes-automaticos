@@ -136,8 +136,15 @@ const photo = async name => { const shot = await send('Page.captureScreenshot',{
     check('e manda os do A para a Lixeira',!fs.existsSync(path.join(output,'Segundo corte.mp4')) && fs.readdirSync(path.join(data,'lixeira')).some(name => /Segundo/.test(name)));
 
     for (const page of ['create','review','settings']) await run(`document.querySelector('[data-page=${page}]')?.click(); await z(500);`);
-    await run(`document.querySelectorAll('#app-settings details').forEach(d => { d.open = true; }); $('#api-ai-settings').classList.remove('hidden'); await z(300); $('#api-endpoint').scrollIntoView({block:'center'}); await z(300);`);
-    check('campos do serviço online alinhados',await run(`return [...document.querySelectorAll('#api-ai-settings label')].every(l => { const a = l.getBoundingClientRect(), b = document.getElementById(l.htmlFor).getBoundingClientRect(); return a.bottom <= b.top+1 && Math.abs(a.left-b.left) < 2; })`));
+    const shown = await run(`const click = re => { const b = [...document.querySelectorAll('#app-settings button,#app-settings summary,#app-settings [role=tab]')].find(x => x.offsetWidth && re.test(x.textContent)); b?.click(); return !!b; };
+      const o = [click(/Inteligência/)]; await z(400);
+      const choice = [...document.querySelectorAll('#app-settings select')].find(s => [...s.options].some(x => /online/i.test(x.textContent)));
+      const tabs = [...document.querySelectorAll('#app-settings button,#app-settings summary')].filter(b => b.offsetWidth);
+      for (const tab of tabs) { if (choice.offsetWidth) break; tab.click(); await z(300); }
+      choice.value = [...choice.options].find(x => /online/i.test(x.textContent)).value; choice.dispatchEvent(new Event('change',{bubbles:true})); await z(600);
+      $('#api-endpoint').scrollIntoView({block:'center'}); await z(300);
+      return [...document.querySelectorAll('#api-ai-settings label')].map(l => { const a = l.getBoundingClientRect(), b = document.getElementById(l.htmlFor).getBoundingClientRect(); return [a.left,a.bottom,b.left,b.top,b.width].map(Math.round); })`);
+    check('campos do serviço online um embaixo do outro',shown.length === 3 && shown.every(([left,bottom,x,top,width]) => width > 200 && bottom <= top+1 && Math.abs(left-x) < 3),JSON.stringify(shown));
     await photo('servico-online');
   } catch (error) { check('roteiro até o fim',false,error.message); try { await photo('falha'); } catch {} }
   finally {
