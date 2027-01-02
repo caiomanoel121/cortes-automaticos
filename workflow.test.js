@@ -152,3 +152,14 @@ test('uma exportação nova limpa o aviso de cancelamento anterior',() => {
   const body = ui.slice(ui.indexOf('function progress(job)'),ui.indexOf('window.cortesPicker ='));
   assert.match(body,/#picker-hint'\)\.textContent = ''/);
 });
+
+test('a escolha dos cortes tem um + que procura outro corte sem sair da tela',() => {
+  const ui = fs.readFileSync(path.join(__dirname,'picker-ui.js'),'utf8'), review = fs.readFileSync(path.join(__dirname,'project-review.js'),'utf8');
+  assert.match(ui,/!result && draftProject\.canGenerateMore[\s\S]{0,200}'Gerar outro corte'/);
+  assert.match(ui,/submitDraft\('add-cut','one'\)/);
+  const progress = ui.slice(ui.indexOf('function progress(job)'),ui.indexOf('window.cortesPicker ='));
+  assert.match(progress,/job\.phase === 'adding-cut'/);
+  assert.match(review,/variant === 'one' \? 1 :/);
+  assert.match(review,/getAttribute\('src'\) !== src \|\| draftVideoStale/,'A prévia recarrega depois de uma busca ou exportação.');
+  assert.match(review,/draftVideoStale = true/);
+});

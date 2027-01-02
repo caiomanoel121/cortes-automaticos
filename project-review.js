@@ -290,7 +290,11 @@ function showDraftReview(project,{editor} = {}) {
   $('#draft-message').textContent = project.notice || '';
   loadDraftClip();
   if (!sameProject && !draftReview.closest('[data-page-panel]').hidden) $('#draft-title').focus({preventScroll:true});
-  if (reviewView === 'picker') { window.cortesPicker.show(); window.cortesPicker.hint(/^(?:Não deu|Exportação cancelada)/.test(project.notice || '') ? project.notice : ''); }
+  if (reviewView === 'picker') {
+    const missed = window.cortesPicker.adding && project.addedClipId === undefined;
+    window.cortesPicker.show();
+    window.cortesPicker.hint(missed || /^(?:Não deu|Exportação cancelada)/.test(project.notice || '') ? project.notice : '');
+  }
   if (addedClip >= 0) $('#draft-cuts [aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
   refreshStoredProjects();
   refreshFeedbackTotals();
@@ -461,6 +465,8 @@ function renderDraftCuts() {
   updateDraftSelection();
 }
 
+// Buscar ou exportar derruba a ligação com o vídeo, e o erro só aparece no próximo pulo.
+let draftVideoStale = false;
 function loadDraftClip() {
   const clip = draftProject.clips[draftIndex];
   resetDraftRange();
@@ -474,7 +480,7 @@ function loadDraftClip() {
     window.trackStudio?.release();
     draftVideo.removeAttribute('src');
     draftVideo.load();
-  } else if (draftVideo.getAttribute('src') !== src) draftVideo.src = src;
+  } else if (draftVideo.getAttribute('src') !== src || draftVideoStale) { draftVideoStale = false; draftVideo.src = src; }
   else seekDraftTime(clip.start);
   for (const field of ['start','end']) {
     const input = $('#draft-' + field);
@@ -1045,7 +1051,7 @@ async function submitDraft(action,variant) {
     await flushCaptionDrafts();
     if (draftProject !== project) return;
     window.studio5?.stop();
-    const count = action === 'add-cut' ? Number(draftAddCount.value) : undefined;
+    const count = action === 'add-cut' ? variant === 'one' ? 1 : Number(draftAddCount.value) : undefined;
     const structural = {'delete-cut':'Apagar corte','move-cut':'Mover corte',split:'Separar corte','manual-cut':'Novo corte','duplicate-cut':'Duplicar corte','join-cut':'Juntar cortes'}[action];
     const result = structural ? await cortesStore.structural(action,{...point,step:action==='move-cut'?variant:undefined},structural) :
       await api('/api/projects/' + action,{...window.cortesStoreFactory.payload(project),stay:action==='export' && ['solo','rest'].includes(variant),soloId:action==='export' && variant==='solo'?project.clips[draftIndex].id:undefined,montage:variant==='montage',variant:variant==='montage'?undefined:variant,count,whisperX:draftWhisperX.checked});
@@ -1055,10 +1061,10 @@ async function submitDraft(action,variant) {
       draftVideo.pause();
       window.trackStudio?.release();
       // Na escolha dos cortes a imagem continua na tela durante a exportação.
-      if (!(action === 'export' && ['solo','rest'].includes(variant))) {
+      if (!(action === 'export' && ['solo','rest'].includes(variant) || variant === 'one')) {
         draftVideo.removeAttribute('src');
         draftVideo.load();
-      }
+      } else draftVideoStale = true;
       startProjectPolling();
     } else if (result.draft) {
       showDraftReview(result.draft);

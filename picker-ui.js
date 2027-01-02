@@ -39,7 +39,8 @@
 
   function show(done) {
     const same = !screen.hidden && (done ? result?.id === done.id : !result && screen.dataset.id === draftProject.id);
-    const keep = same ? current()?.id : null;
+    // Depois do "+", a tela vai para o corte que acabou de chegar.
+    const keep = same && !(busy?.adding && draftProject.addedClipId !== undefined) ? current()?.id : null;
     result = done || null;
     busy = null;
     screen.dataset.id = projectId();
@@ -83,6 +84,12 @@
       if (isReady(item)) mini.insertAdjacentHTML('beforeend','<em><svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M1.5 6l4 4 7-8" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></em>');
       return mini;
     }));
+    if (!result && draftProject.canGenerateMore) {
+      const more = make('button',{type:'button',className:'mini mini-more',title:'Gerar outro corte',disabled:Boolean(busy),onclick:guard(addClip)});
+      more.setAttribute('aria-label','Gerar outro corte');
+      more.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>';
+      strip.append(more);
+    }
     if (empty) { film.pause(); draftVideo.pause(); return; }
     screen.style.setProperty('--cor',art.colors[(result ? at : draftProject.clips.indexOf(clip)) % art.colors.length]);
     const mini = strip.children[at];
@@ -295,12 +302,26 @@
     paint();
     if (!await submitDraft('export',kind)) { busy = null; paint(); $('#picker-hint').textContent = $('#draft-message').textContent; }
   }
+  async function addClip() {
+    flushText();
+    $('#picker-hint').textContent = '';
+    busy = {text:'Procurando outro corte…',percent:0,id:draftProject.id,adding:true};
+    paint();
+    if (!await submitDraft('add-cut','one')) { busy = null; paint(); $('#picker-hint').textContent = $('#draft-message').textContent; }
+  }
   $('#picker-all').onclick = guard(() => exportClips('rest'));
   $('#picker-back').onclick = guard(leaveProject);
 
   // Enquanto exporta, a pessoa continua vendo o corte.
   function progress(job) {
-    if (screen.hidden || result || !job.staying || job.id !== screen.dataset.id) return false;
+    const adding = job.phase === 'adding-cut' || job.phase === 'cancelling' && Boolean(busy?.adding);
+    if (screen.hidden || result || !job.staying && !adding || job.id !== screen.dataset.id) return false;
+    if (adding) {
+      busy = {id:job.id,adding:true,percent:Math.max(0,Math.min(100,job.percent || 0)),text:job.phase === 'cancelling' ? 'Cancelando…' : 'Procurando outro corte…'};
+      paintActions(current(),false);
+      $('#picker-all').hidden = true;
+      return true;
+    }
     const percent = Math.max(0,Math.min(100,Math.round(((job.percent || 85)-85)/.15)));
     const count = /corte (\d+) de (\d+)/.exec(job.message || '');
     busy = {id:job.id,percent,text:job.phase === 'cancelling' ? 'Cancelando…' : count && count[2] !== '1' ? 'Exportando ' + count[1] + ' de ' + count[2] : count || job.phase === 'finalizing' ? 'Exportando…' : 'Preparando…'};
@@ -309,5 +330,5 @@
     $('#picker-all').hidden = true;
     return true;
   }
-  window.cortesPicker = {show,hide,progress,get active() { return !screen.hidden && !result; },get open() { return !screen.hidden; },grade,hint:text => { $('#picker-hint').textContent = text || ''; }};
+  window.cortesPicker = {show,hide,progress,get active() { return !screen.hidden && !result; },get open() { return !screen.hidden; },get adding() { return Boolean(busy?.adding); },grade,hint:text => { $('#picker-hint').textContent = text || ''; }};
 })();
