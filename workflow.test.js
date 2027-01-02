@@ -222,3 +222,20 @@ test('enquanto exporta, o texto do corte não aceita mudança que se perderia',(
   const ui = fs.readFileSync(path.join(__dirname,'picker-ui.js'),'utf8');
   assert.match(ui.slice(ui.indexOf('function paintActions'),ui.indexOf('if (ready)',ui.indexOf('function paintActions'))),/titleBox\.readOnly = textBox\.readOnly = Boolean\(busy && !busy\.adding\)/);
 });
+
+test('quando o leitor de hardware falha, o app ainda acha a placa pelo Windows',() => {
+  const {cards,fallback} = require('./diagnostics.cjs');
+  const found = cards(JSON.stringify([{name:'AMD Radeon RX 5700 XT',id:'pci\\\\ven_1002&dev_731f',bytes:8573157376},{name:'Parsec Virtual Display',id:'root\\\\parsec',bytes:null}]));
+  assert.deepEqual(found.map(gpu => [gpu.name,gpu.vendor,Math.round(gpu.vramGB)]),[['AMD Radeon RX 5700 XT','AMD',8]]);
+  assert.equal(cards(JSON.stringify({name:'NVIDIA GeForce GTX 1650',id:'PCI\\\\VEN_10DE&DEV_1F82',bytes:4294967296}))[0].vendor,'NVIDIA');
+  assert.deepEqual(cards('lixo'),[]);
+  const hw = fallback(undefined,found);
+  assert.equal(hw.partial,true);
+  assert.equal(require('./speech-choice').plan(null,hw).ask,false);
+});
+
+test('sem conseguir ler o PC, o app não afirma que falta placa de vídeo',() => {
+  const {plan} = require('./speech-choice');
+  assert.doesNotMatch(plan(null,{gpus:[],partial:true}).hardware,/sem placa/);
+  assert.match(plan(null,{gpus:[]}).hardware,/sem placa de vídeo/);
+});

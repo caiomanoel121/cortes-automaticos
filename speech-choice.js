@@ -22,6 +22,6 @@ function plan(value,hw,{cpuOnly=false,rate=()=>undefined}={}){
       minutes:Math.max(1,Math.round(pace*1200/60000))};
   });
   return {chosen:known(value)?value:null,using:resolve(value,hw,cpuOnly),ask:!known(value)&&pick!==PRECISE,options,
-    hardware:gpu?gpu.name+(gpu.vramGB?' com '+Math.round(gpu.vramGB)+' GB':''):'processador, sem placa de vídeo'};
+    hardware:gpu?gpu.name+(gpu.vramGB?' com '+Math.round(gpu.vramGB)+' GB':''):hw?.partial?'o processador, porque o app não conseguiu ver a placa de vídeo':'processador, sem placa de vídeo'};
 }
 module.exports={PRECISE,QUICK,place,recommend,resolve,plan};

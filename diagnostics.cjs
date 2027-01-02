@@ -24,15 +24,38 @@ function policy(h,tests=[]){
 }
 let measuredAt=0;
 // A failed refresh must not erase a GPU that was already found.
-const fallback=previous=>previous&&!previous.partial?previous:{cpu:os.cpus()[0]?.model,threads:os.availableParallelism(),ramGB:Math.round(os.totalmem()/2**30),gpus:[],partial:true};
+const fallback=(previous,gpus=[])=>previous&&!previous.partial?previous:{cpu:os.cpus()[0]?.model,threads:os.availableParallelism(),ramGB:Math.round(os.totalmem()/2**30),gpus,partial:true};
+// Segunda chance pelo Windows, quando o leitor de hardware não abre (antivírus, por exemplo).
+function cards(text){
+ try{
+  const makers={'1002':'AMD','10DE':'NVIDIA','8086':'Intel'};
+  return [].concat(JSON.parse(text)).flatMap(({name,id,bytes})=>{
+   const vendor=makers[/VEN_([0-9A-F]{4})/i.exec(id||'')?.[1]?.toUpperCase()];
+   if(!vendor||!name)return [];
+   const vramGB=Number(bytes)/2**30||0;
+   return [{name,vendor,vramGB,freeGB:Math.max(0,vramGB-1.5)}];
+  });
+ }catch{return []}
+}
+async function windowsCards(){
+ if(process.platform!=='win32')return [];
+ const shell=path.join(process.env.SystemRoot||'C:/Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const query="Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | Select-Object @{n='name';e={$_.DriverDesc}},@{n='id';e={$_.MatchingDeviceId}},@{n='bytes';e={$_.'HardwareInformation.qwMemorySize'}} | ConvertTo-Json -Compress";
+ return exec(shell,['-NoProfile','-NonInteractive','-Command',query],{windowsHide:true,timeout:8000}).then(({stdout})=>cards(stdout),()=>[]);
+}
 function detect(refresh=false){
  if(refresh && measuredAt && Date.now()-measuredAt>=10000){detecting=null;measuredAt=0}
+ // Uma leitura que falhou não vale para sempre.
+ if(hw?.partial && Date.now()-measuredAt>=60000)detecting=null;
  const previous=hw;
  if(!detecting)detecting=exec(hwExe,[],{windowsHide:true,timeout:15000}).then(({stdout})=>{
   const found=JSON.parse(stdout.trim().replace(/^\uFEFF/,''));
   if(!Array.isArray(found.gpus))throw Error('GPU');
   return hw=found;
- }).catch(()=>hw=fallback(previous)).finally(()=>{measuredAt=Date.now();state.hardware=hw});
+ }).catch(async error=>{
+  require('./support-log').log('hardware',error);
+  return hw=fallback(previous,previous&&!previous.partial?[]:await windowsCards());
+ }).finally(()=>{measuredAt=Date.now();state.hardware=hw});
  return detecting;
 }
 function plan(){return hw?policy(hw,state.tests):{gpu:true,encoder:'auto',batch:1}}
@@ -176,4 +199,4 @@ function report(){
  const settings=JSON.parse(process.env.CORTES_VIDEO_ENHANCEMENTS||'{}');
  return {...state,active:state.active||('Whisper · '+(settings.whisperVulkan&&plan().gpu?'GPU prioritária':'CPU')+' · Ollama '+(prefs.gpuMode==='cpu'?'CPU':plan().amd?'Vulkan preferencial':'automático'))};
 }
-module.exports={fallback,watch,start,report,interrupt,plan,detect,policy,fingerprint,active:label=>{state.active=label}};
+module.exports={fallback,cards,watch,start,report,interrupt,plan,detect,policy,fingerprint,active:label=>{state.active=label}};

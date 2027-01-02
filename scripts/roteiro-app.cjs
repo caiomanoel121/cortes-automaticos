@@ -24,6 +24,10 @@ function prepare() {
   link(built,app);
   const code = path.join(app,'resources','app');
   require('@electron/asar').extractAll(path.join(built,'resources','app.asar'),code);
+  // Fora do app.asar, o app procura os programas ao lado do código.
+  for (const item of fs.readdirSync(path.join(built,'resources'),{withFileTypes:true})) {
+    if (item.isFile() && item.name !== 'app.asar') fs.copyFileSync(path.join(built,'resources',item.name),path.join(code,item.name));
+  }
   const file = path.join(code,'package.json'), pkg = JSON.parse(fs.readFileSync(file,'utf8'));
   pkg.main = 'roteiro.js';
   fs.writeFileSync(file,JSON.stringify(pkg));

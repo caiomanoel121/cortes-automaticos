@@ -3,6 +3,7 @@
 - **Seus vídeos protegidos**: na 0.14.2, apagar um projeto junto com os arquivos podia apagar o vídeo de outro projeto com o mesmo título. Agora o app só apaga o que aquele projeto gravou, e o vídeo vai para a Lixeira.
 - **Título que não se perde**: o que você digita enquanto o app procura outro corte continua lá, e o arquivo sai sempre com o título que estava na tela.
 - **Botão +**: procura mais um corte sem sair da tela de escolha.
+- **Placa de vídeo reconhecida**: se a leitura do PC falhar, o app procura a placa de outro jeito em vez de dizer que ela não existe.
 - **Erro que explica**: se faltar espaço no disco ou o vídeo estiver aberto em outro programa, o app diz isso.
 - **Telas**: avisos antigos somem ao trocar de corte, o andamento continua andando com outra janela na frente, e os campos do serviço online ficaram alinhados.
 
