@@ -436,10 +436,6 @@ function stopPolling() {
 async function pollJobStatus() {
   const generation = ++pollGeneration;
   if (!jobPollActive) return;
-  if (document.hidden) {
-    poller = setTimeout(pollJobStatus, 6000);
-    return;
-  }
   try {
     const status = await api('/api/status');
     if (generation === pollGeneration && jobPollActive && status.job) {
@@ -458,7 +454,7 @@ async function pollJobStatus() {
     errorBox.textContent = error.message;
     errorBox.classList.remove('hidden');
   }
-  if (generation === pollGeneration && jobPollActive) poller = setTimeout(pollJobStatus, 1500);
+  if (generation === pollGeneration && jobPollActive) poller = setTimeout(pollJobStatus, document.hidden ? 6000 : 1500);
 }
 let jobPollActive = false;
 document.addEventListener('visibilitychange', () => {

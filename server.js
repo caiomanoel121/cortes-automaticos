@@ -14,7 +14,7 @@ const { transcriptionChoice, alignmentPreset, WHISPER_SEARCH, GROQ_CAPTIONS, DEE
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue,refusal} = require('./project-queue');
-const {fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {exportProblem,fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {toAss:highlightCaptions,placedAss:placedCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, moveSelection, writeAtomicJson } = require('./project-store');
@@ -2535,7 +2535,7 @@ async function executeJob(input, videoJob, youtubeSession) {
         console.error('Exportação:',err.message);
         require('./support-log').log(videoJob.phase,err,videoJob.percent);
       }
-      return returnToChoice(videoJob,signal.aborted ? 'Exportação cancelada.' : 'Não deu para exportar este corte. Tente de novo.');
+      return returnToChoice(videoJob,signal.aborted ? 'Exportação cancelada.' : exportProblem(err));
     }
     if (!signal.aborted && videoJob.phase === 'ranking' && !err.keepProgress) clearRankingCheckpoints(record,'ranking','shortlist');
     if (!signal.aborted) require('./support-log').log(videoJob.phase,err,videoJob.percent,videoJob.audioPart,videoJob.audioTotal);

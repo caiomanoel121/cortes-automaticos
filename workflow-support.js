@@ -32,6 +32,14 @@ function ownsFile(file,stamp,claimed) {
   return !claimed();
 }
 
+// O motivo técnico fica no registro. Aqui vai só o que a pessoa pode resolver.
+function exportProblem(error) {
+  const text = [error?.code,error?.message].join(' ');
+  return /ENOSPC|no space left|not enough space|espaço insuficiente/i.test(text) ? 'Falta espaço no disco. Libere espaço e exporte de novo.'
+    : /EPERM|EBUSY|EACCES|permission denied|being used by another/i.test(text) ? 'O Windows não deixou gravar o arquivo. Feche o vídeo se ele estiver aberto em outro programa e exporte de novo.'
+    : 'Não deu para exportar este corte. Tente de novo.';
+}
+
 // O app usa a legenda para reabrir e ajustar o corte, então ela sai da vista sem ser apagada.
 function captionFile(mp4) {
   return path.join(path.dirname(mp4),'.legendas',path.basename(mp4).replace(/\.mp4$/i,'') + '.srt');
@@ -167,4 +175,4 @@ function diagnosticFailure(error,phase) {
   return {phase,cause,http,exit,at:new Date().toISOString()};
 }
 
-module.exports = {fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure};
+module.exports = {exportProblem,fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure};

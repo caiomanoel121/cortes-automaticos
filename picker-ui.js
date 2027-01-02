@@ -41,6 +41,7 @@
     const same = !screen.hidden && (done ? result?.id === done.id : !result && screen.dataset.id === draftProject.id);
     // Depois do "+", a tela vai para o corte que acabou de chegar.
     const keep = same && !(busy?.adding && draftProject.addedClipId !== undefined) ? current()?.id : null;
+    if (!same) clearNotices();
     result = done || null;
     busy = null;
     screen.dataset.id = projectId();
@@ -56,6 +57,7 @@
   function hide() {
     if (screen.hidden) return;
     flushText();
+    clearNotices();
     film.pause();
     film.removeAttribute('src');
     film.load();
@@ -191,10 +193,17 @@
   });
   stage.onclick = event => { if (!event.target.closest('.leaving')) toggle(); };
 
+  function clearNotices() {
+    $('#picker-hint').textContent = '';
+    clearTimeout(undoTimer);
+    undo = null;
+    $('#picker-undo').hidden = true;
+  }
   function go(index) {
     const list = clips();
     if (busy || index < 0 || index >= list.length || index === at) return;
     flushText();
+    clearNotices();
     const old = strip.children[at]?.querySelector('.thumb');
     at = index;
     paint(old);

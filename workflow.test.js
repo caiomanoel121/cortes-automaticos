@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {test} = require('node:test');
-const {fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {exportProblem,fileStamp,ownsFile,exportName,freeName,captionFile,readableCaption,publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {projectQueue} = require('./project-queue');
 const {transcribeDeepgramChunk} = require('./deepgram-captions');
 const {toAss} = require('./subtitle-highlight');
@@ -174,4 +174,37 @@ test('só reconhece como seu o arquivo que o próprio projeto gravou',t => {
   assert.equal(ownsFile(mp4,stamp,() => false),false);
   assert.equal(ownsFile(mp4,undefined,() => true),false,'Sem marca e citado por outro projeto: não mexe.');
   assert.equal(ownsFile(mp4,undefined,() => false),true);
+});
+
+test('falha ao exportar diz o motivo que a pessoa pode resolver',() => {
+  assert.match(exportProblem(Object.assign(Error('ENOSPC: no space left on device'),{code:'ENOSPC'})),/espaço no disco/);
+  assert.match(exportProblem(Error('av_interleaved_write_frame(): No space left on device')),/espaço no disco/);
+  assert.match(exportProblem(Object.assign(Error('EPERM: operation not permitted, rename'),{code:'EPERM'})),/Feche o vídeo/);
+  assert.match(exportProblem(Error('qualquer coisa')),/Tente de novo/);
+  for (const text of ['ENOSPC','EPERM C:\\Users\\Fulano','x']) assert.doesNotMatch(exportProblem(Error(text)),/Fulano|ENOSPC|EPERM/);
+});
+
+test('avisos da escolha não passam para outro corte nem para outro projeto',() => {
+  const ui = fs.readFileSync(path.join(__dirname,'picker-ui.js'),'utf8');
+  const part = (from,to) => ui.slice(ui.indexOf(from),ui.indexOf(to,ui.indexOf(from)));
+  assert.match(part('  function go(index)','  }\n'),/clearNotices\(\)/);
+  assert.match(part('  function hide()','  }\n'),/clearNotices\(\)/);
+  assert.match(part('  function clearNotices()','  }\n'),/picker-hint[\s\S]*clearTimeout\(undoTimer\)[\s\S]*undo = null[\s\S]*picker-undo/);
+});
+
+test('com a janela coberta o andamento continua sendo consultado, só que mais devagar',async () => {
+  const app = fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
+  const start = app.indexOf('async function pollJobStatus()'), code = app.slice(start,app.indexOf('\n}',start)+2);
+  const waits = [], jobs = [];
+  const context = {pollGeneration:0,jobPollActive:true,pollFailures:0,poller:null,document:{hidden:true},window:{},
+    api:async () => ({job:{phase:'export'}}),renderJob:job => jobs.push(job),setTimeout:(fn,ms) => waits.push(ms)};
+  await require('node:vm').runInNewContext(code+';pollJobStatus()',context);
+  assert.equal(jobs.length,1);
+  assert.deepEqual(waits,[6000]);
+});
+
+test('os campos do serviço online ficam um embaixo do outro',() => {
+  const css = fs.readFileSync(path.join(__dirname,'bold.css'),'utf8');
+  const contents = css.split('\n').find(line => line.includes('display:contents') && line.includes('#local-ai-settings'));
+  assert.doesNotMatch(contents,/#api-ai-settings/);
 });

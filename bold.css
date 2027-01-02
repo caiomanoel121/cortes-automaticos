@@ -392,8 +392,11 @@
 #app-shell #app-settings .settings-group > summary small { font-size:13px; }
 #app-shell #app-settings .opts { display:flex; flex-wrap:wrap; gap:8px; padding:12px; }
 #app-shell #app-settings .opts > * { flex:1 1 100%; min-width:0; }
+#app-shell #app-settings #api-ai-settings { margin:0; padding:4px 14px 10px; }
+#app-shell #app-settings #api-ai-settings label { font-size:13px; }
+#app-shell #app-settings #api-ai-settings input { height:44px; font-size:14px; }
 #app-shell #app-settings .opts [hidden] { display:none !important; }
-#app-shell #app-settings .opts :is(#analysis-options,#model-options,#local-ai-settings,#api-ai-settings,#manual-python):not(.hidden,[hidden]) { display:contents; }
+#app-shell #app-settings .opts :is(#analysis-options,#model-options,#local-ai-settings,#manual-python):not(.hidden,[hidden]) { display:contents; }
 #app-shell #app-settings .opts .opt { flex:1 1 300px; display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:58px; margin:0; padding:8px 10px 8px 14px; border:0; border-radius:12px; background:#ffffff0d; }
 #app-shell #app-settings .opts .opt:is(.hidden,[hidden]) { display:none; }
 #app-shell #app-settings .opts label.opt:hover { background:#ffffff17; }
