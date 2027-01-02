@@ -3768,7 +3768,7 @@ async function handleProjects(req,res,action,params) {
       return json(res,200,{ok:true,beside});
     }
     if (action === 'describe') {
-      if (server.isBusy()) return json(res,409,{error:'Aguarde o processamento atual terminar.'});
+      if (server.isBusy({aiStarting:false})) return json(res,409,{error:'Aguarde o processamento atual terminar.'});
       const record = previous?.record.id === body.id ? previous.record : projects.read(body.id);
       const clip = [...(record?.proposals || []),...(record?.completed || [])].find(item => body.name ? item.name === body.name : item.id === body.clipId);
       if (!clip) return json(res,404,{error:'Corte não encontrado.'});
@@ -3833,7 +3833,7 @@ async function handleProjects(req,res,action,params) {
       const duration = Number(info.format?.duration);
       if (!Number.isFinite(duration) || duration<1 || !info.streams.some(s=>s.codec_type==='video'))
         return json(res,400,{error:'Escolha um vídeo com pelo menos um segundo.'});
-      if (job!==previous || server.isBusy() || selectedVideo!==file || queueStarting)
+      if (job!==previous || server.isBusy({aiStarting:false}) || selectedVideo!==file || queueStarting)
         return json(res,409,{error:'A seleção mudou. Escolha o vídeo novamente.'});
       const title = path.parse(file).name;
       const end = duration;
@@ -3854,7 +3854,7 @@ async function handleProjects(req,res,action,params) {
       const record = projects.read(body.id);
       if (!record) return json(res,404,{error:'Projeto não encontrado.'});
       const current = previous?.record.id === record.id;
-      if ((current && server.isBusy()) || queue.active?.projectId === record.id) {
+      if ((current && server.isBusy({aiStarting:false})) || queue.active?.projectId === record.id) {
         return json(res,409,{error:'Aguarde o processamento atual terminar ou pause antes de apagar.'});
       }
       try {
@@ -3922,7 +3922,7 @@ async function handleProjects(req,res,action,params) {
         await finishProjectReview(previous);
         record = projects.read(body.id);
       }
-      if (job !== previous || server.isBusy()) return json(res,409,{error:'Outro projeto já está em andamento.'});
+      if (job !== previous || server.isBusy({aiStarting:false})) return json(res,409,{error:'Outro projeto já está em andamento.'});
       if (action === 'editor') {
         if (record.pausedPhase) return json(res,409,{error:'Continue o processamento antes de editar.'});
         record = reopenForEditing(record,!!body.migrate && !record.studioVersion);

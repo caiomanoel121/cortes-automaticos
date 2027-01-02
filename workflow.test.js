@@ -239,3 +239,9 @@ test('sem conseguir ler o PC, o app não afirma que falta placa de vídeo',() =>
   assert.doesNotMatch(plan(null,{gpus:[],partial:true}).hardware,/sem placa/);
   assert.match(plan(null,{gpus:[]}).hardware,/sem placa de vídeo/);
 });
+
+test('a IA ligando em segundo plano não impede abrir, apagar nem mudar o texto de um projeto',() => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const start = server.indexOf('async function handleProjects('), body = server.slice(start,server.indexOf('\n}',start));
+  assert.doesNotMatch(body,/server\.isBusy\(\)/);
+});

@@ -28,6 +28,7 @@ function prepare() {
   for (const item of fs.readdirSync(path.join(built,'resources'),{withFileTypes:true})) {
     if (item.isFile() && item.name !== 'app.asar') fs.copyFileSync(path.join(built,'resources',item.name),path.join(code,item.name));
   }
+  if (fs.existsSync(path.join(built,'resources','face-assets'))) fs.cpSync(path.join(built,'resources','face-assets'),path.join(code,'face-assets'),{recursive:true});
   const file = path.join(code,'package.json'), pkg = JSON.parse(fs.readFileSync(file,'utf8'));
   pkg.main = 'roteiro.js';
   fs.writeFileSync(file,JSON.stringify(pkg));
@@ -95,10 +96,12 @@ const photo = async name => { const shot = await send('Page.captureScreenshot',{
     fs.mkdirSync(projects,{recursive:true});
     fs.mkdirSync(output,{recursive:true});
     const segments = Array.from({length:15},(_,i) => ({start:i*4,end:i*4+3.6,text:'Esta é a frase número '+i+' do teste.'}));
-    const clip = (id,start,end,title) => ({id,start,end,title,description:'Descrição de teste',tags:['#teste'],score:80,selected:true,text:'frase',reason:'x',grounding:'neutral'});
+    const clip = (id,start,end,title) => ({id,start,end,title,description:'Descrição de teste',tags:['#teste'],score:80,selected:true,text:'frase',reason:'x',grounding:'neutral',
+      // Com legenda já editada o app não transcreve de novo, então o roteiro não baixa o modelo de fala.
+      captionEdits:[[0,'Legenda do teste']]});
     const record = {version:1,studioVersion:5,captionTiming:2,id:a,archive,video,sourceDuration:60,updatedAt:Date.now(),meta:{title:'Projeto de teste',duration:60},segments,captionSegments:segments,
       proposals:[clip(0,0,10,'Primeiro corte'),clip(1,12,22,'Segundo corte'),clip(2,24,34,'Terceiro corte')],completed:[],diagnostics:{},
-      input:{localVideo:video,reviewBeforeExport:true,duration:30,count:3,burnSubtitles:false,quality:{mode:'normal'},ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}};
+      input:{localVideo:video,reviewBeforeExport:true,duration:30,count:3,burnSubtitles:false,quality:{mode:'normal'},ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{preciseCaptions:false}}};
     fs.writeFileSync(path.join(projects,a+'.json'),JSON.stringify(record));
     await open();
 
