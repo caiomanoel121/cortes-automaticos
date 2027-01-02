@@ -80,3 +80,9 @@ Uma mudança por vez, com antes e depois. Estimativas, não medidas.
 
 ## Depois
 Rust e Tauri em plano separado, com a velocidade já medida.
+
+## Pedido de 01/01/2027: conhecer o PC do cliente
+O app já lê processador, memória e placa, e mede a IA local. Falta usar medida própria na previsão da transcrição.
+- [ ] No primeiro uso, medir a transcrição num trecho curto e mostrar o tempo medido no lugar da "estimativa".
+- [ ] A pergunta "Como transcrever neste PC?" só aparece se a medida mostrar que a mais precisa é lenta demais.
+- [ ] Antes de vender: revisar com advogado as licenças em `licencas/TERCEIROS.txt` (há GPL), os modelos e o uso de vídeos de terceiros.
