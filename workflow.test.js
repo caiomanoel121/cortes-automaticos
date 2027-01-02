@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {test} = require('node:test');
-const {publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {exportName,freeName,captionFile,readableCaption,publishClip,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {projectQueue} = require('./project-queue');
 const {transcribeDeepgramChunk} = require('./deepgram-captions');
 const {toAss} = require('./subtitle-highlight');
@@ -120,4 +120,35 @@ test('a exportação detecta codificadores por capacidade e recorre à CPU em ca
     await encode(fallback,['-i','entrada.mp4'],['saida.mp4'],options);
     assert.equal(names.at(-1),'CPU · H.264');
   }
+});
+
+test('o arquivo exportado leva o título como a pessoa escreveu',t => {
+  assert.equal(exportName('Cara, como é que você pode ganhar dinheiro com a solidão?'),'Cara, como é que você pode ganhar dinheiro com a solidão');
+  assert.equal(exportName('Raiam: "tudo" <sozinho> às 12:30 | parte 1/2...'),'Raiam - tudo sozinho às 12-30 parte 1-2');
+  assert.equal(exportName('100% real #1 😀'),'100% real #1 😀');
+  assert.equal(exportName('con'),'con_');
+  assert.equal(exportName(' ?? '),'Corte');
+  assert.ok([...exportName('ã'.repeat(300))].length <= 100);
+  const file = scratch(t), folder = file('');
+  assert.equal(freeName(folder,'Meu título'),'Meu título');
+  fs.writeFileSync(file('Meu título.mp4'),'a');
+  fs.writeFileSync(file('Meu título (2).jpg'),'b');
+  assert.equal(freeName(folder,'Meu título'),'Meu título (3)');
+  assert.equal(freeName(folder,'Outro',new Set(['outro'])),'Outro (2)');
+});
+
+test('a legenda fica numa pasta escondida e a de versões antigas continua valendo',t => {
+  const file = scratch(t), mp4 = file('Corte.mp4');
+  assert.equal(captionFile(mp4),file(path.join('.legendas','Corte.srt')));
+  fs.writeFileSync(file('Corte.srt'),'antiga');
+  assert.equal(readableCaption(mp4),file('Corte.srt'));
+  fs.writeFileSync(file('t.srt'),'nova'); fs.writeFileSync(file('t.mp4'),'v');
+  publishClip(file('t.srt'),file('t.mp4'),captionFile(mp4),mp4);
+  assert.equal(fs.readFileSync(readableCaption(mp4),'utf8'),'nova');
+});
+
+test('uma exportação nova limpa o aviso de cancelamento anterior',() => {
+  const ui = fs.readFileSync(path.join(__dirname,'picker-ui.js'),'utf8');
+  const body = ui.slice(ui.indexOf('function progress(job)'),ui.indexOf('window.cortesPicker ='));
+  assert.match(body,/#picker-hint'\)\.textContent = ''/);
 });

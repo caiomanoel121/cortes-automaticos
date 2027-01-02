@@ -14,7 +14,7 @@ const { transcriptionChoice, alignmentPreset, WHISPER_SEARCH, GROQ_CAPTIONS, DEE
 const {transcribeGroqChunk,MISSING_GROQ_KEY} = require('./groq-captions');
 const {transcribeDeepgramChunk,MISSING_DEEPGRAM_KEY} = require('./deepgram-captions');
 const {projectQueue,refusal} = require('./project-queue');
-const {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
+const {exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure} = require('./workflow-support');
 const {toAss:highlightCaptions,placedAss:placedCaptions} = require('./subtitle-highlight');
 
 const { projectStore, prepareSelections, splitSelection, joinSelections, moveSelection, writeAtomicJson } = require('./project-store');
@@ -2419,6 +2419,15 @@ async function executeJob(input, videoJob, youtubeSession) {
 
     const exportCapacity = () => enhancements.speakerReframe || autoLearnCaptions && selected.some(p=>p.captionEdits?.length)
       ? 1 : exportCapacityNow();
+    // O mesmo corte com o mesmo título volta para o mesmo arquivo ao exportar de novo.
+    const names = record.exportNames = record.exportNames?.project === record.id ? record.exportNames : {project:record.id,clips:{}};
+    const outputName = (id,title) => {
+      const wanted = exportName(title), before = names.clips[id];
+      if (before?.title === wanted) return before.name;
+      const name = freeName(output,title,new Set(Object.values(names.clips).map(item => item.name.toLowerCase())));
+      names.clips[id] = {title:wanted,name};
+      return name;
+    };
     await scheduler.batches(selected,exportCapacity,async (proposal,index,width) => {
       signal.throwIfAborted();
       const {captionEdits,burnCaptions} = proposal;
@@ -2431,6 +2440,8 @@ async function executeJob(input, videoJob, youtubeSession) {
         c.layout = {...c.layout,title:{...c.layout.title,text:c.title.slice(0,72)}};
       }
       const base = slug(c.title || proposal.title || meta.title) + '_' + key + '_corte_' + String(record.proposals.indexOf(proposal) + 1).padStart(2,'0');
+      const finalName = outputName(proposal.id,c.title || proposal.title || meta.title);
+      const finalFile = path.join(output,finalName + '.mp4'), coverFile = path.join(output,finalName + '.jpg');
       const mp4 = path.join(downloadStage,base + '.mp4');
       const srt = path.join(downloadStage,base + '.srt');
       update('export','Exportando corte ' + (index + 1) + ' de ' + selected.length + '…',85 + Math.round(index / selected.length * 14));
@@ -2452,12 +2463,12 @@ async function executeJob(input, videoJob, youtubeSession) {
       signal.throwIfAborted();
       record.diagnostics.renderClips = (record.diagnostics.renderClips || 0) + Math.round(performance.now()-renderStarted);
       return async () => {
-        publishClip(srt,mp4,path.join(output,base + '.srt'),path.join(output,base + '.mp4'));
+        publishClip(srt,mp4,captionFile(finalFile),finalFile);
         const chosenCover = pilot.coverFile(DATA,{id:record.id,clipId:proposal.id});
         if (fs.existsSync(chosenCover)) {
-          try { fs.copyFileSync(chosenCover,path.join(output,base + '.jpg')); } catch (error) { console.warn('Capa do corte:',error.message); }
+          try { fs.copyFileSync(chosenCover,coverFile); } catch (error) { console.warn('Capa do corte:',error.message); }
         } else if (input.simple?.cover) {
-          try { await runVideo(tool('ffmpeg'),['-y','-ss','1','-i',path.join(output,base + '.mp4'),'-frames:v','1','-q:v','2',path.join(output,base + '.jpg')],() => {}); }
+          try { await runVideo(tool('ffmpeg'),['-y','-ss','1','-i',finalFile,'-frames:v','1','-update','1','-q:v','2',coverFile],() => {}); }
           catch (error) { signal.throwIfAborted(); console.warn('Capa do corte:',error.message); }
         }
         let learnedCaptions, captionLearningFailed;
@@ -2469,7 +2480,7 @@ async function executeJob(input, videoJob, youtubeSession) {
           }
         }
         const excerpt = clipTranscript(segments,c,longClip);
-        record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:base + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
+        record.completed.push({...c,format:composition.clipFormat(c,input.horizontal),name:finalName + '.mp4',proposalId:proposal.id,burnSubtitles,learnedCaptions,captionLearningFailed,alignedCaptions,
           captionEngine:alignedCaptions ? 'Large-v3' : proposal.captionEngine,
           captionTimeline:enhancements.trimPauses || reordered ? keep : undefined,
           text:excerpt.slice(0,220),aiScore:c.aiScore ?? c.score,heatmapScore:c.heatmapScore ?? null});
@@ -3857,6 +3868,7 @@ async function handleProjects(req,res,action,params) {
             for (const ext of [path.extname(name) || '.mp4', '.srt', '.jpg']) {
               removeIfSafe(path.join(output, stem + ext), output);
             }
+            removeIfSafe(captionFile(path.join(output, name)), output);
           }
         }
         projects.remove(record.id);
@@ -4468,14 +4480,14 @@ async function handleReviewAdjustment(req,res,action) {
     const scratch = path.join(path.dirname(output),'temporarios');
     await fs.promises.mkdir(scratch,{recursive:true});
     stage = await fs.promises.mkdtemp(path.join(scratch,'ajuste-'));
-    const base = clip.name.replace(/(?:_ajuste_[a-f0-9]{8})?\.mp4$/,'') + '_ajuste_' + randomUUID().slice(0,8);
+    const base = 'ajuste';
     const mp4 = path.join(stage,base + '.mp4'), srt = path.join(stage,base + '.srt');
     const c = {start,end,tracks:clip.tracks,square:clip.square,customCaptions:clip.customCaptions,format:clip.format,layout:clip.layout,captionStyle:clip.captionStyle,captionLook:clip.captionLook,captionPos:clip.captionPos,
       captionTimes:clip.captionTimes,faceTrack:clip.faceTrack,effects:clip.effects};
     const runVideo = (exe,args,onLine,env,cwd) => run(exe,args,onLine,env,task,cwd);
     const originalProposal = project.record.proposals?.find(proposal => proposal.id === clip.proposalId);
     const keep = [{start:0,end:end-start,outputStart:0}];
-    const oldSrt = path.join(output,clip.name.replace(/\.mp4$/,'.srt'));
+    const oldSrt = readableCaption(path.join(output,clip.name));
     let reviewedSrt;
     if (fs.existsSync(oldSrt)) {
       const previousBounds = {start:clip.start,end:clip.end};
@@ -4496,10 +4508,10 @@ async function handleReviewAdjustment(req,res,action) {
     const applied=await studio5.processClip({file:mp4,srt,clip:{...c,captionAlternative:originalProposal?.captionAlternative || clip.alignedCaptions},keep,runVideo,tool,record,signal:task.controller.signal,horizontal:c.format==='horizontal',burn:keepBurnedSubtitles});
     if(c.customCaptions)burnSubtitles=applied;
     task.controller.signal.throwIfAborted();
-    const nextSrt = path.join(output,base + '.srt');
-    publishClip(srt,mp4,nextSrt,path.join(output,base + '.mp4'));
+    const nextName = freeName(output,clip.title || clip.name.replace(/\.mp4$/,'')) + '.mp4';
+    publishClip(srt,mp4,captionFile(path.join(output,nextName)),path.join(output,nextName));
     const excerpt = clipTranscript(record.segments,c,end-start >= 600);
-    const next = {...clip,start,end,name:base + '.mp4',saved:false,manualAdjustment:true,
+    const next = {...clip,start,end,name:nextName,saved:false,manualAdjustment:true,
       text:excerpt.slice(0,220),quote:excerpt.slice(0,220),reason:'Limites ajustados na revisão.',burnSubtitles};
     delete next.captionedName;
     delete next.captionRevision;
@@ -4541,7 +4553,7 @@ async function handleSubtitleReview(req, res, action) {
 
   const output = project.result.output;
   const source = path.join(output, clip.name);
-  const sidecar = source.replace(/\.mp4$/, '.srt');
+  const sidecar = readableCaption(source);
   if (action === 'read') {
     try {
       const text = fs.existsSync(sidecar) ? fs.readFileSync(sidecar,'utf8') : '';
@@ -4618,6 +4630,7 @@ async function handleSubtitleReview(req, res, action) {
     fs.writeFileSync(stagedSrt,text,'utf8');
     if (action === 'save') {
       signal.throwIfAborted();
+      prepareCaptionFolder(sidecar);
       fs.renameSync(stagedSrt,sidecar);
       return json(res,200,{text});
     }
@@ -4631,7 +4644,7 @@ async function handleSubtitleReview(req, res, action) {
       ['-v','error','-y','-i',source,'-filter_threads',String(fast ? threads : Math.min(2,threads)),'-vf',filter],
       ['-c:a','copy','-movflags','+faststart',rendered],{fast,threads,signal,limitCpu:true});
     signal.throwIfAborted();
-    const captionedName = clip.name.replace(/\.mp4$/, '_legendado.mp4');
+    const captionedName = clip.name.replace(/\.mp4$/, ' (legendado).mp4');
     publishClip(stagedSrt,rendered,sidecar,path.join(output,captionedName));
     clip.captionedName = captionedName;
     clip.captionRevision = Date.now();
@@ -5285,8 +5298,7 @@ const server = http.createServer(async (req,res) => {
       for (const clip of project.result.clips) {
         if (clip.saved) { kept.push(clip); continue; }
         try {
-          const subtitle = clip.name.replace(/\.mp4$/, '.srt');
-          await trashGeneratedFile(path.join(project.result.output, subtitle));
+          await trashGeneratedFile(readableCaption(path.join(project.result.output, clip.name)));
           if (clip.captionedName) await trashGeneratedFile(path.join(project.result.output, clip.captionedName));
           await trashGeneratedFile(path.join(project.result.output, clip.name));
           discarded.push({...clip,selected:false});

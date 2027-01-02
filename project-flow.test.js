@@ -1,3 +1,4 @@
+const {captionFile} = require('./workflow-support');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -583,11 +584,11 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   const rememberedCaptionWords = async () => JSON.parse(await fs.readFile(memoryFile,'utf8')).map(rule => rule.text);
   assert.deepEqual(await rememberedCaptionWords(),['gravação']);
   Object.assign(edits[1],{title:'Segundo corte',titleEdited:true});
-  const blocked = path.join(archive,'cortes','Segundo-corte_' + id + '_corte_02.mp4');
-  await fs.mkdir(blocked);
+  const blocked = captionFile(path.join(archive,'cortes','Segundo corte.mp4'));
+  await fs.mkdir(blocked,{recursive:true});
   assert.equal((await api('/api/projects/export',{id,clips:edits})).status,200);
   await state('error');
-  await assert.rejects(fs.stat(blocked.replace(/\.mp4$/,'.srt')),{code:'ENOENT'});
+  await assert.rejects(fs.stat(path.join(archive,'cortes','Segundo corte.mp4')),{code:'ENOENT'});
   const report = await api('/api/projects/diagnostic',{id});
   assert.match(report.text,/Última falha: export/);
   assert.doesNotMatch(report.text,/Fixture_|x-cortes-token|https:\/\//);
@@ -620,7 +621,9 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
   assert.equal(requests,requestBaseline+2);
   assert.equal(result.clips[0].burnSubtitles,true);
   assert.equal(result.clips[1].burnSubtitles,false);
-  const correctedSrt = await fs.readFile(path.join(archive,'cortes',result.clips[0].name.replace('.mp4','.srt')),'utf8');
+  assert.ok(result.clips.some(clip => clip.name === 'Segundo corte.mp4'),'O arquivo leva o título escrito pela pessoa.');
+  assert.deepEqual((await fs.readdir(path.join(archive,'cortes'))).filter(name => name.endsWith('.srt')),[]);
+  const correctedSrt = await fs.readFile(captionFile(path.join(archive,'cortes',result.clips[0].name)),'utf8');
   const words = require('./workflow-support').parseSrt(correctedSrt);
   assert.equal(words[0].start,0);
   assert.equal(words[3].end,15.5);
@@ -656,7 +659,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const adjusted = trimmedClip.result.clips.find(clip => clip.name === trimmedClip.name);
     assert.equal(adjusted.burnSubtitles,true);
   });
-  assert.equal(require('./workflow-support').parseSrt(await fs.readFile(path.join(archive,'cortes',trimmedClip.name.replace(/\.mp4$/,'.srt')),'utf8')).map(w=>w.text).join(' '),latest);
+  assert.equal(require('./workflow-support').parseSrt(await fs.readFile(captionFile(path.join(archive,'cortes',trimmedClip.name)),'utf8')).map(w=>w.text).join(' '),latest);
 
   process.env.CORTES_VIDEO_ENHANCEMENTS = JSON.stringify({learnFromCuts:true});
   const cloudId = randomUUID();
@@ -833,7 +836,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const [,green,blueEarly] = await pixel(exported,.25);
     assert.ok(green>190 && blueEarly<60,'A camada usa o tempo absoluto do original.');
     assert.ok((await pixel(exported,3))[2]>160,'O MP4 exportado lê a mídia azul do segundo trecho.');
-    const captions = await fs.readFile(exported.replace(/\.mp4$/,'.srt'),'utf8');
+    const captions = await fs.readFile(captionFile(exported),'utf8');
     assert.match(require('./workflow-support').parseSrt(captions).map(w=>w.text).join(' '),/Fim da ideia/);
 
     const outside = await api('/api/review/adjust',{projectId:id,name:result.clips[0].name,start:200,end:212});
@@ -1193,7 +1196,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const [r2,,b2] = await pixel(100,1300);
     assert.ok(r1 > 210 && b1 < 45,[r1,b1]);
     assert.ok(b2 > 210 && r2 < 45,[r2,b2]);
-    assert.match(await fs.readFile(file.replace(/\.mp4$/,'.srt'),'utf8'),/Gameplay/);
+    assert.match(await fs.readFile(captionFile(file),'utf8'),/Gameplay/);
     const adjusted = await api('/api/review/adjust',{projectId:layoutId,name:result.clips[0].name,start:0,end:5});
     assert.equal(adjusted.status,200,adjusted.error);
     const [r3,,b3] = await pixel(100,300,path.join(result.output,adjusted.name));
@@ -1290,7 +1293,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     for (const clip of result.clips) {
       assert.equal(clip.burnSubtitles,true);
       const exported = path.join(result.output,clip.name);
-      const captions = await fs.readFile(exported.replace(/\.mp4$/,'.srt'),'utf8');
+      const captions = await fs.readFile(captionFile(exported),'utf8');
       const timed=require('./workflow-support').parseSrt(captions); assert.equal(timed[0].start,1); assert.equal(timed.at(-1).end,2); assert.ok(timed.every(w=>!w.text.includes(' ')));
       async function whitePixels(at) {
         const {stdout} = await promisify(execFile)(path.join(tools,'ffmpeg.exe'),['-v','error','-threads','1',
@@ -1369,7 +1372,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const probe = JSON.parse(info.stdout);
     assert.deepEqual(probe.streams[0],{width:1280,height:720,r_frame_rate:'30/1'});
     assert.ok(Math.abs(Number(probe.format.duration)-3) <= .1,probe.format.duration);
-    const captions = await fs.readFile(exported.replace(/\.mp4$/,'.srt'),'utf8');
+    const captions = await fs.readFile(captionFile(exported),'utf8');
     const timed=require('./workflow-support').parseSrt(captions); assert.equal(timed[0].start,1); assert.equal(timed.at(-1).end,2); assert.ok(timed.every(w=>!w.text.includes(' ')));
     async function colors(at,file = exported) {
       const {stdout} = await exec(ffmpeg,['-v','error','-threads','1','-ss',String(at),'-i',file,
@@ -1393,7 +1396,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal((await api(resultRoute)).status,404,'some ao exportar');
     const adjusted = await api('/api/review/adjust',{projectId:id,name:result.clips[0].name,start:0,end:7});
     assert.equal(adjusted.status,200,adjusted.error);
-    const adjustedCaptions = await fs.readFile(path.join(result.output,adjusted.name.replace(/\.mp4$/,'.srt')),'utf8');
+    const adjustedCaptions = await fs.readFile(captionFile(path.join(result.output,adjusted.name)),'utf8');
     const shifted=require('./workflow-support').parseSrt(adjustedCaptions); assert.equal(shifted[0].start,1.5); assert.equal(shifted.at(-1).end,2.5); assert.equal(shifted.map(x=>x.text).join(' '),'Legenda sincronizada');
     const reopened = await api('/api/projects/editor',{id});
     assert.equal(reopened.status,200,reopened.error);
@@ -1528,7 +1531,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
       assert.deepEqual(result.clips.map(clip => clip.proposalId),[0,1,2]);
       assert.ok(result.clips.every(clip => clip.captionEngine === 'Large-v3'));
       for (const clip of result.clips) {
-        const text = await fs.readFile(path.join(result.output,clip.name.replace(/\.mp4$/,'.srt')),'utf8');
+        const text = await fs.readFile(captionFile(path.join(result.output,clip.name)),'utf8');
         if (clip.proposalId === 1) assert.equal(text.trim(),'');
         else assert.match(text,/00:00:00,200 --> 00:00:00,900[\r\n]+Alinhada/);
       }
@@ -1592,7 +1595,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     assert.equal(result.clips.length,1);
     const selected = result.clips[0];
     assert.equal(selected.captionStyle,'gold');
-    const srt = await fs.readFile(path.join(result.output,selected.name.replace(/\.mp4$/,'.srt')),'utf8');
+    const srt = await fs.readFile(captionFile(path.join(result.output,selected.name)),'utf8');
     const exportedWords=require('./workflow-support').parseSrt(srt);
     assert.equal(exportedWords[0].start,0);
     assert.deepEqual(exportedWords.slice(0,2).map(x=>x.text),['Uma','fala']);
@@ -1623,7 +1626,7 @@ test('JSON inválido, retomada, revisão e recuperação após exportação parc
     const info = await fs.stat(path.join(special,'cortes',exported.clips[0].name));
     assert.ok(info.size > 0);
     assert.equal(exported.clips[1].burnSubtitles,false);
-    const text = await fs.readFile(path.join(special,'cortes',exported.clips[1].name.replace(/\.mp4$/,'.srt')),'utf8');
+    const text = await fs.readFile(captionFile(path.join(special,'cortes',exported.clips[1].name)),'utf8');
     const burned = await api('/api/subtitles/burn',{projectId:specialId,name:exported.clips[1].name,text});
     assert.equal(burned.status,200,burned.error);
     assert.ok((await fs.stat(path.join(special,'cortes',burned.captionedName))).size > 0);

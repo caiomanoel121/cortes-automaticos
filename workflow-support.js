@@ -1,13 +1,49 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const clipTime = require('./clip-time');
 const {normalizeSrt} = require('./subtitle-tools');
 const {writeAtomicJson} = require('./project-store');
+
+// Nome do arquivo igual ao título. Só sai o que o Windows não aceita.
+function exportName(title) {
+  const clean = String(title || '').normalize('NFC').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/:\s+/g,' - ').replace(/[:/\\]/g,'-')
+    .replace(/[<>"|?*]/g,'').replace(/\s+/g,' ').trim();
+  const name = [...clean].slice(0,100).join('').replace(/^[. ]+|[. ]+$/g,'') || 'Corte';
+  return /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name) ? name.replace(/^[^.]+/,'$&_') : name;
+}
+// Nunca grava por cima do arquivo de outro corte.
+function freeName(folder,title,taken = new Set()) {
+  const name = exportName(title);
+  for (let n = 1;;n++) {
+    const next = n === 1 ? name : name + ' (' + n + ')';
+    if (!taken.has(next.toLowerCase()) && !['.mp4','.jpg'].some(ext => fs.existsSync(path.join(folder,next + ext)))) return next;
+  }
+}
+
+// O app usa a legenda para reabrir e ajustar o corte, então ela sai da vista sem ser apagada.
+function captionFile(mp4) {
+  return path.join(path.dirname(mp4),'.legendas',path.basename(mp4).replace(/\.mp4$/i,'') + '.srt');
+}
+// Até a 0.14.1 a legenda ficava ao lado do vídeo.
+function readableCaption(mp4) {
+  const file = captionFile(mp4), old = mp4.replace(/\.mp4$/i,'.srt');
+  return !fs.existsSync(file) && fs.existsSync(old) ? old : file;
+}
+function prepareCaptionFolder(file) {
+  const folder = path.dirname(file);
+  if (path.basename(folder) !== '.legendas' || fs.existsSync(folder)) return;
+  fs.mkdirSync(folder,{recursive:true});
+  if (process.platform === 'win32') {
+    try { require('node:child_process').execFileSync('attrib',['+h',folder],{windowsHide:true,timeout:5000,stdio:'ignore'}); } catch {}
+  }
+}
 
 function publishClip(srt,mp4,nextSrt,nextMp4) {
   for (const file of [nextSrt,nextMp4]) {
     const current = fs.lstatSync(file,{throwIfNoEntry:false});
     if (current && !current.isFile()) throw new Error('A saída do corte está bloqueada por outro item.');
   }
+  prepareCaptionFolder(nextSrt);
   const backup = srt + '.previous';
   const hadSrt = fs.existsSync(nextSrt);
   if (hadSrt) fs.copyFileSync(nextSrt,backup);
@@ -119,4 +155,4 @@ function diagnosticFailure(error,phase) {
   return {phase,cause,http,exit,at:new Date().toISOString()};
 }
 
-module.exports = {publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure};
+module.exports = {exportName,freeName,captionFile,readableCaption,prepareCaptionFolder,publishClip,parseSrt,rebaseCaptions,resumeChunks,auditCaptions,diagnosticFailure};

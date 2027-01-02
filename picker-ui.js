@@ -305,6 +305,7 @@
     const count = /corte (\d+) de (\d+)/.exec(job.message || '');
     busy = {id:job.id,percent,text:job.phase === 'cancelling' ? 'Cancelando…' : count && count[2] !== '1' ? 'Exportando ' + count[1] + ' de ' + count[2] : count || job.phase === 'finalizing' ? 'Exportando…' : 'Preparando…'};
     paintActions(current(),false);
+    $('#picker-hint').textContent = '';
     $('#picker-all').hidden = true;
     return true;
   }
