@@ -92,7 +92,7 @@ const photo = async name => { const shot = await send('Page.captureScreenshot',{
     fs.mkdirSync(output,{recursive:true});
     const segments = Array.from({length:15},(_,i) => ({start:i*4,end:i*4+3.6,text:'Esta é a frase número '+i+' do teste.'}));
     const clip = (id,start,end,title) => ({id,start,end,title,description:'Descrição de teste',tags:['#teste'],score:80,selected:true,text:'frase',reason:'x',grounding:'neutral'});
-    const record = {version:1,id:a,archive,video,sourceDuration:60,updatedAt:Date.now(),meta:{title:'Projeto de teste',duration:60},segments,captionSegments:segments,
+    const record = {version:1,studioVersion:5,captionTiming:2,id:a,archive,video,sourceDuration:60,updatedAt:Date.now(),meta:{title:'Projeto de teste',duration:60},segments,captionSegments:segments,
       proposals:[clip(0,0,10,'Primeiro corte'),clip(1,12,22,'Segundo corte'),clip(2,24,34,'Terceiro corte')],completed:[],diagnostics:{},
       input:{localVideo:video,reviewBeforeExport:true,duration:30,count:3,burnSubtitles:false,quality:{mode:'normal'},ai:{provider:'ollama',model:'qwen3.5:4b'},enhancements:{}}};
     fs.writeFileSync(path.join(projects,a+'.json'),JSON.stringify(record));
@@ -114,16 +114,15 @@ const photo = async name => { const shot = await send('Page.captureScreenshot',{
     if (/cancelada/.test(cancelled)) check('cancelar avisa',true);
     else console.log('aviso  exportação terminou antes do cancelamento');
     await run(`if (button(/^Exportar/)) { button(/^Exportar/).click(); await z(300); }
-      document.querySelectorAll('#picker-strip .mini')[1].click(); await z(200); type($('#picker-title'),'Digitado durante a exportação'); await until(idle); await z(2500);`);
+      window.travado = $('#picker-title').readOnly; await until(idle); await z(2500);`);
     check('exporta com o nome do título',fs.existsSync(path.join(output,title+'.mp4')),fs.readdirSync(output).join(', '));
-    const typed = await run(`document.querySelectorAll('#picker-strip .mini')[1].click(); await z(400); return $('#picker-title').value`);
-    check('título digitado durante a exportação continua',typed === 'Digitado durante a exportação',typed);
-    check('e fica gravado no projeto',JSON.parse(fs.readFileSync(path.join(projects,a+'.json'),'utf8')).proposals[1].title === 'Digitado durante a exportação');
+    check('durante a exportação o texto fica travado e depois volta',await run(`return window.travado && !$('#picker-title').readOnly`));
+    await run(`document.querySelectorAll('#picker-strip .mini')[1].click(); await z(400);`);
     await photo('escolha');
     check('a prévia volta depois de exportar um corte',await run(`return until(() => { const v = $('#draft-video'); return v && v.readyState >= 2 && !v.error; },15000)`));
 
     await run(`await until(idle); $('#picker-all').click(); await z(800); await until(() => idle() && $('#picker-all').hidden || document.querySelectorAll('#picker-strip .mini-more').length === 0); await z(2000);`);
-    check('exporta os que faltavam',fs.existsSync(path.join(output,'Digitado durante a exportação.mp4')),fs.readdirSync(output).join(', '));
+    check('exporta os que faltavam com o título da tela',fs.existsSync(path.join(output,'Segundo corte.mp4')),fs.readdirSync(output).join(', '));
     await photo('prontos');
 
     // O projeto B fica com o nome que era do A.
@@ -131,9 +130,10 @@ const photo = async name => { const shot = await send('Page.captureScreenshot',{
     fs.rmSync(shared);
     fs.writeFileSync(shared,'vídeo do projeto B');
     fs.writeFileSync(path.join(projects,b+'.json'),JSON.stringify({...record,id:b,completed:[{name:title+'.mp4',title}]}));
-    await run(`await api('/api/projects/delete',{id:'${a}',deleteFiles:true}); await z(500);`);
+    const gone = await run(`try { return JSON.stringify(await api('/api/projects/delete',{id:'${a}',deleteFiles:true})); } catch (error) { return 'erro: '+error.message; }`);
+    check('apagar responde sem erro',/closed/.test(gone),gone);
     check('apagar o projeto A preserva o vídeo do B',fs.existsSync(shared) && fs.readFileSync(shared,'utf8') === 'vídeo do projeto B');
-    check('e manda os do A para a Lixeira',!fs.existsSync(path.join(output,'Digitado durante a exportação.mp4')) && fs.readdirSync(path.join(data,'lixeira')).some(name => /Digitado/.test(name)));
+    check('e manda os do A para a Lixeira',!fs.existsSync(path.join(output,'Segundo corte.mp4')) && fs.readdirSync(path.join(data,'lixeira')).some(name => /Segundo/.test(name)));
 
     for (const page of ['create','review','settings']) await run(`document.querySelector('[data-page=${page}]')?.click(); await z(500);`);
     await run(`document.querySelectorAll('#app-settings details').forEach(d => { d.open = true; }); $('#api-ai-settings').classList.remove('hidden'); await z(300); $('#api-endpoint').scrollIntoView({block:'center'}); await z(300);`);

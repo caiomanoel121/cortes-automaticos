@@ -208,3 +208,17 @@ test('os campos do serviço online ficam um embaixo do outro',() => {
   const contents = css.split('\n').find(line => line.includes('display:contents') && line.includes('#local-ai-settings'));
   assert.doesNotMatch(contents,/#api-ai-settings/);
 });
+
+test('o arquivo sai com o título que estava na tela, mesmo sendo sugestão do app',() => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const start = server.indexOf('function exportTitle('), code = server.slice(start,server.indexOf('\n}',start)+2);
+  const title = require('node:vm').runInNewContext('('+code+')',{reviewTitle:() => 'Trecho da live'});
+  assert.equal(title({title:'Segundo corte',grounding:'neutral'},null,[],true),'Segundo corte');
+  assert.equal(title({title:'Segundo corte',grounding:'neutral'},null,[],false),'Trecho da live');
+  assert.equal(title({grounding:'neutral'},null,[],true),'Trecho da live');
+});
+
+test('enquanto exporta, o texto do corte não aceita mudança que se perderia',() => {
+  const ui = fs.readFileSync(path.join(__dirname,'picker-ui.js'),'utf8');
+  assert.match(ui.slice(ui.indexOf('function paintActions'),ui.indexOf('if (ready)',ui.indexOf('function paintActions'))),/titleBox\.readOnly = textBox\.readOnly = Boolean\(busy && !busy\.adding\)/);
+});

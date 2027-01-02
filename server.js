@@ -840,7 +840,9 @@ function retitle(clip,segments) {
   Object.assign(clip,{title:grounding === 'neutral' ? openingTitle(clip,segments) || reviewTitle(clip,segments) : title,description,reason,grounding,evidence});
 }
 
-function exportTitle(clip,captions,segments) {
+// Depois da revisão vale o título que a pessoa viu na tela, seja dela ou sugerido.
+function exportTitle(clip,captions,segments,reviewed) {
+  if (reviewed && clip.title) return clip.title;
   if (clip.titleEdited || clip.grounding && clip.grounding !== 'neutral' || !clip.grounding && clip.title) return clip.title;
   const source = captions?.words?.length ? captions.words : captions?.cues?.length ? captions.cues : segments;
   return reviewTitle(clip,source,segments);
@@ -2436,7 +2438,7 @@ async function executeJob(input, videoJob, youtubeSession) {
       const alignedCaptions = aligned.get(c.id);
       const captionAlternative = proposal.captionAlternative || alignedCaptions;
       const titleSource = captionEdits?.length ? {cues:draftCaptionCues(record,{...c,captionAlternative,captionEdits})} : captionAlternative;
-      c.title=exportTitle(c,titleSource,segments);
+      c.title=exportTitle(c,titleSource,segments,input.reviewBeforeExport);
       if (input.simple?.hook && c.layout?.title && c.layout.title.text === proposal.title?.slice(0,72)) {
         c.layout = {...c.layout,title:{...c.layout.title,text:c.title.slice(0,72)}};
       }

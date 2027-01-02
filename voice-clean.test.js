@@ -35,7 +35,7 @@ const program=path.join(__dirname,'tools','deep-filter.exe'),ffmpeg=path.join(__
 test('modelo de verdade: baixa o ruído, mantém o tempo e não deixa sobras',{skip:!fs.existsSync(program)||!fs.existsSync(ffmpeg)},async()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'limpeza é ')),video=path.join(dir,'a.mp4');
   try{
-    execFileSync(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=s=64x64:r=30:d=3','-f','lavfi','-i','anoisesrc=d=3:a=0.1:r=48000:c=pink','-c:v','mpeg4','-c:a','pcm_s16le',video]);
+    execFileSync(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=s=64x64:r=30:d=3','-f','lavfi','-i','anoisesrc=d=3:a=0.1:r=48000:c=pink:seed=1','-c:v','mpeg4','-c:a','pcm_s16le',video]);
     const runVideo=(exe,args)=>new Promise((ok,no)=>execFile(exe,args,e=>e?no(e):ok()));
     const wav=await V.clean({program,ffmpeg,video,folder:dir,base:'a',limit:100,runVideo});
     const pcm=f=>{const b=execFileSync(ffmpeg,['-v','error','-i',f,'-ac','1','-ar','48000','-f','s16le','-']);return new Int16Array(b.buffer,b.byteOffset,b.length>>1)};

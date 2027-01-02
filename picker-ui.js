@@ -143,6 +143,7 @@
       format:film.videoWidth === film.videoHeight ? 'square' : film.videoWidth > film.videoHeight ? 'horizontal' : 'vertical'});
   }
   function paintActions(clip,ready) {
+    titleBox.readOnly = textBox.readOnly = Boolean(busy && !busy.adding);
     if (busy) {
       const progress = make('div',{className:'export-progress'},make('span',{textContent:busy.text}));
       progress.setAttribute('role','status');
